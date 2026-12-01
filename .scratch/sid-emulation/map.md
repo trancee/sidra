@@ -10,7 +10,7 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 
 - Domain: C64 hardware emulation (6510, PLA, CIA 6526, VIC-II timing, SID 6581/8580) and digital audio (resampling, real-time output).
 - Plan, don't do: tickets produce decisions, not emulator code. Prototypes may be throwaway Rust spikes.
-- Language: **Rust** provisionally; reopened — see [Implementation language: MoonBit vs Rust vs alternatives for native + WASM artifacts](issues/10-implementation-language-for-wasm.md). Shape: library crate(s) + CLI (real-time audio and offline WAV render).
+- Language: **Rust** (final), decided in [Implementation language: MoonBit vs Rust vs alternatives for native + WASM artifacts](issues/10-implementation-language-for-wasm.md). Shape: platform-agnostic core library + native CLI (real-time audio and offline WAV render) + browser WASM player (AudioWorklet), all first-class.
 - Emulation boundary: full cycle-exact C64 (6510 incl. illegal opcodes, PLA, 2×CIA, VIC-II timing/IRQ/badlines without video output, real KERNAL/BASIC from `roms/`).
 - SID fidelity: cycle-exact, both models, 6581 prioritised (all local tunes are PAL/6581).
 - File support: PSID v1–v4 + RSID, 2SID/3SID, PAL/NTSC, BASIC flag. Song length: default duration + optional HVSC `Songlengths.md5`.
@@ -23,14 +23,14 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 
 <!-- one line per closed ticket: [title](issues/NN-slug.md): gist -->
 
-- [Rust audio stack and resampling from the SID clock](issues/04-rust-audio-and-resampling.md): cpal + hound + rtrb (all MIT/Apache); two-stage resampling (fixed ÷8 FIR, then rubato sinc); audio device is the master clock, no drift correction in v1. Only applies if Rust stays the language.
+- [Rust audio stack and resampling from the SID clock](issues/04-rust-audio-and-resampling.md): cpal + hound + rtrb (all MIT/Apache); two-stage resampling (fixed ÷8 FIR, then rubato sinc); audio device is the master clock, no drift correction in v1. Native path; browser path still to decide.
 - [Reference oracles: obtaining and using VICE testprogs and reSIDfp renders](issues/05-reference-oracles.md): VICE testprogs signal pass/fail via `$D7FF` exit codes (167 SID tests carry real-chip OSC3/ENV3 values); render with `sidplayfp --delay=0` (built from source) or VICE 3.10 `-soundrecdev wav` / `-sounddev dump`; cache test assets, don't vendor.
 - [Host machine timing: what cycle-exact C64 behaviour SID playback depends on](issues/02-host-machine-timing.md): `docs/` covers per-cycle 6510 bus access, badlines, sprite DMA and raster IRQs; gaps (CLI/SEI/branch IRQ delay, old vs new CIA IRQ cycle, ICR races, unstable opcodes under DMA, `$01` power-on/fade, RAM pattern) filled from NESdev + VICE testprog docs. Note `65xx_ins.txt` duplicates `64doc.txt` and `SID_file_format.txt` swaps NTSC cycle counts.
 - [SID chip internals: what must be modelled for cycle-exact 6581/8580](issues/01-sid-chip-internals.md): digital logic (oscillator, noise, pulse, sync/ring, test bit, ADSR incl. delay bug, read-back) is documented clean-room at gate level via the die-derived SID_schematics wiki + datasheet + Yannes; 6581 = non-linear DACs, big DC offset, distorting per-chip filter; 8580 = near-linear, clock-dependent cutoff; analog/timing parameters need measurement data.
 - [SID file player environment: how PSID and RSID tunes are set up and driven](issues/03-sid-file-player-environment.md): PSID sets `$01` per call address, init A=subtune−1, play from raster or CIA1 TA IRQ per speed bit, driver in free pages; RSID start state = cold-reset KERNAL rev 2/3 (default rev 3); HVSC spec v5 supersedes our `docs/SID_file_format.txt`; local tunes need `$36` banking (Cybernoid), exact CIA latches (Wizball), real KERNAL IRQ + in-init digis (RoboCop). PSID driver IRQ details (I flag, ack order, raster line) still to decide.
 - [SID measurement data: clean-room sources for parameters only known from measurement](issues/11-sid-measurement-data-sources.md): licence-clear facts exist (mostly VICE testprog readmes) for open-bus/noise/waveform-0 fade, DAC zero level, envelope timing, and the 8580 "write delay" is really an OSC3 sampling-phase effect; no clean data for 6581 distortion, 8580 filter, output polarity, ~16 Hz HP or full combined waveforms; a capture rig (socketed 6581/8580, DC-coupled pin-27 tap, ADC, logic analyser) could fill them as CC0.
 - [Verification strategy: what "accurate" means and how it is gated](issues/08-verification-and-acceptance.md): T0 exact register-write stream vs VICE dump (60 s per subtune), T1 100% exitcode suites (Lorenz/CPU/CIA/IRQ/SID, both CIA and SID models), T2 audio within reSID-vs-reSIDfp spread against one pinned 6581 preset; T3 hardware optional; cached testprogs, metrics-only goldens, one local verify command.
-- [Implementation language: MoonBit vs Rust vs alternatives for native + WASM artifacts](issues/10-implementation-language-for-wasm.md): recommends keeping Rust; MoonBit runner-up (~0.9× Rust native, ~0.87× on V8 wasm-gc, but relaxed-SSPL compiler, no audio ecosystem, 5× slow under wasmtime); Zig fast but pre-1.0 churn; C/Emscripten fallback; AssemblyScript, Kotlin/Wasm, TinyGo, Grain dropped.
+- [Implementation language: MoonBit vs Rust vs alternatives for native + WASM artifacts](issues/10-implementation-language-for-wasm.md): **Rust final; WASM browser player first-class** alongside native CLI; MoonBit runner-up (~0.9× Rust native, ~0.87× on V8 wasm-gc, but relaxed-SSPL compiler, no audio ecosystem, 5× slow under wasmtime); Zig fast but pre-1.0 churn; C/Emscripten fallback; AssemblyScript, Kotlin/Wasm, TinyGo, Grain dropped.
 
 ## Not yet specified
 
@@ -42,7 +42,7 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 - **PSID driver timing contract**: the details the spec leaves unset (I flag during init, IRQ ack order, raster line/cycle of play calls, driver memory ranges) that decide bit-exact match vs reference players. Ticketable once the scheduling architecture is decided.
 - **Songlength handling**: where the HVSC database is found, MD5 variant (old/new), behaviour when absent.
 
-- **WASM deliverable shape**: whether WASM is a first-class target (browser player via AudioWorklet, WASI CLI, embeddable library) and how that changes the audio/output architecture. Sharpens once the language research lands.
+- **Browser player shape**: AudioWorklet vs worker + SharedArrayBuffer ring, cross-origin isolation needs, wasm-bindgen API, how SID files are loaded in the browser, and how resampling/threading from the native audio decision maps to the web. Ticketable once crate layout is decided.
 
 ## Out of scope
 
