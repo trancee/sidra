@@ -1,7 +1,7 @@
 # Fitting analog SID parameters black-box against reSIDfp
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by: 07, 13
 
 ## Question
