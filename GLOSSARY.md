@@ -53,3 +53,7 @@ The contents of RAM, the `$01` port and chip registers at the moment the **Host 
 **System ROMs**:
 The Commodore KERNAL, BASIC and character generator ROM images the **Host machine** needs to boot; supplied by the user, never part of `sidra`.
 _Avoid_: firmware, BIOS
+
+**PSID driver**:
+The small 6502 routine our **Host machine** runs to start a PSID **Tune**: it selects the **Subtune**, calls the tune's init routine once, then calls its play routine on every timer or raster interrupt.
+_Avoid_: player, stub
