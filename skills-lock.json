@@ -1,0 +1,439 @@
+{
+  "version": 2,
+  "skills": {
+    "act": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "act/SKILL.md",
+      "computedHash": "397167fd2fba8058eb7afa89c5c36b8bd84bae751d2c165dee0c2346eba17be6"
+    },
+    "agent-skills-standard": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "agent-skills-standard/SKILL.md",
+      "computedHash": "238b58feecbb7c76d3de846a9a136be2195e14de4c49e3fa45e439ab2de8342a"
+    },
+    "android-ble": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "android-ble/SKILL.md",
+      "computedHash": "c9445adb1b0b51466ad62b408ac6ac93fc6153557c22ff3ec1e9f15ba95e4078"
+    },
+    "android-ble-gatt-queue": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "android-ble-gatt-queue/SKILL.md",
+      "computedHash": "efc5beb084d38f3586928a4123d9ca199bfe90851b49e68b13e5c3a481094b9c"
+    },
+    "android-ble-gatt-server": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "android-ble-gatt-server/SKILL.md",
+      "computedHash": "cf627e937ce966555f8e85b77469aba2f138e006fe95179334cc77b2f7fec8eb"
+    },
+    "android-ble-gatt-status": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "android-ble-gatt-status/SKILL.md",
+      "computedHash": "a1d104a20ca4d7340b473cdbf3b3cfc17792f3e0df23022ff9aa5b22ed4b8c99"
+    },
+    "android-ble-inspector": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "android-ble-inspector/SKILL.md",
+      "computedHash": "f1a1e12e362056cec08d55b04bb0a73517ae06cfb5d74ee356f0defb8787c761"
+    },
+    "android-bluetooth-sockets": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "android-bluetooth-sockets/SKILL.md",
+      "computedHash": "d04fb20b23db18f8f9386f59d13d99afa79b0c9b6d9eb4b193b9e5712cc60ed4"
+    },
+    "android-debug-bridge": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "android-debug-bridge/SKILL.md",
+      "computedHash": "44f5e4d738b23b2061f07da6ec23860c06090e241befc8a2df289eaa7e7eac1d"
+    },
+    "android-material3-compose": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "android-material3-compose/SKILL.md",
+      "computedHash": "6032d4aff17dd6a3566085fe66757f94de003c56c4ff6be989ebaae00a2ccd81"
+    },
+    "arrange-act-assert": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "arrange-act-assert/SKILL.md",
+      "computedHash": "dd52da42b6913b881238f70a3489c9dd86e17f5e797013b9f0ca0f4a51682fc8"
+    },
+    "aws-lc": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "aws-lc/SKILL.md",
+      "computedHash": "64492e9a221dbe0027c60e32c08d2c289e8c56f7301ed5e2ef6d005102099c6e"
+    },
+    "bend": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "bend/SKILL.md",
+      "computedHash": "e4060128bb88c0877adf5a8938ae5ad5ef7e5d8b656d9bd8044cfe2f113fd664"
+    },
+    "ble-protocol-stack": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "ble-protocol-stack/SKILL.md",
+      "computedHash": "389eb3334e117f04b98fb62c08a71ae7ce5a949f78fb7d4af7d941542dbd1899"
+    },
+    "ble-throughput": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "ble-throughput/SKILL.md",
+      "computedHash": "7f68c9214ca9c4f7271ffa273367c23f47d6cd8bc80fbae2a104cc3ab118e78c"
+    },
+    "compose-multiplatform": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "compose-multiplatform/SKILL.md",
+      "computedHash": "630d1866d9019d824edc40859f89c630c5c873e27ca0f71aa2672a80f216314e"
+    },
+    "corebluetooth": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "corebluetooth/SKILL.md",
+      "computedHash": "4d761bde3ba392da1afe6d73db455314c547e3e775796429ec8eaa1d645eb1b4"
+    },
+    "csidh-ctidh": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "csidh-ctidh/SKILL.md",
+      "computedHash": "4ad400fde2e8e9b5238aff90827642a459e8a969851deef611716b94893fb5d8"
+    },
+    "detekt": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "detekt/SKILL.md",
+      "computedHash": "db65ee1a1e31f62694a200522233f811463e0a5e416556b0841a4b8aacdc6baa"
+    },
+    "diataxis": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "diataxis/SKILL.md",
+      "computedHash": "c6701d39780ca91dc0d2f34f026623de9ee39f63d7ae0a2db8fde5a7c55e051b"
+    },
+    "dokka": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "dokka/SKILL.md",
+      "computedHash": "90c60e6c2472dc768688edcff4b04509e289a73dd6928c7944456f2a08784626"
+    },
+    "falcon-fn-dsa": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "falcon-fn-dsa/SKILL.md",
+      "computedHash": "b76e680de97538d394239c2b5673158e7f9a91d32af4f99d46e161d4a0125f6d"
+    },
+    "gherkin": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "gherkin/SKILL.md",
+      "computedHash": "0ceaeb9a5682db8ea4b2d7536178a6085fa0f014943da1118e63fcc438f74b67"
+    },
+    "gobley": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "gobley/SKILL.md",
+      "computedHash": "1d84b96722168baf014052ffbf1a7e4f48a62eb9dd43fe49179b8d32962df292"
+    },
+    "ios-device-support": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "ios-device-support/SKILL.md",
+      "computedHash": "f8069dcd59c188a8f4a4d28c694be378ccf44c8afd6cef7f0f7ac4a18494338d"
+    },
+    "jazzer": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "jazzer/SKILL.md",
+      "computedHash": "96a83557fcd9fb1c48a4d7dc9febb8daa9191eb93fb9874a11b330df74aebed5"
+    },
+    "kotlin-api-reference": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kotlin-api-reference/SKILL.md",
+      "computedHash": "9143f5926e99df85e985963ff72e8bc361e711512dfcf3be80fc6a015ebed5fa"
+    },
+    "kotlin-binary-compatibility": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kotlin-binary-compatibility/SKILL.md",
+      "computedHash": "98734a9e2d99b7b1fa56058e9e7eb9428926cb8b6aebdd4d1775c6f2f23a3339"
+    },
+    "kotlin-coroutines": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kotlin-coroutines/SKILL.md",
+      "computedHash": "cf294e8a7f203d153b49f8b9e714d114ea66ac6f0e631be196e8e7d33a4bf895"
+    },
+    "kotlin-development": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kotlin-development/SKILL.md",
+      "computedHash": "cc1224d728b51a537254def1cfaa43a834cee67c2c081b4879a1709c90fad99a"
+    },
+    "kotlin-gradle": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kotlin-gradle/SKILL.md",
+      "computedHash": "3c8019724092c4b2bd2be0aacfceb766636a58afee28fdb978c99966da64c603"
+    },
+    "kotlin-multiplatform": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kotlin-multiplatform/SKILL.md",
+      "computedHash": "006ccfd9bc75559bf63ffce3f1ab8f4863402d1522c08842cf5ad7162509158c"
+    },
+    "kotlin-native-apple-interop": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kotlin-native-apple-interop/SKILL.md",
+      "computedHash": "7e0a1de9600f92dc99c9644e680410a934ab9a14ae6a9293a1a8ea378c31b669"
+    },
+    "kotlin-power-assert": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kotlin-power-assert/SKILL.md",
+      "computedHash": "6bba9bc0540d4835aa5f6316e48a664918c590ef2f6ff1018cdb915865d9a09a"
+    },
+    "kotlinpoet": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kotlinpoet/SKILL.md",
+      "computedHash": "68ce5b11946ae17e3558d387f667f51667d6b892fe3245db6637b6d627219ab4"
+    },
+    "kotlinx-benchmark": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kotlinx-benchmark/SKILL.md",
+      "computedHash": "fb0cbc82972d400bb3ee80e4b4b41fed570f66e5130b60b631f03951e3eca571"
+    },
+    "kotlinx-serialization": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kotlinx-serialization/SKILL.md",
+      "computedHash": "3e6974e6906d32733f07fabe33fc5096b1cce9f6193b88cab3e7d46235bd05d5"
+    },
+    "kover": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "kover/SKILL.md",
+      "computedHash": "5685e5ba3f7960ee25c0cdbd38fe0c167c12bc8987722e9b13c2c0120d8e00ba"
+    },
+    "ksp": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "ksp/SKILL.md",
+      "computedHash": "c7e425cfc3a74f3cb4541ef7c276e7ed20c13b06ab226eaf622e1fd0523113f3"
+    },
+    "lean": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "lean/SKILL.md",
+      "computedHash": "883a109992fda7abcfc168c469db167d40aac86324a1fb694ad883f27fc1396e"
+    },
+    "libacvp-json-kotlin": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "libacvp-json-kotlin/SKILL.md",
+      "computedHash": "cd987ddb4af3b37b3721bb4419b3913bfa73e3f550d35ecb4359cb3c35faf6a4"
+    },
+    "lincheck": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "lincheck/SKILL.md",
+      "computedHash": "0ca475a1ec9adf1cbd051181e86d7a095b3f572c796ad3b07b39988ef75bbb81"
+    },
+    "macos-runner": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "macos-runner/SKILL.md",
+      "computedHash": "31b0f39377d8d920587fe60724ea4488ee5e92767fc933f830cc1a82c99f0e9a"
+    },
+    "maude": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "maude/SKILL.md",
+      "computedHash": "faba9109109a890f1addf88e729cbee873d2a890f0816d4bd8fc889c634a1206"
+    },
+    "maven-central-publishing": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "maven-central-publishing/SKILL.md",
+      "computedHash": "4bce6dc46738dafe674edd9f9f676e3867e8b84b55d24903a492fa9fbeeeaa21"
+    },
+    "miri": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "miri/SKILL.md",
+      "computedHash": "2a1c6b307ab70280d92f134df3dc0a3798260408646987047c98d3fbe8df916e"
+    },
+    "mobile-power-profiling": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "mobile-power-profiling/SKILL.md",
+      "computedHash": "a1a648910ce41236d0b7b7b52c1effe72c4f38f6509de753c0356f6fce2a43bf"
+    },
+    "nist-cavp": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "nist-cavp/SKILL.md",
+      "computedHash": "3be73e64777eb45b03edac32b7aefd75c067ea3bed2879ac15f51e57f60449aa"
+    },
+    "noise-protocol": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "noise-protocol/SKILL.md",
+      "computedHash": "1a013e785cbd9c6d4bebe9ccac324ae2dd28941fcb253030718e7509a5ab2874"
+    },
+    "omp-skill-hardener": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "omp-skill-hardener/SKILL.md",
+      "computedHash": "df45a85ac1b85e2d3d893c156520e40fbb16ae608603df3e29919fb37aebf6ae"
+    },
+    "perfetto": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "perfetto/SKILL.md",
+      "computedHash": "9825a061a643ccfa25b1e5dcf0ce720be437a525968be6ec474406bd7b5cc6aa"
+    },
+    "remote-xcode-signing": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "remote-xcode-signing/SKILL.md",
+      "computedHash": "c5f0da7c0f75161bc6d956afa3a8559c97e561d40da051715cb2853faec012fc"
+    },
+    "ristretto255": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "ristretto255/SKILL.md",
+      "computedHash": "540bad967a389b56cc059386a602b849827fa32a68d8ef0fcd39de2ae92028b7"
+    },
+    "robolectric": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "robolectric/SKILL.md",
+      "computedHash": "160147a1724ce2fcd86fbcd141a8e2706fe41736723fa80af466e39dc42a9099"
+    },
+    "skie": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "skie/SKILL.md",
+      "computedHash": "a265ad08a745fab371b64cca528c672319cac07390492fb05024a100123eb7fd"
+    },
+    "spotless": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "spotless/SKILL.md",
+      "computedHash": "d0fda5ceedafcb596c1cfb9d838c1cc858fec5aa2aa35d7291d051d2f9c2510a"
+    },
+    "tamarin-prover": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "tamarin-prover/SKILL.md",
+      "computedHash": "c80085a16ec3500da7c261920a10275e3e1c48bdbd63121756d318719c531754"
+    },
+    "terminal-diagrams": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "terminal-diagrams/SKILL.md",
+      "computedHash": "b652fdab79a13b844de334127544b1741acba1c024972ba83bbc86228d953537"
+    },
+    "ubique-uniffi": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "ubique-uniffi/SKILL.md",
+      "computedHash": "46badc0760b77ff9960b9a3ee5bc5cb929173d767c993e88f35b936cdd513928"
+    },
+    "wycheproof": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "wycheproof/SKILL.md",
+      "computedHash": "fc860b587556aaa70063cf5e3c741ea452aa1914d8796571cc2d409235baea99"
+    },
+    "xtool": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "xtool/SKILL.md",
+      "computedHash": "f15506f531a35517f416c382279ddd190193811bfa3c4b61ec8dfe051455f0b0"
+    },
+    "zensical": {
+      "source": "trancee/skills",
+      "commit": "20a9aee9306ce52c87262620c1ba2f84ec7c9d82",
+      "sourceType": "github",
+      "skillPath": "zensical/SKILL.md",
+      "computedHash": "ccc4277d2e6136364ec5630c1df25633bbfcd8e051249babfd549dd4d24b0deb"
+    }
+  }
+}

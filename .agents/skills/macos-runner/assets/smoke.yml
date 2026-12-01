@@ -1,0 +1,23 @@
+name: macOS runner smoke
+on: workflow_dispatch
+permissions: {}
+
+jobs:
+  smoke:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on:
+      group: trusted-macos
+      labels: [self-hosted, macOS, ARM64, trusted-macos-arm64]
+    timeout-minutes: 5
+    steps:
+      - name: Check native arm64 macOS and iOS toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_OS" == macOS && "$RUNNER_ARCH" == ARM64 ]]
+          [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]]
+          sw_vers
+          xcodebuild -version
+          sdk_path=$(xcrun --sdk iphoneos --show-sdk-path)
+          [[ -d "$sdk_path" ]]
+          printf 'iPhoneOS SDK: %s\n' "$sdk_path"
