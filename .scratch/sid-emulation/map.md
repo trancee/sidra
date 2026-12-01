@@ -33,12 +33,13 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 - [Implementation language: MoonBit vs Rust vs alternatives for native + WASM artifacts](issues/10-implementation-language-for-wasm.md): **Rust final; WASM browser player first-class** alongside native CLI; MoonBit runner-up (~0.9× Rust native, ~0.87× on V8 wasm-gc, but relaxed-SSPL compiler, no audio ecosystem, 5× slow under wasmtime); Zig fast but pre-1.0 churn; C/Emscripten fallback; AssemblyScript, Kotlin/Wasm, TinyGo, Grain dropped.
 - [Emulation scheduling architecture: how components are clocked and connected](issues/06-emulation-scheduling-architecture.md): φ2 cycle-stepped machine with per-cycle CPU state machine and catch-up SID; wired-OR IRQ/NMI/BA; static-dispatch bus with SID map and test `$D7FF`; single-threaded pull-driven core; bit-identical native vs WASM (ADR 0002); VICE-like power-on state; real KERNAL rev 3 cold boot for every tune; one u64 cycle time base.
 - [Crate layout, public API and CLI surface](issues/09-crate-layout-and-public-api.md): project `sidra`; crates cpu/sid/sidfile/machine/player (`no_std`+alloc) + cli + web + xtask; ROMs supplied by caller, never embedded; hand-rolled two-stage resampler in player (rubato dropped); `Player::load/render/seek` API; CLI `play/render/info/dump/test`; `cargo xtask verify`; MIT OR Apache-2.0; edition 2024, stable only.
+- [Sourcing measurement-only SID parameters under the clean-room rule](issues/12-sourcing-measurement-only-parameters.md): no hardware; die-structured models with numeric params fitted black-box to reSIDfp output (ADR 0001 amended), facts from GPL READMEs usable with citation; provenance-tagged parameter registry; analog accuracy claimed vs reSIDfp only; licence outreach for existing datasets.
 
 ## Not yet specified
 
 - **Performance budget**: real-time headroom target (e.g. ≥N× real time on a laptop for 3SID), and whether a lower-fidelity fast mode is wanted. Depends on scheduling and SID model choices.
 - **Multi-SID mixing and panning**: stereo layout for 2SID/3SID, per-chip models within one tune, output gain staging.
-- **Chip variation**: whether individual 6581 sample-to-sample variance (filter curve, DAC, combined waveforms) is user-selectable, and how presets are sourced.
+- **Chip variation**: whether 6581 chip-to-chip variance (filter curve, DAC, combined waveforms) is user-selectable as presets; with no hardware, presets could only come from licensed datasets or additional reSIDfp curve settings.
 - **Spec-to-tickets slicing**: how the finished spec splits into implementation milestones (likely: CPU → bus/PLA → CIA → VIC timing → PSID driver → SID voice → SID filter → RSID boot → CLI), and the acceptance gate per milestone.
 - **CLI UX details**: interactive controls during `sidra play` (subtune switching, seeking keys), metadata display, output device selection, config file.
 - **Songlength handling**: where the HVSC database is found, MD5 variant (old/new), behaviour when absent.
@@ -50,3 +51,4 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 - Compute's Sidplayer MUS files.
 - GUI player.
 - Disk drive, tape, and cartridge emulation beyond what RSID boot needs.
+- T3 real-hardware recording comparison: no hardware and no licence-clear recordings; ruled out in [Sourcing measurement-only SID parameters under the clean-room rule](issues/12-sourcing-measurement-only-parameters.md).
