@@ -43,3 +43,6 @@ PAL or NTSC, which fixes the system clock and VIC-II line timing of the **Host m
 
 **Reference oracle**:
 An external, trusted source of expected behaviour (VICE test programs, reSIDfp renders) that our emulation is compared against; consulted, never copied.
+
+**Verification tier**:
+One level of evidence that the emulation matches hardware, from exact **Host machine** register-write timing (T0) through **Reference oracle** audio comparison (T2) to real-hardware recordings (T3).
