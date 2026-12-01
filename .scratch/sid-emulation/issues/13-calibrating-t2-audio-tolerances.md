@@ -1,7 +1,7 @@
 # Calibrating T2 audio tolerances against the reference oracles
 
 Type: task
-Status: open
+Status: claimed
 Blocked by:
 
 ## Question
