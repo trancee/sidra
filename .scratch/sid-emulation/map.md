@@ -38,8 +38,11 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 - [Calibrating T2 audio tolerances](issues/13-calibrating-t2-audio-tolerances.md): reSID-vs-reSIDfp spread measured over all 33 local subtunes (`scripts/t2-calibrate/`, baseline `spread-6581.csv`); gate per subtune = SNR ≥ spread−3 dB, LSD ≤ spread+0.5 dB, envelope ≤ spread+1 dB; oracles pinned to source-built sidplayfp 2.16.2/libsidplayfp 2.16.1; reSIDfp renders are non-deterministic (~−55 dB) and run ~218 ppm fast, so compare with drift correction, never by hash.
 - [PSID driver timing contract](issues/14-psid-driver-timing-contract.md): HVSC v5 normative; own clean-room 1-page driver in free pages (fallback `$0400`), both `$0314`/`$FFFE` vectors, ack-before-play; init SEI/A=song−1, no timeout; raster line 0 or CIA1 TA; subtune = cold-boot snapshot restore; T0 allows one per-subtune start offset; spec wins over vsid via recorded exemptions.
 - [Browser player shape](issues/15-browser-player-shape.md): wasm core directly in the AudioWorklet via plain C-ABI exports (spike ~60× headroom); wasm-bindgen main-thread wrapper exposing scriptable `window.sidra` API (load/play/pause/stop/setSubtune/state), GUI just one client; picker/drag-drop/`?sid=` URL; Worker+SAB only as fallback; Chrome automated, Firefox/Safari manual.
+- [Requesting licences for existing SID measurement datasets](issues/16-requesting-dataset-licences.md): four CC0/CC-BY requests drafted for public channels (combined-waveform samplers, VICE #1887, Lankila fc-curves, reDIP-SID); held unsent by user choice; fitted model stays the baseline.
 
 ## Not yet specified
+
+- Optional dataset licence outreach: send the held drafts if/when the user chooses; a granted licence would let measured data replace fitted parameters for 6581 combined waveforms / cutoff variance.
 
 - T0 for multi-SID tunes: VICE's `-sounddev dump` drops the chip id, so a second/third SID's writes can't be told apart; needs another oracle or a VICE-side workaround once multi-SID mixing is settled.
 
