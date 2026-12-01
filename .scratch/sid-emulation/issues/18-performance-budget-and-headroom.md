@@ -1,7 +1,7 @@
 # Performance budget: real-time headroom for per-cycle SID + host emulation
 
 Type: prototype
-Status: open
+Status: claimed
 Blocked by:
 
 ## Question
