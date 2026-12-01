@@ -49,3 +49,7 @@ One level of evidence that the emulation matches hardware, from exact **Host mac
 
 **Power-on state**:
 The contents of RAM, the `$01` port and chip registers at the moment the **Host machine** is switched on, before the KERNAL cold boot runs.
+
+**System ROMs**:
+The Commodore KERNAL, BASIC and character generator ROM images the **Host machine** needs to boot; supplied by the user, never part of `sidra`.
+_Avoid_: firmware, BIOS
