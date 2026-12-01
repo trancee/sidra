@@ -46,3 +46,6 @@ An external, trusted source of expected behaviour (VICE test programs, reSIDfp r
 
 **Verification tier**:
 One level of evidence that the emulation matches hardware, from exact **Host machine** register-write timing (T0) through **Reference oracle** audio comparison (T2) to real-hardware recordings (T3).
+
+**Power-on state**:
+The contents of RAM, the `$01` port and chip registers at the moment the **Host machine** is switched on, before the KERNAL cold boot runs.
