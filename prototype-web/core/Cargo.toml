@@ -1,0 +1,15 @@
+[package]
+name = "dummy-core"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["rlib"] # wasm build passes --crate-type cdylib (see serve.sh)
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "none" # rustup-from-Homebrew rust-objcopy lacks libLLVM.dylib

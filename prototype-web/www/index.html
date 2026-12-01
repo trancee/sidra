@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>sidra-web spike: browser player shape</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 1.5em; max-width: 60em; }
+  table { border-collapse: collapse; } td, th { padding: 2px 10px; text-align: right; border-bottom: 1px solid #ddd; }
+  th:first-child, td:first-child { text-align: left; }
+  .bad { color: #b00; font-weight: bold; } .ok { color: #070; }
+  fieldset { margin: 1em 0; } #drop { border: 2px dashed #999; padding: 1em; }
+  body.dragging #drop { background: #eef; }
+  code { background: #f3f3f3; padding: 0 3px; }
+</style>
+</head>
+<body>
+<h1>sidra-web spike — variant <span id="variant"></span></h1>
+<p>Switch: <a href="?variant=A">A: wasm inside AudioWorklet</a> · <a href="?variant=B">B: Worker → SharedArrayBuffer ring</a>
+ · crossOriginIsolated=<code id="coi"></code> · worklet clock: <code id="clock">?</code></p>
+
+<fieldset>
+<legend>Audio</legend>
+<button id="start">Start</button>
+<label>cost knob (× per-cycle work): <input id="cost" type="range" min="1" max="128" value="1"> <b id="costv">1</b></label>
+<label>volume <input id="vol" type="range" min="0" max="1" step="0.01" value="0.15"></label>
+<p id="status">idle</p>
+<table>
+  <tr><th></th><th>mean ms</th><th>p99 ms</th><th>max ms</th><th>headroom (budget/mean)</th><th>headroom (budget/p99)</th></tr>
+  <tr><td>render per quantum (<span id="renderwho">-</span>)</td><td id="r-mean"></td><td id="r-p99"></td><td id="r-max"></td><td id="r-hm"></td><td id="r-hp"></td></tr>
+  <tr><td>worklet process()</td><td id="w-mean"></td><td id="w-p99"></td><td id="w-max"></td><td></td><td></td></tr>
+</table>
+<p>budget = 128 / <span id="sr">48000</span> Hz = <b id="budget"></b> ms · quanta <span id="quanta">0</span>
+ · underruns <span id="under">0</span> · over-budget renders <span id="over">0</span> · ring fill <span id="fill">-</span>
+ · context playback stats <code id="pstats">n/a</code></p>
+</fieldset>
+
+<fieldset>
+<legend>SID file loading (header only)</legend>
+<div id="drop">Drop a .sid here, or <input type="file" id="sidfile" accept=".sid">
+ or URL <input id="sidurl" size="50" placeholder="https://… (needs CORS + CORP under COEP)"> <button id="sidfetch">fetch</button></div>
+<pre id="sidinfo">no file</pre>
+</fieldset>
+
+<fieldset>
+<legend>System ROMs (cached in IndexedDB — sketch)</legend>
+<input type="file" id="roms" multiple> (kernal 8192 B, basic 8192 B, chargen 4096 B; classified by file name/size)
+<button id="romclear">clear cache</button>
+<pre id="rominfo"></pre>
+</fieldset>
+<script type="module" src="main.js"></script>
+</body>
+</html>
