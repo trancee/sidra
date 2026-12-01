@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "bench/b6502/lib"
+
+// Values
+pub fn run(Int64) -> Int64
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

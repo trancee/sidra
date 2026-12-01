@@ -1,0 +1,6 @@
+options(
+  link: {
+    "wasm": { "exports": [ "run" ] },
+    "wasm-gc": { "exports": [ "run" ] },
+  },
+)

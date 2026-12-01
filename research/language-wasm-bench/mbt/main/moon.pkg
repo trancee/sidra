@@ -1,0 +1,7 @@
+import {
+  "bench/b6502/lib",
+}
+
+options(
+  "is-main": true,
+)

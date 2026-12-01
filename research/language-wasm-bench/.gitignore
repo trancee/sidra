@@ -1,0 +1,9 @@
+rust/target/
+mbt/_build/
+mbt/.mooncakes/
+*.wasm
+*.o
+go/bench-native
+zig/bench-native
+zig/.zig-cache/
+.zig-cache/
