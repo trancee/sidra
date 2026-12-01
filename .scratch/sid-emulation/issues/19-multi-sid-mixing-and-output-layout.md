@@ -1,7 +1,7 @@
 # Multi-SID mixing and output channel layout
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by:
 
 ## Question
