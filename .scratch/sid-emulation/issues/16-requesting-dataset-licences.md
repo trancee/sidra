@@ -1,7 +1,7 @@
 # Requesting licences for existing SID measurement datasets
 
 Type: task
-Status: open
+Status: claimed
 Blocked by:
 
 ## Question
