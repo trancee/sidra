@@ -1,7 +1,7 @@
 # PSID driver timing contract: the calling details the spec leaves open
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by:
 
 ## Question
