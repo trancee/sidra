@@ -49,6 +49,6 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 
 - Video output / rendering the VIC-II picture; only its bus timing and interrupts are emulated.
 - Compute's Sidplayer MUS files.
-- GUI player.
+- Native desktop GUI player (the browser player is in scope; see Crate layout decision).
 - Disk drive, tape, and cartridge emulation beyond what RSID boot needs.
 - T3 real-hardware recording comparison: no hardware and no licence-clear recordings; ruled out in [Sourcing measurement-only SID parameters under the clean-room rule](issues/12-sourcing-measurement-only-parameters.md).
