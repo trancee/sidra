@@ -61,3 +61,7 @@ _Avoid_: player, stub
 **Fit stimulus**:
 A synthetic sequence of SID register writes, played to the **Reference oracle** and to our **SID model**, whose responses are compared to fit the model's analog parameters. Never a **Tune**.
 _Avoid_: probe tune, test tune
+
+**Fidelity**:
+The user-chosen trade-off between accuracy and speed. *Full* is the verified, default setting; *Fast* evaluates the analog part of the **SID model** less often so that slow devices keep up in real time.
+_Avoid_: quality, low-CPU mode

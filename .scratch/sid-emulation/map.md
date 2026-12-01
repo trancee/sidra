@@ -40,6 +40,7 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 - [Browser player shape](issues/15-browser-player-shape.md): wasm core directly in the AudioWorklet via plain C-ABI exports (spike ~60× headroom); wasm-bindgen main-thread wrapper exposing scriptable `window.sidra` API (load/play/pause/stop/setSubtune/state), GUI just one client; picker/drag-drop/`?sid=` URL; Worker+SAB only as fallback; Chrome automated, Firefox/Safari manual.
 - [Requesting licences for existing SID measurement datasets](issues/16-requesting-dataset-licences.md): four CC0/CC-BY requests drafted for public channels (combined-waveform samplers, VICE #1887, Lankila fc-curves, reDIP-SID); held unsent by user choice; fitted model stays the baseline.
 - [Fitting analog SID parameters black-box against reSIDfp](issues/17-fitting-analog-parameters.md): public-API C++ reSIDfp harness (ADR 0001 amended) captures synthetic register stimuli per model/clock; staged fit DAC → combined waveforms → filter → distortion with per-stage losses, Rust argmin in `xtask fit`; never fit on tune audio; generated `fitted.rs`, misses tagged `placeholder`.
+- [Performance budget: real-time headroom](issues/18-performance-budget.md): spike 26×/13× native, ~6× worklet, 3SID fails a 6×-throttle phone proxy; budget native ≥20× 1SID / ≥10× 3SID, worklet ≥2× + p99 < quantum; explicit `Fidelity::Fast` (analog every 4th cycle, suggested never auto); Worker+SAB dropped; lock-step SIDs + shared tables required.
 
 ## Not yet specified
 
@@ -61,3 +62,4 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 - Disk drive, tape, and cartridge emulation beyond what RSID boot needs.
 - T3 real-hardware recording comparison: no hardware and no licence-clear recordings; ruled out in [Sourcing measurement-only SID parameters under the clean-room rule](issues/12-sourcing-measurement-only-parameters.md).
 - PlaySID extended digi registers (`$D41D`+) for psidSpecific tunes: PlaySID-only extension, not real C64 hardware; ruled out in [PSID driver timing contract](issues/14-psid-driver-timing-contract.md).
+- Worker + SharedArrayBuffer browser fallback: adds no CPU headroom; ruled out in [Performance budget: real-time headroom](issues/18-performance-budget.md).
