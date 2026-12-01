@@ -1,0 +1,119 @@
+CPU: Apple M4 Max  rustc: rustc 1.100.1 (20ddd0171 2026-11-25)  node: v24.18.0
+native construction (3 per-chip table sets + machine): 92.2 ms
+native code=1    1SID fir32                               x  25.0 RT   40.56 ns/cyc  quantum mean 0.1065 p99 0.1439 max 0.1581 ms  [rms 0.0183 instr/cyc 0.26]
+native code=5    1SID fir64                               x  26.1 RT   38.85 ns/cyc  quantum mean 0.1020 p99 0.1352 max 0.2039 ms  [rms 0.0175 instr/cyc 0.26]
+native code=3    3SID fir32                               x  12.7 RT   80.00 ns/cyc  quantum mean 0.2101 p99 0.2815 max 0.3020 ms  [rms 0.0337 instr/cyc 0.26]
+native code=7    3SID fir64                               x  12.6 RT   80.79 ns/cyc  quantum mean 0.2122 p99 0.2822 max 0.3254 ms  [rms 0.0342 instr/cyc 0.26]
+native code=259  3SID fir32 shared-tables                 x  14.0 RT   72.68 ns/cyc  quantum mean 0.1909 p99 0.2372 max 0.2578 ms  [rms 0.0338 instr/cyc 0.26]
+native code=513  1SID fir32 FAST                          x  64.5 RT   15.73 ns/cyc  quantum mean 0.0413 p99 0.0519 max 0.0629 ms  [rms 0.0055 instr/cyc 0.26]
+native code=515  3SID fir32 FAST                          x  28.0 RT   36.24 ns/cyc  quantum mean 0.0952 p99 0.1191 max 0.1431 ms  [rms 0.0340 instr/cyc 0.26]
+native code=129  1SID fir32 -resampler                    x  27.7 RT   36.63 ns/cyc  quantum mean 0.0962 p99 0.1333 max 0.1447 ms  [rms 0.0178 instr/cyc 0.26]
+native code=65   1SID fir32 -sid-analog                   x  96.7 RT   10.49 ns/cyc  quantum mean 0.0275 p99 0.0333 max 0.0407 ms  [rms 0.1947 instr/cyc 0.26]
+native code=97   1SID fir32 -sid-dig -sid-analog          x 128.5 RT    7.90 ns/cyc  quantum mean 0.0207 p99 0.0263 max 0.0456 ms  [rms 0.0000 instr/cyc 0.26]
+native code=9    1SID fir32 -cpu                          x  27.7 RT   36.59 ns/cyc  quantum mean 0.0961 p99 0.1160 max 0.1325 ms  [rms 0.0577 instr/cyc 0.00]
+native code=25   1SID fir32 -cpu -vic/cia                 x  29.4 RT   34.56 ns/cyc  quantum mean 0.0907 p99 0.1113 max 0.1316 ms  [rms 0.0577 instr/cyc 0.00]
+native code=121  1SID fir32 -cpu -vic/cia -sid-dig -sid-analog x 226.5 RT    4.48 ns/cyc  quantum mean 0.0117 p99 0.0151 max 0.0230 ms  [rms 0.0000 instr/cyc 0.00]
+native code=249  1SID fir32 -cpu -vic/cia -sid-dig -sid-analog -resampler x 308.1 RT    3.29 ns/cyc  quantum mean 0.0086 p99 0.0110 max 0.0192 ms  [rms 0.0000 instr/cyc 0.00]
+native code=131  3SID fir32 -resampler                    x  12.8 RT   79.07 ns/cyc  quantum mean 0.2077 p99 0.2835 max 0.3329 ms  [rms 0.0331 instr/cyc 0.26]
+native code=67   3SID fir32 -sid-analog                   x  44.2 RT   22.97 ns/cyc  quantum mean 0.0603 p99 0.0699 max 0.0772 ms  [rms 0.3565 instr/cyc 0.26]
+native code=99   3SID fir32 -sid-dig -sid-analog          x  75.4 RT   13.46 ns/cyc  quantum mean 0.0353 p99 0.0435 max 0.0516 ms  [rms 0.0000 instr/cyc 0.26]
+native code=11   3SID fir32 -cpu                          x  14.3 RT   70.85 ns/cyc  quantum mean 0.1861 p99 0.2084 max 0.2357 ms  [rms 0.1237 instr/cyc 0.00]
+native code=27   3SID fir32 -cpu -vic/cia                 x  14.7 RT   68.88 ns/cyc  quantum mean 0.1809 p99 0.2030 max 0.2238 ms  [rms 0.1237 instr/cyc 0.00]
+native code=123  3SID fir32 -cpu -vic/cia -sid-dig -sid-analog x 113.4 RT    8.95 ns/cyc  quantum mean 0.0234 p99 0.0290 max 0.0360 ms  [rms 0.0000 instr/cyc 0.00]
+native code=251  3SID fir32 -cpu -vic/cia -sid-dig -sid-analog -resampler x 130.9 RT    7.75 ns/cyc  quantum mean 0.0203 p99 0.0251 max 0.0295 ms  [rms 0.0000 instr/cyc 0.00]
+core.wasm:    78198 bytes
+node-wasm construction: 122.4 ms
+node-wasm code=1    1SID fir32                               x  20.3 RT  49.95 ns/cyc  quantum mean 0.1312 p99 0.1673 max 0.6650 ms headroom 20.3x
+node-wasm code=5    1SID fir64                               x  19.6 RT  51.67 ns/cyc  quantum mean 0.1354 p99 0.1689 max 0.1903 ms headroom 19.7x
+node-wasm code=3    3SID fir32                               x   8.9 RT 114.03 ns/cyc  quantum mean 0.2996 p99 0.3770 max 0.4105 ms headroom 8.9x
+node-wasm code=7    3SID fir64                               x   8.8 RT 115.85 ns/cyc  quantum mean 0.3043 p99 0.3893 max 0.4272 ms headroom 8.8x
+node-wasm code=259  3SID fir32 shared-tables                 x  10.0 RT 101.98 ns/cyc  quantum mean 0.2678 p99 0.3106 max 0.3501 ms headroom 10.0x
+node-wasm code=513  1SID fir32 FAST                          x  51.8 RT  19.59 ns/cyc  quantum mean 0.0514 p99 0.0628 max 0.0776 ms headroom 51.8x
+node-wasm code=515  3SID fir32 FAST                          x  21.6 RT  46.91 ns/cyc  quantum mean 0.1232 p99 0.1477 max 0.1689 ms headroom 21.6x
+node-wasm code=129  1SID fir32 -resampler                    x  20.8 RT  48.89 ns/cyc  quantum mean 0.1284 p99 0.1608 max 0.1849 ms headroom 20.8x
+node-wasm code=65   1SID fir32 -sid-analog                   x  70.5 RT  14.40 ns/cyc  quantum mean 0.0378 p99 0.0463 max 0.0580 ms headroom 70.5x
+node-wasm code=97   1SID fir32 -sid-dig -sid-analog          x  94.0 RT  10.80 ns/cyc  quantum mean 0.0284 p99 0.0352 max 0.0466 ms headroom 94.0x
+node-wasm code=9    1SID fir32 -cpu                          x  21.7 RT  46.74 ns/cyc  quantum mean 0.1228 p99 0.1435 max 0.1636 ms headroom 21.7x
+node-wasm code=25   1SID fir32 -cpu -vic/cia                 x  23.1 RT  44.00 ns/cyc  quantum mean 0.1156 p99 0.1387 max 0.1508 ms headroom 23.1x
+node-wasm code=121  1SID fir32 -cpu -vic/cia -sid-dig -sid-analog x 169.3 RT   6.00 ns/cyc  quantum mean 0.0157 p99 0.0194 max 0.0203 ms headroom 169.5x
+node-wasm code=131  3SID fir32 -resampler                    x   9.1 RT 111.65 ns/cyc  quantum mean 0.2933 p99 0.3666 max 0.3985 ms headroom 9.1x
+node-wasm code=67   3SID fir32 -sid-analog                   x  34.8 RT  29.14 ns/cyc  quantum mean 0.0765 p99 0.0907 max 0.1092 ms headroom 34.8x
+node-wasm code=99   3SID fir32 -sid-dig -sid-analog          x  57.9 RT  17.54 ns/cyc  quantum mean 0.0461 p99 0.0544 max 0.0682 ms headroom 57.9x
+node-wasm code=11   3SID fir32 -cpu                          x  10.2 RT  99.14 ns/cyc  quantum mean 0.2605 p99 0.2888 max 0.3325 ms headroom 10.2x
+node-wasm code=27   3SID fir32 -cpu -vic/cia                 x  10.5 RT  96.50 ns/cyc  quantum mean 0.2535 p99 0.2791 max 0.3409 ms headroom 10.5x
+node-wasm code=123  3SID fir32 -cpu -vic/cia -sid-dig -sid-analog x  79.2 RT  12.82 ns/cyc  quantum mean 0.0337 p99 0.0408 max 0.0577 ms headroom 79.2x
+main-x4 throttle 4 {"id":1,"result":{}}
+main-x6 throttle 6 {"id":1,"result":{}}
+worklet-x4 throttle 4 {"id":1,"result":{}}
+report-main-x1.json  performance.now (main thread) build 127.0350000038743 ms Chrome/158.0.0.0
+  code=1: mean 0.1280 ms/quantum headroom 20.8x
+  code=5: mean 0.1328 ms/quantum headroom 20.1x
+  code=3: mean 0.2835 ms/quantum headroom 9.4x
+  code=7: mean 0.2828 ms/quantum headroom 9.4x
+  code=259: mean 0.2464 ms/quantum headroom 10.8x
+  code=513: mean 0.0469 ms/quantum headroom 56.9x
+  code=515: mean 0.1177 ms/quantum headroom 22.6x
+report-main-x4.json  performance.now (main thread) build 510.9349999949336 ms Chrome/158.0.0.0
+  code=1: mean 0.5742 ms/quantum headroom 4.6x
+  code=5: mean 0.5570 ms/quantum headroom 4.8x
+  code=3: mean 1.1360 ms/quantum headroom 2.3x
+  code=7: mean 1.1383 ms/quantum headroom 2.3x
+  code=259: mean 1.0001 ms/quantum headroom 2.7x
+  code=513: mean 0.1957 ms/quantum headroom 13.6x
+  code=515: mean 0.4837 ms/quantum headroom 5.5x
+report-main-x6.json  performance.now (main thread) build 795.445000000298 ms Chrome/158.0.0.0
+  code=1: mean 0.8340 ms/quantum headroom 3.2x
+  code=5: mean 0.8208 ms/quantum headroom 3.2x
+  code=3: mean 1.7052 ms/quantum headroom 1.6x
+  code=7: mean 1.7338 ms/quantum headroom 1.5x
+  code=259: mean 1.5317 ms/quantum headroom 1.7x
+  code=513: mean 0.2908 ms/quantum headroom 9.2x
+  code=515: mean 0.7359 ms/quantum headroom 3.6x
+report-worklet-sat.json  Date.now (1 ms) build 128 ms Chrome/158.0.0.0
+  code=1 reps=1: mean 0.2952 ms/quantum headroom 9.0x underruns+0 audio/wall 1.002 overBudget 0
+  code=1 reps=2: mean 0.2801 ms/quantum headroom 9.5x underruns+0 audio/wall 1.002 overBudget 0
+  code=1 reps=3: mean 0.2278 ms/quantum headroom 11.7x underruns+0 audio/wall 0.999 overBudget 0
+  code=1 reps=4: mean 0.2311 ms/quantum headroom 11.5x underruns+0 audio/wall 0.999 overBudget 0
+  code=1 reps=6: mean 0.1425 ms/quantum headroom 18.7x underruns+0 audio/wall 0.999 overBudget 0
+  code=1 reps=8: mean 0.1526 ms/quantum headroom 17.5x underruns+0 audio/wall 1.001 overBudget 0
+  code=1 reps=10: mean 0.1387 ms/quantum headroom 19.2x underruns+0 audio/wall 1.001 overBudget 0
+  code=1 reps=12: mean 0.1377 ms/quantum headroom 19.4x underruns+0 audio/wall 1.000 overBudget 0
+  code=1 reps=16: mean 0.1418 ms/quantum headroom 18.8x underruns+0 audio/wall 1.000 overBudget 203
+  code=3 reps=1: mean 0.6835 ms/quantum headroom 3.9x underruns+0 audio/wall 1.000 overBudget 0
+  code=3 reps=2: mean 0.4109 ms/quantum headroom 6.5x underruns+0 audio/wall 0.999 overBudget 0
+  code=3 reps=3: mean 0.3621 ms/quantum headroom 7.4x underruns+0 audio/wall 1.002 overBudget 0
+  code=3 reps=4: mean 0.3025 ms/quantum headroom 8.8x underruns+0 audio/wall 1.001 overBudget 0
+  code=3 reps=6: mean 0.2746 ms/quantum headroom 9.7x underruns+0 audio/wall 1.001 overBudget 5
+  code=3 reps=8: mean 0.2689 ms/quantum headroom 9.9x underruns+0 audio/wall 0.999 overBudget 129
+  code=513 reps=1: mean 0.1622 ms/quantum headroom 16.4x underruns+0 audio/wall 0.999 overBudget 0
+  code=513 reps=2: mean 0.1483 ms/quantum headroom 18.0x underruns+0 audio/wall 1.002 overBudget 0
+  code=513 reps=3: mean 0.1786 ms/quantum headroom 14.9x underruns+0 audio/wall 1.000 overBudget 0
+  code=513 reps=4: mean 0.1167 ms/quantum headroom 22.9x underruns+0 audio/wall 0.999 overBudget 0
+  code=513 reps=6: mean 0.1365 ms/quantum headroom 19.5x underruns+0 audio/wall 1.000 overBudget 0
+  code=513 reps=8: mean 0.0803 ms/quantum headroom 33.2x underruns+0 audio/wall 1.000 overBudget 0
+  code=513 reps=10: mean 0.0823 ms/quantum headroom 32.4x underruns+0 audio/wall 0.999 overBudget 0
+  code=513 reps=12: mean 0.0540 ms/quantum headroom 49.4x underruns+0 audio/wall 0.999 overBudget 0
+  code=513 reps=16: mean 0.0566 ms/quantum headroom 47.1x underruns+0 audio/wall 1.002 overBudget 0
+  code=513 reps=20: mean 0.0572 ms/quantum headroom 46.6x underruns+0 audio/wall 0.999 overBudget 0
+  code=513 reps=24: mean 0.0555 ms/quantum headroom 48.0x underruns+0 audio/wall 0.999 overBudget 0
+  code=513 reps=32: mean 0.0502 ms/quantum headroom 53.1x underruns+0 audio/wall 1.001 overBudget 0
+  code=515 reps=1: mean 0.3511 ms/quantum headroom 7.6x underruns+0 audio/wall 0.999 overBudget 0
+  code=515 reps=2: mean 0.3138 ms/quantum headroom 8.5x underruns+0 audio/wall 1.002 overBudget 0
+  code=515 reps=3: mean 0.2482 ms/quantum headroom 10.7x underruns+0 audio/wall 1.000 overBudget 0
+  code=515 reps=4: mean 0.2025 ms/quantum headroom 13.2x underruns+0 audio/wall 0.999 overBudget 0
+  code=515 reps=6: mean 0.1605 ms/quantum headroom 16.6x underruns+0 audio/wall 1.000 overBudget 0
+  code=515 reps=8: mean 0.1474 ms/quantum headroom 18.1x underruns+0 audio/wall 1.001 overBudget 0
+  code=515 reps=10: mean 0.1426 ms/quantum headroom 18.7x underruns+0 audio/wall 0.999 overBudget 0
+  code=515 reps=12: mean 0.1292 ms/quantum headroom 20.6x underruns+0 audio/wall 0.999 overBudget 0
+  code=515 reps=16: mean 0.1177 ms/quantum headroom 22.7x underruns+0 audio/wall 1.001 overBudget 18
+report-worklet-x1.json  Date.now (1 ms) build 121 ms Chrome/158.0.0.0
+  code=1 reps=1: mean 0.3019 ms/quantum headroom 8.8x underruns+0 audio/wall 1.000 overBudget 0
+  code=5 reps=1: mean 0.4286 ms/quantum headroom 6.2x underruns+0 audio/wall 1.000 overBudget 0
+  code=3 reps=1: mean 0.4628 ms/quantum headroom 5.8x underruns+0 audio/wall 1.001 overBudget 0
+  code=7 reps=1: mean 0.4402 ms/quantum headroom 6.1x underruns+0 audio/wall 1.000 overBudget 0
+  code=259 reps=1: mean 0.5618 ms/quantum headroom 4.7x underruns+0 audio/wall 1.000 overBudget 0
+  code=513 reps=1: mean 0.1702 ms/quantum headroom 15.7x underruns+0 audio/wall 1.000 overBudget 0
+  code=515 reps=1: mean 0.3225 ms/quantum headroom 8.3x underruns+0 audio/wall 1.000 overBudget 0
+report-worklet-x4.json  Date.now (1 ms) build 128 ms Chrome/158.0.0.0
+  code=1 reps=1: mean 0.1536 ms/quantum headroom 17.4x underruns+0 audio/wall 1.000 overBudget 0
+  code=3 reps=1: mean 0.2196 ms/quantum headroom 12.1x underruns+0 audio/wall 1.000 overBudget 0
