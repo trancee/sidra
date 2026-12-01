@@ -1,7 +1,7 @@
 # Browser player shape: how sidra-web runs the core inside an AudioWorklet
 
 Type: prototype
-Status: open
+Status: claimed
 Blocked by:
 
 ## Question
