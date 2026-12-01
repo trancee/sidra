@@ -39,6 +39,7 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 - [PSID driver timing contract](issues/14-psid-driver-timing-contract.md): HVSC v5 normative; own clean-room 1-page driver in free pages (fallback `$0400`), both `$0314`/`$FFFE` vectors, ack-before-play; init SEI/A=song−1, no timeout; raster line 0 or CIA1 TA; subtune = cold-boot snapshot restore; T0 allows one per-subtune start offset; spec wins over vsid via recorded exemptions.
 - [Browser player shape](issues/15-browser-player-shape.md): wasm core directly in the AudioWorklet via plain C-ABI exports (spike ~60× headroom); wasm-bindgen main-thread wrapper exposing scriptable `window.sidra` API (load/play/pause/stop/setSubtune/state), GUI just one client; picker/drag-drop/`?sid=` URL; Worker+SAB only as fallback; Chrome automated, Firefox/Safari manual.
 - [Requesting licences for existing SID measurement datasets](issues/16-requesting-dataset-licences.md): four CC0/CC-BY requests drafted for public channels (combined-waveform samplers, VICE #1887, Lankila fc-curves, reDIP-SID); held unsent by user choice; fitted model stays the baseline.
+- [Fitting analog SID parameters black-box against reSIDfp](issues/17-fitting-analog-parameters.md): public-API C++ reSIDfp harness (ADR 0001 amended) captures synthetic register stimuli per model/clock; staged fit DAC → combined waveforms → filter → distortion with per-stage losses, Rust argmin in `xtask fit`; never fit on tune audio; generated `fitted.rs`, misses tagged `placeholder`.
 
 ## Not yet specified
 

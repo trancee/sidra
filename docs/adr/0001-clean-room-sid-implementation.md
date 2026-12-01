@@ -8,3 +8,5 @@ reSID/reSIDfp and VICE are the most accurate SID/C64 emulations available, but t
 - Hardware figures quoted as facts in READMEs, tickets or docs of GPL projects (e.g. VICE testprogs) may be used with citation; their files, tables and code are never copied or vendored.
 - With no access to real hardware, numeric analog parameters (filter, DAC transfer, combined waveforms) may be **fitted black-box against an oracle's output** (rendered audio, register readback). The model's *structure* must still be justified by die/schematic evidence, and every such value is tagged `fitted` in the parameter registry.
 - As a consequence, analog accuracy is claimed only relative to reSIDfp, not to hardware.
+
+**Amendment (2026-12-01, fitting approach):** a separate harness that links an oracle library only through its public API (for example reSIDfp's register write/read/clock/output) to capture stimulus responses is black-box oracle use. The harness lives in `scripts/` and is never part of sidra. Reading the library's implementation remains forbidden.

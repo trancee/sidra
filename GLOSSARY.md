@@ -57,3 +57,7 @@ _Avoid_: firmware, BIOS
 **PSID driver**:
 The small 6502 routine our **Host machine** runs to start a PSID **Tune**: it selects the **Subtune**, calls the tune's init routine once, then calls its play routine on every timer or raster interrupt.
 _Avoid_: player, stub
+
+**Fit stimulus**:
+A synthetic sequence of SID register writes, played to the **Reference oracle** and to our **SID model**, whose responses are compared to fit the model's analog parameters. Never a **Tune**.
+_Avoid_: probe tune, test tune
