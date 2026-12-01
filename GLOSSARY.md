@@ -1,0 +1,45 @@
+# C64 SID Emulation
+
+A cycle-exact Commodore 64 emulation whose purpose is playing SID music files as faithfully as real hardware.
+
+## Language
+
+### Music files
+
+**SID file**:
+A container holding C64 music code plus a header describing how to run it; either a **PSID** or an **RSID**.
+_Avoid_: SID ROM, tune file
+
+**PSID**:
+A **SID file** that expects a player environment to call its init and play routines; it does not rely on the real C64 boot state.
+
+**RSID**:
+A **SID file** that must run on a fully emulated, booted C64 (real KERNAL, CIA, VIC-II interrupts) and installs its own interrupt handlers.
+
+**Tune**:
+The music contained in one **SID file**.
+_Avoid_: song (ambiguous with **Subtune**)
+
+**Subtune**:
+One independently selectable piece of music inside a **Tune**, chosen by number at init time.
+_Avoid_: song, track
+
+### Hardware
+
+**SID**:
+The MOS sound chip (6581 or 8580) being emulated; never a file.
+
+**SID model**:
+The chip revision, **6581** or **8580**; they differ in filter, waveform and DAC behaviour.
+
+**Host machine**:
+The emulated C64 (6510 CPU, PLA, two CIAs, VIC-II, ROMs) that runs **Tune** code and drives one or more **SID**s.
+_Avoid_: player, engine
+
+**Video standard**:
+PAL or NTSC, which fixes the system clock and VIC-II line timing of the **Host machine**.
+
+### Verification
+
+**Reference oracle**:
+An external, trusted source of expected behaviour (VICE test programs, reSIDfp renders) that our emulation is compared against; consulted, never copied.
