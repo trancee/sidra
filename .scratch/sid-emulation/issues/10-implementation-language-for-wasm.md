@@ -27,3 +27,7 @@ Comparison:
 Any language can do browser audio the same way: compile a standalone wasm module exporting `render(frames)` and instantiate it inside the AudioWorkletProcessor. The other route is a Worker writing to a SharedArrayBuffer ring buffer, which needs COOP/COEP headers. WASI has no audio API, so a WASI build only does offline WAV; real-time playback needs the native build.
 
 Full findings: branch `research/language-wasm`, file `research/language-wasm.md`
+
+### Decision (user, 2026-12-01)
+
+Rust is final. WASM is first-class: the same core ships as a native CLI and as a browser player (AudioWorklet); no WASI CLI target.
