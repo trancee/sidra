@@ -66,6 +66,10 @@ _Avoid_: probe tune, test tune
 The user-chosen trade-off between accuracy and speed. *Full* is the verified, default setting; *Fast* evaluates the analog part of the **SID model** less often so that slow devices keep up in real time.
 _Avoid_: quality, low-CPU mode
 
+**Song length**:
+The declared playing time of a **Subtune**, taken from metadata (embedded in the **Tune** or from a song-length database), never detected from the audio.
+_Avoid_: duration, track length
+
 **Stem**:
 The isolated audio output of one **SID** (or one voice) of a multi-chip **Tune**, before mixing and panning.
 _Avoid_: track, channel
