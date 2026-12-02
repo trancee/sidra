@@ -49,3 +49,5 @@ Resolved by grilling (2026-12-02); every recommendation was accepted.
 6. **Hand-off:** once the user has reviewed `spec.md`, close the map with a final Decisions line pointing to the spec, then generate the backlog.
 
 **Amendment (2026-12-02):** amended by [Spec review gaps](25-spec-review-gaps.md); see its answer.
+
+**Amendment (2026-12-02):** backlog issues use `ready-for-human`, not `needs-human`, and the M0 oracle check uses a rerun tolerance; see [Spec consistency follow-ups](26-spec-consistency-follow-ups.md).

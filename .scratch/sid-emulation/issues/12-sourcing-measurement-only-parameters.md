@@ -21,3 +21,5 @@ Decided with the user (grilling, 2026-12-01, two rounds).
 - **T3** (real-hardware recording comparison) is ruled out of scope: no hardware and no license-clear recordings.
 
 Basis: [SID measurement data](11-sid-measurement-data-sources.md), [SID chip internals](01-sid-chip-internals.md).
+
+**Amendment (2026-12-02):** the provenance tag `fact` is renamed `documented`; see [Spec consistency follow-ups](26-spec-consistency-follow-ups.md).
