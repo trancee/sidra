@@ -1,7 +1,7 @@
 # sidra: hand-off specification
 
-Status: draft for review (2026-12-02)
-Source: the [map](map.md) and its resolved tickets in [`issues/`](issues/), the [glossary](../../GLOSSARY.md) and the ADRs in [`docs/adr/`](../../docs/adr/).
+Status: reviewed draft (2026-12-02); decisions from [Spec review gaps](issues/25-spec-review-gaps.md) folded in
+Source: the [map](map.md) and its resolved tickets in [`issues/`](issues/), the [glossary](../../GLOSSARY.md), the ADRs in [`docs/adr/`](../../docs/adr/), and the project rules in [`CONSTITUTION.md`](../../CONSTITUTION.md) and [`AGENTS.md`](../../AGENTS.md).
 
 `sidra` is a Rust library, native CLI and browser WASM player that emulates a cycle-exact C64 **Host machine** and a reSID-class **SID** (6581 and 8580) well enough to play every **PSID** and **RSID** **SID file** in `files/` and in HVSC at large.
 
@@ -10,7 +10,7 @@ How to read this document:
 - The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are normative.
 - Each requirement links the ticket that decided it. The ticket's `## Answer` (with its amendments) is the authority. Where a later ticket supersedes an earlier one, this spec follows the later ticket and says so.
 - Domain terms are those of the [glossary](../../GLOSSARY.md). They are bold on first use.
-- This spec makes no new decisions. Contradictions and gaps found while writing it are listed in [Spec review notes](#7-spec-review-notes), not resolved.
+- This spec makes no new decisions. The draft's review notes were resolved in [Spec review gaps](issues/25-spec-review-gaps.md) and are folded into the sections below. Contradictions found since are listed in [Review notes](#7-review-notes), not resolved.
 
 ---
 
@@ -48,7 +48,8 @@ These are out of scope; each links the ticket that ruled it out (see the [map](m
 - FM OPL (SFX Sound Expander) tunes, HVSC v5 flag bit 11. These tunes MUST be rejected with a clear error. See [Multi-SID mixing](issues/19-multi-sid-mixing-and-output-layout.md).
 - A WASI CLI target. See [Implementation language](issues/10-implementation-language-for-wasm.md).
 - An 8580 digiboost option, and EXT IN input (it is grounded). See [SID model architecture](issues/07-sid-model-architecture.md).
-- Manual pan override in v1; `--mono` is the only override. See [CLI UX details](issues/21-cli-ux-details.md).
+- Manual or custom panning in v1, in the CLI and in the library API; the file's own panning or mono are the only choices. See [CLI UX details](issues/21-cli-ux-details.md) and [Spec review gaps](issues/25-spec-review-gaps.md).
+- A genuine HVSC v5 tune is not a v1 requirement; swapping one in for the derived test file is a backlog item, not a gate. See [Spec review gaps](issues/25-spec-review-gaps.md).
 - Automatic **Chip preset** choice per tune. See [Chip variation presets](issues/22-chip-variation-presets.md).
 - Network fetching of song-length databases. See [Songlength handling](issues/20-songlength-handling.md).
 
@@ -71,9 +72,10 @@ Source: [Crate layout, public API and CLI surface](issues/09-crate-layout-and-pu
 | `sidra-web` | wasm-bindgen main-thread wrapper and AudioWorklet glue | no |
 | `xtask` | `verify`, `fit` | no |
 
-- The core crates (cpu, sid, sidfile, machine, player) MUST NOT have platform dependencies.
-- The license MUST be `MIT OR Apache-2.0`. The toolchain is Rust edition 2024, stable only.
-- **System ROMs** MUST be supplied by the caller as bytes. They MUST NOT be embedded or redistributed.
+- The core crates (cpu, sid, sidfile, machine, player) MUST NOT have platform dependencies; platform code lives in the `sidra-cli` and `sidra-web` adapters (Constitution C2).
+- The license MUST be `MIT OR Apache-2.0`, and every dependency MUST have a compatible license (Constitution L3, E3).
+- The toolchain is Rust edition 2024, stable only, pinned via `rust-toolchain.toml`; targets are native and `wasm32-unknown-unknown`. See [`AGENTS.md`](../../AGENTS.md).
+- **System ROMs** MUST be supplied by the caller as bytes. They and third-party tunes MUST NOT be embedded or redistributed in any artifact (Constitution L2).
 - The core MUST be single-threaded and pull-driven, with no threads inside it. See [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md).
 
 ### 2.2 Public API
@@ -97,7 +99,8 @@ SidFile::parse(&[u8])
 - T0/T1 debug features: the observer and the `$D7FF` exit-code register;
 - `chip_preset[chip] = { filter, combined }`;
 - `Fidelity::{Full, Fast}`;
-- a song-length override.
+- a song-length override;
+- panning: the file's own panning or mono only (no custom list). See [Spec review gaps](issues/25-spec-review-gaps.md).
 
 `render` MUST always produce interleaved stereo. The API MUST also expose each chip's mono output before panning, as a **Stem**.
 
@@ -126,18 +129,41 @@ Sources: [ADR 0002](../../docs/adr/0002-bit-identical-output-across-targets.md),
 - Both resampler stages MUST be hand-rolled, so that we own the arithmetic. This supersedes the `rubato` choice in [Rust audio stack and resampling](issues/04-rust-audio-and-resampling.md).
 - ADR 0002 applies separately to each **Fidelity** setting: Fast MUST also be bit-identical across targets. See [Performance budget](issues/18-performance-budget-and-headroom.md).
 - Fade-out is off by default, partly to keep output identical across targets. See [Songlength handling](issues/20-songlength-handling.md).
+- 16-bit TPDF dither MUST use a seeded deterministic PRNG, so dithered output stays bit-identical; hash checks fix the seed. See [Spec review gaps](issues/25-spec-review-gaps.md).
+- Constitution C1 and D10 restate this rule as project policy.
 
 ### 2.5 Clean-room rule (ADR 0001)
 
-Sources: [ADR 0001](../../docs/adr/0001-clean-room-sid-implementation.md), [Sourcing measurement-only SID parameters](issues/12-sourcing-measurement-only-parameters.md), [Fitting analog SID parameters](issues/17-fitting-analog-parameters.md).
+Sources: [ADR 0001](../../docs/adr/0001-clean-room-sid-implementation.md), Constitution L1, [Sourcing measurement-only SID parameters](issues/12-sourcing-measurement-only-parameters.md), [Fitting analog SID parameters](issues/17-fitting-analog-parameters.md).
 
-- The SID and C64 core MUST be implemented clean-room from hardware documentation and published research. Contributors MUST NOT read reSID(fp) or VICE source while writing equivalent modules.
+- The SID and C64 core MUST be implemented clean-room from hardware documentation and published research. Contributors MUST NOT read reSID(fp) or VICE source while writing equivalent modules. Constitution L1 widens this: the source of reSID, reSIDfp, VICE, libsidplayfp and other SID emulators MUST NOT be read, copied or translated, even to debug a mismatch; oracles are used only as binaries or through their documented CLI or public API.
 - reSIDfp and VICE are **Reference oracles** only: we use their rendered output, register readback and test programs.
 - Hardware figures quoted in READMEs, tickets or docs of GPL projects MAY be used, with a citation. Their files, tables and code MUST NOT be copied or vendored.
 - Numeric analog parameters MAY be fitted black-box against oracle output. The model's *structure* MUST be justified by die or schematic evidence.
 - A harness that links an oracle library only through its public API counts as black-box use. It lives in `scripts/` and is never part of sidra.
 - VICE's PSID driver bytes MUST NOT be copied. See [PSID driver timing contract](issues/14-psid-driver-timing-contract.md).
 - Off-limits prior art includes zinc64 and resid-rs, which are GPL. See [Implementation language](issues/10-implementation-language-for-wasm.md).
+
+### 2.6 Project rules (Constitution and AGENTS.md)
+
+Sources: [`CONSTITUTION.md`](../../CONSTITUTION.md) (version 1.0.0), [`AGENTS.md`](../../AGENTS.md).
+
+The Constitution outranks `AGENTS.md`, which outranks this spec and the ADRs. Its test rules use the prefix U (U1–U11), so they don't clash with the verification tiers T0–T3. The rules that shape this spec:
+
+- **Tests:**
+  - U1: every feature or fix is built test-first, red then green (the `tdd` skill).
+  - U3: the `no_std` core crates MUST reach 100 % line and region coverage with `cargo llvm-cov` on stable.
+  - U9: every accuracy claim MUST name its evidence (tier, oracle, pinned version). Without a real-chip evidence record, a claim reads "vs <oracle>" (see §1.2).
+  - U10: parsers and serializers (SID file, Songlengths, WAV, dump, config, `info --json`) MUST have malformed, truncated, boundary, oversized and incompatible-version tests.
+  - U11: performance-critical paths MUST have retained benchmarks with environment metadata.
+- **Untrusted input (S2):** SID files, Songlengths databases, ROMs, config and browser input MUST be validated at the boundary. Emulated 6510 code is untrusted too: every opcode sequence and memory access MUST have defined behavior and MUST NOT panic the host.
+- **External formats (C10):** each consumed format MUST have a pinned normative copy in `docs/` with its source URL. Divergence from the copy is a defect, and deliberate oracle divergence needs a recorded exemption (§4.1).
+- **Emitted formats (C6):** `info --json`, the dump format and config MUST carry an explicit versioned schema.
+- **Config consistency (C3):** config concepts, defaults and validation MUST be the same across CLI, config file, API and `window.sidra`.
+- **Performance (P1–P7):** budgets MUST be automated or reproducible measurements, and a regression of more than 10 % against the committed baseline blocks merge. The real-time audio path (the cpal callback and the AudioWorklet `process`) MUST NOT allocate, lock, block, do I/O or build tables.
+- **Generated files (E6):** `fitted.rs` is regenerated only by `cargo xtask fit` and MUST NOT be hand-edited.
+- **Cancellation (Q11):** render, fit and verify MUST be cancellable.
+- **Git (G1, G6):** until the repo has a remote, planning-only changes MAY go directly to `main`, and code MUST go on a feature branch. Commits use Conventional Commits with the Copilot trailer.
 
 ---
 
@@ -149,6 +175,7 @@ Sources: [Host machine timing](issues/02-host-machine-timing.md), [Emulation sch
 
 - The CPU MUST be a per-cycle state machine in which each step performs exactly one bus access. This covers dummy reads, RMW double-writes, and RDY being ignored on writes, following the per-cycle tables in `docs/64doc.txt`. Note that `65xx_ins.txt` is a CRLF duplicate of `64doc.txt`.
 - It MUST implement all illegal opcodes. ANE/LXA (magic constant) and SHA/SHX/SHY/TAS (`&(H+1)` drop-off) MUST react to VIC DMA (RDY) timing.
+- The ANE/LXA constant is whatever passes the T1 testprogs; the choice MUST be cited in code. See [Spec review gaps](issues/25-spec-review-gaps.md).
 - Interrupt timing MUST:
   - poll at the end of the penultimate cycle;
   - delay by one instruction after CLI/SEI/PLP, but not after RTI;
@@ -169,13 +196,16 @@ Sources: [Emulation scheduling architecture](issues/06-emulation-scheduling-arch
 - A SID mapping table MUST cover the `$D400–$D7FF` mirrors and the multi-SID addresses: `$Dxx0`, from v3/v4/v5 headers, including `$D500` and `$DE00`–`$DFE0`. See [SID file player environment](issues/03-sid-file-player-environment.md).
 - A test-only `$D7FF` exit-code register MUST be available, enabled by config. See [Reference oracles](issues/05-reference-oracles.md).
 - `$01` MUST power on with DDR = DATA = 0, which the pull-ups read as `$17`. Unused bits 6–7 MUST fade over time; Boot_Zak_v2.sid depends on this.
+- The `$01` write latency is whatever passes the T1 testprogs, cited in code. See [Spec review gaps](issues/25-spec-review-gaps.md).
 
 ### 3.3 CIA 6526/6526A
 
 Source: [Host machine timing](issues/02-host-machine-timing.md).
 
 - The CIA model MUST be selectable per chip as a runtime enum: 6526 or 6526A/8521. See [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md).
+- **Default:** the CIA follows the SID model: 6526 with a 6581, 6526A with an 8580. It MUST be overridable. There is no per-tune STIL lookup. See [Spec review gaps](issues/25-spec-review-gaps.md).
 - The old 6526 MUST raise IRQ one cycle later than the 6526A.
+- Pipeline details (period = latch+1, load latency) are whatever passes the T1 testprogs, cited in code. See [Spec review gaps](issues/25-spec-review-gaps.md).
 - ICR-read/timer-B races and NMI-ack timing MUST follow the per-model real-machine evidence in VICE `CIA/*` and `interrupts/cia-int`.
 - Latch writes MUST behave exactly. Wizball's play routine rewrites the CIA1 TA latch 4× per frame. See [SID file player environment](issues/03-sid-file-player-environment.md).
 
@@ -184,11 +214,13 @@ Source: [Host machine timing](issues/02-host-machine-timing.md).
 Sources: [Host machine timing](issues/02-host-machine-timing.md), [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md).
 
 - Supported VIC-II revisions MUST be 6569 (PAL), 6567R8 and 6567R56A (NTSC), selected by a runtime enum.
+- **Default:** 6569 for PAL, 6567R8 for NTSC; overridable, with no per-tune STIL lookup. See [Spec review gaps](issues/25-spec-review-gaps.md).
+- **Crystal clocks** are fixed: PAL 17.734475 MHz ÷ 18, NTSC 14.31818 MHz ÷ 14. See [Spec review gaps](issues/25-spec-review-gaps.md).
 
   | Video standard | Clock | Lines × cycles | Cycles per frame |
   |---|---|---|---|
-  | PAL 6569 | 985.248 kHz | 312 × 63 | 19 656 |
-  | NTSC 6567R8 | 1022.7 kHz | 263 × 65 | 17 095 |
+  | PAL 6569 | 985.248 kHz (17.734475 MHz ÷ 18) | 312 × 63 | 19 656 |
+  | NTSC 6567R8 | 1022.7 kHz (14.31818 MHz ÷ 14) | 263 × 65 | 17 095 |
   | NTSC 6567R56A | — | 262 × 64 | — |
 
 - The VIC MUST run headless and MUST implement:
@@ -203,19 +235,19 @@ Sources: [Host machine timing](issues/02-host-machine-timing.md), [Emulation sch
 
 ### 3.5 Power-on state and boot
 
-Sources: [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md), [SID file player environment](issues/03-sid-file-player-environment.md), [PSID driver timing contract](issues/14-psid-driver-timing-contract.md).
+Sources: [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md), [SID file player environment](issues/03-sid-file-player-environment.md), [PSID driver timing contract](issues/14-psid-driver-timing-contract.md), [Spec review gaps](issues/25-spec-review-gaps.md).
 
 - The **Power-on state** defaults MUST mirror VICE x64sc, as documented: RAM init pattern, `$01` bit 6–7 fade timing, and CIA/VIC reset state. They MUST be overridable parameters.
 - RAM MUST be randomized only when an explicit seed is given.
-- Every Tune, PSID or RSID, MUST start from a real KERNAL rev 3 cold boot to the BASIC idle loop (`READY.`). Only then is the tune loaded and handed to the PSID driver or the RSID entry point.
+- Every Tune, PSID or RSID, MUST get one real KERNAL rev 3 cold boot to the BASIC idle loop (`READY.`) when it loads. Only then is the tune loaded and handed to the PSID driver or the RSID entry point.
 - KERNAL rev 1 MUST NOT be the default: it differs (TA `$411B`, no PAL/NTSC detection).
-- A **Subtune** change MUST be a full cold boot. It is implemented as a deterministic restore of a snapshot taken after the KERNAL boot, and MUST be bit-identical to a real boot. See [PSID driver timing contract](issues/14-psid-driver-timing-contract.md) and [Spec review notes](#7-spec-review-notes).
+- A **Subtune** change or a seek back MUST restore the snapshot taken after that tune's boot. This overrides "no snapshots" in [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md). A test MUST check that the restore is bit-identical to a fresh cold boot. See [PSID driver timing contract](issues/14-psid-driver-timing-contract.md) and [Spec review gaps](issues/25-spec-review-gaps.md).
 
 ### 3.6 SID file parsing (`sidra-sidfile`), including v5
 
 Sources: [SID file player environment](issues/03-sid-file-player-environment.md), [PSID driver timing contract](issues/14-psid-driver-timing-contract.md), [Multi-SID mixing](issues/19-multi-sid-mixing-and-output-layout.md), [Songlength handling](issues/20-songlength-handling.md).
 
-- The normative format is HVSC SID file format v5 (2026-10-09). A copy MUST go in `docs/` with its source URL, and `docs/SID_file_format.txt` MUST be marked superseded. The old file has errata: the speed-wrap off-by-one, cross-standard CIA substitution for VBI tunes, and swapped NTSC 17045/17095 numbers.
+- The normative format is HVSC SID file format v5 (2026-10-09), pinned with its source URL in [`docs/SID_file_format_v5.txt`](../../docs/SID_file_format_v5.txt) (Constitution C10). `docs/SID_file_format.txt` is marked superseded. The old file has errata: the speed-wrap off-by-one, cross-standard CIA substitution for VBI tunes, and swapped NTSC 17045/17095 numbers.
 - PSID v1–v5 and RSID MUST be parsed.
   - v3/v4 `+7A`/`+7B` map to `$Dxx0` (even `$42–$7E` or `$E0–$FE`).
   - v5 multiSidConfig (2–15 SIDs) MUST be supported.
@@ -272,11 +304,11 @@ Sources: [PSID driver timing contract](issues/14-psid-driver-timing-contract.md)
   - **CIA:** CIA1 timer A in continuous mode, latch `$4025` (PAL) or `$4295` (NTSC), acknowledged by reading `$DC0D`.
   - Stop the other timers with their latches at `$FFFF`. Set `$02A6` from the clock flag. See [SID file player environment](issues/03-sid-file-player-environment.md).
 - **psidSpecific:** implement its speed and clock semantics. The extended digi registers are out of scope.
-- **Spec vs VICE:** where VICE vsid differs from the HVSC spec, the spec wins, and each affected tune MUST be recorded as a T0 exemption.
+- **Spec vs VICE:** where VICE vsid differs from the HVSC spec, the spec wins, and each affected tune MUST be recorded as a T0 exemption in `verification/t0-exemptions.toml` (§4.1).
 
 ### 3.8 RSID start-up
 
-Sources: [SID file player environment](issues/03-sid-file-player-environment.md), [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md).
+Sources: [SID file player environment](issues/03-sid-file-player-environment.md), [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md), [Spec review gaps](issues/25-spec-review-gaps.md).
 
 - The start state MUST be exactly the cold-reset state of KERNAL rev 3:
   - raster `$137` with its IRQ not enabled (`$D011=$9B`, `$D012=$37`);
@@ -284,7 +316,13 @@ Sources: [SID file player environment](issues/03-sid-file-player-environment.md)
   - `$01=$37` and `$0314=$EA31`;
   - `$02A6` from VIC detection.
 - Boot the real KERNAL, then load the image. Start with a `SYS`-style entry: `$030C` = song−1, `$01=$37`.
-- For BASIC-flag tunes: set the BASIC pointers, set `$030C`, then `RUN`.
+- **BASIC-flag tunes:** after the cold boot reaches `READY.`:
+  1. load the payload;
+  2. set the BASIC program-end pointers to the end of the load;
+  3. write song−1 to `$030C`, as the v5 spec requires;
+  4. type `RUN` plus Return into the keyboard buffer (`$0277`, count at `$C6`).
+
+  See [Spec review gaps](issues/25-spec-review-gaps.md).
 - The corpus exercises these cases:
   - RoboCop songs 1–5 install a raster IRQ via `$0314` that exits through KERNAL `$EA7E`;
   - RoboCop songs 6–7 play `$D418` samples from a busy loop inside init, while the KERNAL IRQ keeps running;
@@ -375,6 +413,7 @@ Sources: [SID model architecture](issues/07-sid-model-architecture.md), [Sourcin
   - the loss per group.
 
   A stage that misses its target is still written, but tagged `placeholder` and reported.
+- **Stage targets:** the numeric target of each fit stage, derived from the T2 spread, MUST be set in M5's first backlog issue (§5). See [Spec review gaps](issues/25-spec-review-gaps.md).
 - **Reference settings:** fit against the pinned T2 6581 preset and reSIDfp's 8580 defaults.
 - **When T2 fails:** fix the structure or the stimuli, never a fitted value.
 - **`xtask fit --check`:** re-runs the fit within tolerance. It runs manually, not in `verify`.
@@ -394,6 +433,7 @@ Sources: [SID model architecture](issues/07-sid-model-architecture.md), [Sourcin
 
 - `Fidelity::Full` is the default and the only setting T0–T2 verify.
 - `Fidelity::Fast` evaluates the analog stage every 4th cycle. It MUST only be selected explicitly, never automatically.
+- Fast's looser T2 bound MUST be set from measurements before M6 closes (§4.4, §5). See [Spec review gaps](issues/25-spec-review-gaps.md).
 
 **Required optimizations**
 
@@ -409,7 +449,7 @@ Source: [Multi-SID mixing and output channel layout](issues/19-multi-sid-mixing-
 
 - **Chip count:** 1–15 SIDs, clocked in lock-step. The performance budget is guaranteed for ≤3 chips only; beyond that it is best effort.
 - **Output:** always interleaved stereo. A single SID is centered.
-- **Panning:**
+- **Panning:** only the file's own panning or mono, in the API and the CLI. The `custom list` override from ticket 19 is dropped. See [Spec review gaps](issues/25-spec-review-gaps.md).
   - v5 hints MUST be honored exactly as in the spec's tables (layout Standard / L/C/R / Center First / Fully Centered × mode Direct / Reverse / Group / Spread).
   - v3/v4 multi-SID tunes use Standard/Direct.
   - L = left only, R = right only, C = full level to both.
@@ -453,7 +493,7 @@ Sources: [Rust audio stack and resampling](issues/04-rust-audio-and-resampling.m
   - Control messages go via `crossbeam-channel`.
   - The audio device is the master clock, so there is no drift servo in v1.
 - **Output rate:** the device's own rate; the player resamples to it.
-- **Offline path:** single-threaded emulation → stage 1 → stage 2 → `hound`. 16-bit output gets TPDF dither.
+- **Offline path:** single-threaded emulation → stage 1 → stage 2 → `hound`. 16-bit output gets TPDF dither from a seeded deterministic PRNG (§2.4). The offline render path is built in M5; real-time playback in M6. See [Spec review gaps](issues/25-spec-review-gaps.md).
 
 ### 3.14 CLI (`sidra-cli`)
 
@@ -565,18 +605,21 @@ Sources: [Browser player shape](issues/15-browser-player-shape.md), [Performance
 
 ### 4.1 Tiers
 
-Sources: [Verification strategy](issues/08-verification-and-acceptance.md), [Reference oracles](issues/05-reference-oracles.md), [PSID driver timing contract](issues/14-psid-driver-timing-contract.md), [Multi-SID mixing](issues/19-multi-sid-mixing-and-output-layout.md).
+Sources: [Verification strategy](issues/08-verification-and-acceptance.md), [Reference oracles](issues/05-reference-oracles.md), [PSID driver timing contract](issues/14-psid-driver-timing-contract.md), [Multi-SID mixing](issues/19-multi-sid-mixing-and-output-layout.md), [Spec review gaps](issues/25-spec-review-gaps.md).
 
 T0–T2 are mandatory gates. T3 is out of scope (§1.3).
 
 - **T0 (register-write stream):**
-  - The `(cycle, register, value)` SID-write stream for the first 60 s of every Subtune of every corpus Tune MUST match `vsid -sounddev dump`.
+  - The `(cycle, register, value)` SID-write stream for the first 60 s of each sampled Subtune of every corpus Tune MUST match `vsid -sounddev dump`. T0 uses the same deterministic sample as T2: at most 20 subtunes per tune (§4.6).
   - Equality means the same (register, value) sequence and exact cycle gaps within each play call. One constant cycle offset per subtune is allowed for when calls start.
   - Multi-SID tunes compare the merged stream, because VICE's dump has no chip id.
-  - Recorded spec-vs-vsid exemptions apply.
+  - Spec-vs-vsid exemptions MUST be kept in `verification/t0-exemptions.toml`, one entry per tune and subtune: `{reason, spec section, start offset}`.
+  - The derived v5 file has no VICE reference: its merged write stream MUST equal sidra's own stream for its v4 original. Its panning is checked by unit tests against the spec tables.
 - **T1 (digital SID state and timing suites):** 100 % pass of every exitcode test in Lorenz, VICE CPU, CIA, interrupts and SID testprogs, across old and new CIA and 6581 and 8580.
   - Pass/fail is read from `$D7FF` (`$00` pass, `$FF` fail), with per-test cycle limits and options from `testbench/c64-testlist.in`.
   - VIC screenshot, analyzer and interactive tests are excluded.
+  - Testprogs that need a D64 disk image are excluded and MUST be listed in a committed file with the reason "needs disk; disk emulation out of scope". "100 %" means 100 % of the remaining tests.
+  - T1 is the authority for the open host-timing details: the CIA pipeline, the ANE/LXA constant and the `$01` latency (§3.1–3.3).
   - The 167 SID exitcode tests check OSC3/ENV3 against real-chip tables, so they are hardware ground truth.
 - **T2 (audio against reSIDfp):** our render against the pinned reSIDfp render, gated per subtune against the reSID-vs-reSIDfp spread (§4.3).
   - Only one preset per model is gated: the 6581 pinned preset and the 8580 defaults. Chip variance is never gated.
@@ -637,8 +680,10 @@ Sources: [Calibrating T2 audio tolerances](issues/13-calibrating-t2-audio-tolera
 
 - SNR ≥ spread − 3 dB.
 - LSD ≤ spread + 0.5 dB.
-- Envelope mean ≤ spread + 1 dB.
-- Envelope p95 ≤ spread + 2 dB.
+- `env_act` mean ≤ spread + 1 dB.
+- `env_act` p95 ≤ spread + 2 dB.
+
+Both the relative and the absolute envelope gates use `env_act_*`. See [Spec review gaps](issues/25-spec-review-gaps.md).
 
 **Corpus floors per model** (from ticket 24; these supersede ticket 13's absolute floors)
 
@@ -651,29 +696,31 @@ Sources: [Calibrating T2 audio tolerances](issues/13-calibrating-t2-audio-tolera
 
 **Corpus medians:** SNR ≥ 10.7 dB and LSD ≤ 2.75 dB.
 
-**Exclusions:** degenerate subtunes are excluded from the SNR and LSD gates.
+**Exclusions:** degenerate subtunes are excluded from every T2 gate. See [Spec review gaps](issues/25-spec-review-gaps.md).
 
 **Self-regression** against reSIDfp: SNR ≥ 40 dB and LSD ≤ 0.6 dB (ticket 24, superseding ticket 13's 45 dB / 0.3 dB).
 
 **8580 caveat:** the 8580 floors rest on one tune and MUST be revisited when more 8580 tunes arrive.
 
-**v5 test file:** sidplayfp 2.16 can't render `files/v5/Devils_ReSIDence_3SID_v5_LCR.sid`. Its T2 reference is its v4 original, which has identical song data. Its panning is checked by unit tests against the v5 spec tables.
+**v5 test file:** sidplayfp 2.16 can't render `files/v5/Devils_ReSIDence_3SID_v5_LCR.sid`. Its T2 reference is its v4 original, which has identical song data. Its panning is checked by unit tests against the v5 spec tables. For T0, see §4.1.
 
 ### 4.4 Checks outside the gated default
 
-- **`Fidelity::Fast`:** one sanity check against a looser T2 bound, and the same hash on native and WASM. See [Performance budget](issues/18-performance-budget-and-headroom.md).
+- **`Fidelity::Fast`:** one sanity check against a looser T2 bound, and the same hash on native and WASM. The bound MUST be set from measurements before M6 closes. See [Performance budget](issues/18-performance-budget-and-headroom.md) and [Spec review gaps](issues/25-spec-review-gaps.md).
 - **Non-default presets:** the fit-loss targets are checked in `xtask fit --check`, plus a smoke render: no NaN, output within bounds, and the same hash on native and WASM. See [Chip variation presets](issues/22-chip-variation-presets.md).
 
 ### 4.5 Performance budget
 
-Source: [Performance budget](issues/18-performance-budget-and-headroom.md).
+Sources: [Performance budget](issues/18-performance-budget-and-headroom.md), [Spec review gaps](issues/25-spec-review-gaps.md), Constitution P1–P4 and U11.
 
 | Target | 1 SID | 3 SIDs |
 |---|---|---|
-| Native, reference laptop | ≥ 20× real time | ≥ 10× real time |
-| Browser AudioWorklet, slowest target (6× CPU-throttle proxy of the reference laptop) | ≥ 2× average, p99 < one 128-frame quantum | same |
+| Native, Apple M4 Max | ≥ 20× real time | ≥ 10× real time |
+| Browser AudioWorklet, slowest target (see below) | ≥ 2× average, p99 < one 128-frame quantum | same |
 
 - The budget is guaranteed for ≤ 3 SIDs only.
+- **Native reference:** native budgets are measured on an Apple M4 Max. Every benchmark baseline MUST record its machine.
+- **Worklet measurement:** the slowest target is approximated by wasm throughput in a Worker under 6× CDP CPU throttling, plus a manual check that the real worklet has no underruns.
 - **Spike baseline** (Apple M4 Max, `prototype/perf-budget`):
   - 1 SID: 26× native, 6–9× in the worklet, 3.2× on the throttle proxy;
   - 3 SIDs: 13× native, 6× in the worklet, 1.5× on the throttle proxy;
@@ -690,9 +737,9 @@ Sources: the [map](map.md), [Multi-SID mixing](issues/19-multi-sid-mixing-and-ou
   - 2SID Phonky and Super Mario Bros 64;
   - 3SID Acid Storm and Devil's ReSIDence;
   - the 8580 tune RoboCop 3;
-  - our derived v5 file `files/v5/Devils_ReSIDence_3SID_v5_LCR.sid` (L/C/R, Direct, 3 SIDs at `$D400/$D420/$D440`).
+  - our derived v5 file `files/v5/Devils_ReSIDence_3SID_v5_LCR.sid` (L/C/R, Direct, 3 SIDs at `$D400/$D420/$D440`). Replacing it with a genuine HVSC v5 tune is a later backlog item, not a gate.
 - System ROMs are in `files/ROM/`.
-- For T2, tunes with more than 20 subtunes use a deterministic, evenly spaced sample that includes the start song.
+- For T0 and T2, tunes with more than 20 subtunes use a deterministic, evenly spaced sample that includes the start song.
 - Supremacy (clock "unknown") renders as PAL.
 
 ### 4.7 Verification entry point
@@ -711,18 +758,18 @@ Sources: [Crate layout](issues/09-crate-layout-and-public-api.md), [Verification
 
 ## 5. Milestones
 
-Source: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md).
+Sources: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md), as amended by [Spec review gaps](issues/25-spec-review-gaps.md).
 
 | # | Scope | Closing gate |
 |---|---|---|
-| M0 | workspace, `xtask`, oracle tooling, `verify` skeleton | — (none stated) |
+| M0 | workspace, `xtask`, oracle tooling, `verify` skeleton | workspace builds for native and wasm32; fmt, clippy and the coverage job pass; the oracle installer runs and reproduces the committed `spread-*.csv` baselines within the self-regression bounds (SNR ≥ 40 dB, LSD ≤ 0.6 dB) |
 | M1 | 6510 CPU including illegal opcodes (§3.1) | T1 Lorenz and VICE CPU tests |
 | M2 | bus, PLA, CIAs, VIC timing without video, cold boot to `READY.` (§3.2–3.5) | T1 CIA and interrupt tests, plus boot reaches `READY.` |
 | M3 | PSID driver and `sidra dump` (§3.6–3.7) | T0 on all single-SID PSIDs |
 | M4 | SID digital part: oscillators, envelopes, OSC3/ENV3 (§3.9) | T1 SID testprogs (6581) |
-| M5 | 6581 analog part (DAC, filter, distortion) and fit pipeline; `render` produces WAVs (§3.10) | T2 6581 baseline and `fit --check` |
-| M6 | player, resampler, CLI `play`/`render`/`info`, song lengths (§3.12–3.14) | CLI acceptance tests and native performance ≥ 20× (1 SID) |
-| M7 | RSID, 8580 and Chip presets (§3.8, §3.10) | T0 and T2 for RSID and 8580, plus T1 SID tests (8580) |
+| M5 | 6581 analog part (DAC, filter, distortion), fit pipeline, and the basic offline render path (resampler and WAV writer) (§3.10, §3.13) | T2 on the PSID subtunes of the 6581 baseline, and `fit --check` |
+| M6 | real-time `play`, `info`, song lengths and the rest of the CLI (§3.12–3.14) | CLI acceptance tests and native performance ≥ 20× (1 SID) |
+| M7 | RSID, 8580 and Chip presets (§3.8, §3.10) | T0 and T2 for RSID (including the RSID subtunes of the 6581 baseline) and 8580, plus T1 SID tests (8580) |
 | M8 | multi-SID: panning, stems, v5 (§3.11) | T0 and T2 multi-SID, plus performance ≥ 10× with 3 SIDs |
 | M9 | WASM, AudioWorklet, `window.sidra` (§3.15) | bit-identical hashes across native and WASM, plus the worklet budget |
 
@@ -732,10 +779,15 @@ Source: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md).
 - Then M6, M7 and M8 MAY run in parallel.
 - M9 depends only on M6.
 
+**Required milestone outputs** (see [Spec review gaps](issues/25-spec-review-gaps.md))
+
+- M5's first backlog issue MUST set the numeric fit-stage targets, derived from the T2 spread (§3.10).
+- The Fast-mode T2 bound MUST be set from measurements before M6 closes (§4.4).
+
 **Process**
 
 - Each milestone splits into backlog issues in `.scratch/sidra-impl/issues/`, each sized for one agent session.
-- Issues are labeled `ready-for-agent` or `needs-human` and built with the `tdd` skill.
+- Issues are labeled `ready-for-agent` or `needs-human` and built with the `tdd` skill (Constitution U1).
 - A milestone issue is closed by its gate.
 - Once the user has reviewed this spec, the map is closed with a final Decisions line pointing to the spec, and then the backlog is generated.
 
@@ -746,37 +798,27 @@ Source: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md).
 - **Analog accuracy is relative only.** It is fitted to reSIDfp, so the 6581 distortion, the 8580 filter, output polarity, the ~16 Hz high-pass and the combined waveforms (N+P never sampled) have no hardware ground truth. See [SID measurement data](issues/11-sid-measurement-data-sources.md) and [Sourcing measurement-only SID parameters](issues/12-sourcing-measurement-only-parameters.md).
 - **Dataset license requests are held.** Four drafts ([assets](assets/16-license-requests.md)) are unsent by the user's choice. If a license is granted, measured presets can be added (see the [map](map.md), "Not yet specified").
 - **The 8580 baseline rests on one tune** (RoboCop 3, 9 non-degenerate subtunes). See [Recalibrating T2 tolerances](issues/24-recalibrating-t2-on-files-corpus.md).
-- **No genuine HVSC v5 tune exists yet.** The v5 case uses our derived file until one does. See the [v5 README](../../files/v5/README.md).
-- **Phone performance is tight.** 3 SIDs at Full measured only 1.5× on the throttled proxy, below the ≥ 2× worklet budget, which makes Fast the expected mitigation. The throttle doesn't reach the worklet thread, so the proxy is the throttled main thread. See [Performance budget](issues/18-performance-budget-and-headroom.md).
+- **No genuine HVSC v5 tune exists yet.** The v5 case uses our derived file until one does; swapping one in is a backlog item. See the [v5 README](../../files/v5/README.md).
+- **Phone performance is tight.** 3 SIDs at Full measured only 1.5× on the throttled proxy, below the ≥ 2× worklet budget, which makes Fast the expected mitigation. CDP throttling doesn't reach the worklet thread, so the budget is checked on a throttled Worker plus a manual worklet check (§4.5). See [Performance budget](issues/18-performance-budget-and-headroom.md).
 - **Local toolchain:** this machine's rustup `stable` toolchain was broken during the spikes. See [Browser player shape](issues/15-browser-player-shape.md).
 
 ---
 
-## 7. Spec review notes
+## 7. Review notes
 
-These are contradictions and gaps found in the sources. They are recorded here and deliberately not resolved.
+### 7.1 Resolved review notes
 
-1. **Snapshots vs "no snapshots".** [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md) says every tune starts from a real KERNAL cold boot, "no snapshots". [PSID driver timing contract](issues/14-psid-driver-timing-contract.md) (item 8) and [CLI UX details](issues/21-cli-ux-details.md) (seek back) restore a post-boot snapshot. Ticket 14 requires bit-identity with a real boot, but neither ticket says it supersedes ticket 06.
-2. **VICE WAV recording flags.** [Reference oracles](issues/05-reference-oracles.md), and its map line, say to use `-soundrecdev wav` and that `-sounddev wav` is wrong. [Calibrating T2](issues/13-calibrating-t2-audio-tolerances.md) found the opposite: `-soundrecdev wav` writes only a header and `-sounddev wav -soundarg` works. Ticket 13 is later, but the map line wasn't updated.
-3. **sidplayfp build.** [Verification strategy](issues/08-verification-and-acceptance.md) says to build the sidplayfp CLI "against brew `libsidplayfp`". Ticket 13 found brew 3.x unusable and builds libsidplayfp 2.16.1 from source. Ticket 08 wasn't amended.
-4. **Corpus location in ticket 08.** [Verification strategy](issues/08-verification-and-acceptance.md) defines T0 over "every Tune in `roms/`". The map note (2026-12-02) moved the corpus to `files/`. Ticket 08 has no amendment.
-5. **Map lines for tickets 04 and 13 are stale.** The 04 line still names rubato (dropped by ticket 09). The 13 line gives a single "envelope ≤ spread+1 dB" gate, while ticket 13 has separate mean (+1 dB) and p95 (+2 dB) gates.
-6. **Relative envelope gates and `env_act`.** Ticket 24 switches the envelope *floors* to `env_act_*` because the issue-13 metric fails on idle-voice transients. It doesn't say whether the *per-subtune relative* envelope gates also use `env_act_*`, or whether degenerate subtunes are excluded from the envelope gates. It only says they are excluded from the SNR and LSD gates.
-7. **Pan override in the API.** [Multi-SID mixing](issues/19-multi-sid-mixing-and-output-layout.md) (item 3) allows a user override `header | mono | custom list`. [CLI UX details](issues/21-cli-ux-details.md) (item 9) says there is no pan override in v1, only `--mono`. It's unclear whether the library API keeps `custom list`.
-8. **Pinning a genuine v5 tune.** The first amendment to ticket 19 says one HVSC v5 tune "is still to be pinned (URL + SHA-256)". The second amendment uses our derived file, to be replaced "once one exists". It's unclear whether the pin is still a v1 task.
-9. **T0 for the v5 file.** Ticket 24 says "T0/T2 for the v5 file compare its mono mixdown against the v4 renders". T0 is a register-write stream, not a mixdown. There is no T0 reference rule for v5, and VICE 3.10's support for v5 isn't recorded.
-10. **M5 needs later work.** The M5 gate is the T2 6581 baseline, but `spread-6581.csv` includes RSID subtunes (Myth, Arkanoid, RoboCop), and RSID support is M7. M5 "produces WAVs", but the resampler is M6. No gate subset for M5 is defined.
-11. **M0 has no gate.** [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md) lists a gate for M1–M9 only.
-12. **Testprogs that need D64.** [Reference oracles](issues/05-reference-oracles.md) notes that a few testprogs need D64 mounting. T1 requires 100 % of exitcode tests, but disk emulation beyond RSID boot is out of scope. There is no recorded exclusion or mechanism.
-13. **Default chip revisions.** CIA (6526 vs 6526A) and NTSC VIC (6567R8 vs R56A) are runtime enums, but no default for playback is recorded. Ticket 02 listed "CIA/VIC revision per tune (STIL?)" as open.
-14. **Open items from [Host machine timing](issues/02-host-machine-timing.md) never closed.** The crystal divisors, the CIA pipeline details (period = latch+1, load latency), the ANE/LXA constant choice and the `$01` write latency aren't decided anywhere. "Defaults mirror VICE x64sc" covers only the power-on state.
-15. **Open items from [Rust audio stack](issues/04-rust-audio-and-resampling.md) never closed.** These are the resampler quality target (96 vs 120 dB stopband), the confirmation of M = 8 vs 4 by benchmark (ticket 09 states ÷8), and whether a macOS ≥ 14.2 minimum is acceptable.
-16. **TPDF dither vs determinism.** Ticket 04 requires TPDF dither for 16-bit WAV, and `s16` is the default format. The dither's randomness source and seed aren't specified with respect to ADR 0002 and hash-based checks.
-17. **BASIC-flag RSID mechanics.** [SID file player environment](issues/03-sid-file-player-environment.md) listed "BASIC RUN mechanics" as open. No later ticket specifies how `RUN` is injected.
-18. **Fast-mode T2 bound.** [Performance budget](issues/18-performance-budget-and-headroom.md) requires "one sanity check against a looser T2 bound" for Fast but gives no number.
-19. **Fit stage targets.** [Fitting analog SID parameters](issues/17-fitting-analog-parameters.md) says each stage's target is "set in the stimulus spec, derived from the T2 spread". No stimulus spec or numeric targets exist yet.
-20. **"Reference laptop" isn't named.** The native budget is relative to a "reference laptop" (the spike ran on an Apple M4 Max). How M9's "slowest target" is measured inside the worklet is open, given that CDP throttling doesn't reach the worklet thread.
-21. **T0 exemption list.** Ticket 14 requires recording spec-vs-vsid T0 exemptions per tune, but no location or format is given.
-22. **T0 subtune coverage.** T0 covers "every Subtune", while T2 samples at most 20 subtunes per tune. It's unclear whether T0 also uses the sample for tunes such as Super Mario Bros 64 (37 subtunes).
-23. **v5 spec copy not yet in `docs/`.** Ticket 14 requires a copy of HVSC v5 in `docs/` and `docs/SID_file_format.txt` marked superseded. The repo still has only the old file. This is a pending action rather than a contradiction.
-24. **Ticket 17's open item is superseded.** Ticket 17 left "chip-variation presets remain open items". [Chip variation presets](issues/22-chip-variation-presets.md) later resolved them, but ticket 17 wasn't amended.
+The 24 review notes of the first draft were resolved in [Spec review gaps](issues/25-spec-review-gaps.md). Notes 2–5, 23 and 24 were housekeeping (commit `6c2a0e5`): tickets 05, 08 and 17 were amended, the stale map lines were fixed, and [`docs/SID_file_format_v5.txt`](../../docs/SID_file_format_v5.txt) was added as the normative copy. The other decisions are folded into §2–§5 above.
+
+### 7.2 New contradictions and gaps
+
+Found while folding in ticket 25 and the project rules. They are recorded here and deliberately not resolved.
+
+1. **Provenance tag sets differ.** [Sourcing measurement-only SID parameters](issues/12-sourcing-measurement-only-parameters.md) and §3.10 use `die / measured / fact / fitted / placeholder`. Constitution L1 lists `fitted / measured / documented / placeholder`. It doesn't have `die` or `fact`, and it adds `documented`.
+2. **Backlog labels differ.** [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md) labels backlog issues `ready-for-agent` or `needs-human`. `AGENTS.md` defines `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`; it has no `needs-human`.
+3. **No pinned copies for the Songlengths and VICE dump formats.** Constitution C10 requires a pinned normative copy in `docs/`, with source URL, for every consumed external format, and names `Songlengths.md5` and the VICE dump explicitly. Only the SID file format copy exists, and no ticket names a source for the other two.
+4. **Default CIA with mixed SID models.** Ticket 25 makes the default CIA follow the SID model (6526 with a 6581, 6526A with an 8580). It doesn't say which chip decides when a multi-SID tune or a per-chip `--model` override mixes 6581 and 8580.
+5. **Worklet p99 measurement.** The worklet budget requires p99 below one 128-frame quantum ([Performance budget](issues/18-performance-budget-and-headroom.md)). Ticket 25 approximates the budget with wasm throughput in a throttled Worker plus a manual no-underrun check. It doesn't say how, or whether, the p99 criterion is measured automatically.
+6. **M0's baseline check mixes metrics.** The M0 gate requires the installer to reproduce the `spread-*.csv` baselines "within the self-regression bounds (SNR ≥ 40 dB, LSD ≤ 0.6 dB)". Those bounds compare two audio renders. The CSVs hold spread metrics, and reSIDfp reruns aren't deterministic. It's unclear whether the check compares fresh renders against renders or recomputed metrics against the committed values, and with what tolerance.
+7. **Oracle pinning vs Constitution E1/U2.** E1 requires pinned versions and hashes for oracle tools, and U2 allows network dependencies in CI only through pinned, hash-checked caches. VICE 3.10 comes from brew (version-pinned, not hash-pinned), and the testprogs come from SVN by revision with no content hash. Neither ticket 08 nor ticket 13 records hashes for them.
+8. **"Hardware-accurate" claim vs U9.** §1.2 (from ticket 12) claims digital and timing behavior is hardware-accurate on the strength of VICE real-hardware testprogs. U9 says a real-chip claim needs an evidence record (chip, board, capture method, commit, raw results, date), and that without one the claim reads "vs <oracle>". No such records exist for the testprog tables.
