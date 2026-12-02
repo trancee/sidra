@@ -10,7 +10,7 @@ How to read this document:
 - The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are normative.
 - Each requirement links the ticket that decided it. The ticket's `## Answer` (with its amendments) is the authority. Where a later ticket supersedes an earlier one, this spec follows the later ticket and says so.
 - Domain terms are those of the [glossary](../../GLOSSARY.md). They are bold on first use.
-- This spec makes no new decisions. The draft's review notes were resolved in [Spec review gaps](issues/25-spec-review-gaps.md) and are folded into the sections below. Contradictions found since are listed in [Review notes](#7-review-notes), not resolved.
+- This spec makes no new decisions. The draft's review notes were resolved in [Spec review gaps](issues/25-spec-review-gaps.md), the follow-ups in [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md), and both are folded into the sections below. Contradictions found since are listed in [Review notes](#7-review-notes), not resolved.
 
 ---
 
@@ -32,7 +32,7 @@ How to read this document:
 
 ### 1.2 Accuracy claim
 
-Digital and timing behavior is claimed to be hardware-accurate, backed by VICE real-hardware tests (T0 and T1). Analog behavior is claimed to match reSIDfp within T2 tolerance only. It is not verified against hardware. See [Sourcing measurement-only SID parameters under the clean-room rule](issues/12-sourcing-measurement-only-parameters.md).
+v1 makes no claims of matching real chips. Digital and timing accuracy is worded "per VICE testprogs" or "vs VICE" (T0 and T1). Analog accuracy is worded "vs reSIDfp", within T2 tolerance only. See [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md), [Sourcing measurement-only SID parameters under the clean-room rule](issues/12-sourcing-measurement-only-parameters.md) and Constitution U9.
 
 ### 1.3 Non-goals and out of scope
 
@@ -146,7 +146,7 @@ Sources: [ADR 0001](../../docs/adr/0001-clean-room-sid-implementation.md), Const
 
 ### 2.6 Project rules (Constitution and AGENTS.md)
 
-Sources: [`CONSTITUTION.md`](../../CONSTITUTION.md) (version 1.0.0), [`AGENTS.md`](../../AGENTS.md).
+Sources: [`CONSTITUTION.md`](../../CONSTITUTION.md) (version 1.0.1), [`AGENTS.md`](../../AGENTS.md).
 
 The Constitution outranks `AGENTS.md`, which outranks this spec and the ADRs. Its test rules use the prefix U (U1–U11), so they don't clash with the verification tiers T0–T3. The rules that shape this spec:
 
@@ -157,7 +157,7 @@ The Constitution outranks `AGENTS.md`, which outranks this spec and the ADRs. It
   - U10: parsers and serializers (SID file, Songlengths, WAV, dump, config, `info --json`) MUST have malformed, truncated, boundary, oversized and incompatible-version tests.
   - U11: performance-critical paths MUST have retained benchmarks with environment metadata.
 - **Untrusted input (S2):** SID files, Songlengths databases, ROMs, config and browser input MUST be validated at the boundary. Emulated 6510 code is untrusted too: every opcode sequence and memory access MUST have defined behavior and MUST NOT panic the host.
-- **External formats (C10):** each consumed format MUST have a pinned normative copy in `docs/` with its source URL. Divergence from the copy is a defect, and deliberate oracle divergence needs a recorded exemption (§4.1).
+- **External formats (C10):** each consumed format MUST have a pinned normative copy in `docs/` with its source URL. The Songlengths.md5 and VICE dump copies are M0 backlog items (§5). Divergence from the copy is a defect, and deliberate oracle divergence needs a recorded exemption (§4.1).
 - **Emitted formats (C6):** `info --json`, the dump format and config MUST carry an explicit versioned schema.
 - **Config consistency (C3):** config concepts, defaults and validation MUST be the same across CLI, config file, API and `window.sidra`.
 - **Performance (P1–P7):** budgets MUST be automated or reproducible measurements, and a regression of more than 10 % against the committed baseline blocks merge. The real-time audio path (the cpal callback and the AudioWorklet `process`) MUST NOT allocate, lock, block, do I/O or build tables.
@@ -203,7 +203,7 @@ Sources: [Emulation scheduling architecture](issues/06-emulation-scheduling-arch
 Source: [Host machine timing](issues/02-host-machine-timing.md).
 
 - The CIA model MUST be selectable per chip as a runtime enum: 6526 or 6526A/8521. See [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md).
-- **Default:** the CIA follows the SID model: 6526 with a 6581, 6526A with an 8580. It MUST be overridable. There is no per-tune STIL lookup. See [Spec review gaps](issues/25-spec-review-gaps.md).
+- **Default:** the CIA follows the effective model of SID #1 (`$D400`): 6526 with a 6581, 6526A with an 8580. This holds for multi-SID tunes and per-chip `--model` overrides too. The `--cia` override MUST still apply. There is no per-tune STIL lookup. See [Spec review gaps](issues/25-spec-review-gaps.md) and [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md).
 - The old 6526 MUST raise IRQ one cycle later than the 6526A.
 - Pipeline details (period = latch+1, load latency) are whatever passes the T1 testprogs, cited in code. See [Spec review gaps](issues/25-spec-review-gaps.md).
 - ICR-read/timer-B races and NMI-ack timing MUST follow the per-model real-machine evidence in VICE `CIA/*` and `interrupts/cia-int`.
@@ -388,7 +388,7 @@ Sources: [SID model architecture](issues/07-sid-model-architecture.md), [Sourcin
 **Parameter registry**
 
 - The registry is Rust const data in `sidra-sid`, with one struct per model and board. There is no runtime parsing.
-- Every value MUST carry a provenance tag (`die`, `measured`, `fact`, `fitted` or `placeholder`) plus its source.
+- Every value MUST carry a provenance tag (`die`, `measured`, `documented`, `fitted` or `placeholder`) plus its source. This is the one canonical set (Constitution L1, 1.0.1); ticket 12's `fact` is now `documented`. See [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md).
 - Provisional values are allowed in v1, but they MUST be visible.
 
 **Fit pipeline** (`cargo xtask fit`)
@@ -620,7 +620,7 @@ T0–T2 are mandatory gates. T3 is out of scope (§1.3).
   - VIC screenshot, analyzer and interactive tests are excluded.
   - Testprogs that need a D64 disk image are excluded and MUST be listed in a committed file with the reason "needs disk; disk emulation out of scope". "100 %" means 100 % of the remaining tests.
   - T1 is the authority for the open host-timing details: the CIA pipeline, the ANE/LXA constant and the `$01` latency (§3.1–3.3).
-  - The 167 SID exitcode tests check OSC3/ENV3 against real-chip tables, so they are hardware ground truth.
+  - The 167 SID exitcode tests check OSC3/ENV3 against tables from the VICE testprogs. Values taken from them are tagged `documented` and cite the testprog README and its revision. They are not real-chip evidence under U9. See [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md).
 - **T2 (audio against reSIDfp):** our render against the pinned reSIDfp render, gated per subtune against the reSID-vs-reSIDfp spread (§4.3).
   - Only one preset per model is gated: the 6581 pinned preset and the 8580 defaults. Chip variance is never gated.
   - Multi-SID tunes compare mono mixdowns.
@@ -631,13 +631,14 @@ Sources: [Calibrating T2 audio tolerances](issues/13-calibrating-t2-audio-tolera
 
 | Oracle | Version / source | Used for |
 |---|---|---|
-| VICE (brew) | 3.10 (reSID only) | T0 dumps (`-sounddev dump`), T1 reference behavior |
+| VICE | 3.10 (reSID only), built from a SHA-256-pinned source tarball | T0 dumps (`-sounddev dump`), T1 reference behavior |
 | sidplayfp | 2.16.2, built from a SHA-256-pinned tarball into `.tools/sidplayfp-2.16.2/` | T2 renders |
 | libsidplayfp | 2.16.1 (same build) | T2 renders, fit harness |
-| VICE testprogs | SVN `svn.code.sf.net/p/vice-emu/code/testprogs`, pinned revision (rev 46460 at research time), fetched into a gitignored cache | T1 |
+| VICE testprogs | SVN `svn.code.sf.net/p/vice-emu/code/testprogs`, pinned revision (rev 46460 at research time) plus the SHA-256 of an exported tarball, fetched into a gitignored cache | T1 |
 | Lorenz suite | 2.15 (public domain) | T1 |
 | Python venv | numpy 2.3.5, scipy 1.16.3, `python@3.13` | T2 metrics |
 
+- VICE, the testprogs and sidplayfp MUST be recorded in `verification/oracles.toml` (version, source, SHA-256). The installer MUST verify them (Constitution E1, U2). See [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md).
 - Brew `libsidplayfp` 3.x MUST NOT be used: it dropped reSID and moved reSIDfp out.
 - The pinned T2 render command is:
 
@@ -716,11 +717,11 @@ Sources: [Performance budget](issues/18-performance-budget-and-headroom.md), [Sp
 | Target | 1 SID | 3 SIDs |
 |---|---|---|
 | Native, Apple M4 Max | ≥ 20× real time | ≥ 10× real time |
-| Browser AudioWorklet, slowest target (see below) | ≥ 2× average, p99 < one 128-frame quantum | same |
+| Browser AudioWorklet, slowest target (see below) | ≥ 2× average, p99 per 128-frame render call < 2.67 ms | same |
 
 - The budget is guaranteed for ≤ 3 SIDs only.
 - **Native reference:** native budgets are measured on an Apple M4 Max. Every benchmark baseline MUST record its machine.
-- **Worklet measurement:** the slowest target is approximated by wasm throughput in a Worker under 6× CDP CPU throttling, plus a manual check that the real worklet has no underruns.
+- **Worklet measurement:** the slowest target is approximated by wasm in a Worker under 6× CDP CPU throttling. The benchmark records the time of each 128-frame render call, and the gate is p99 < 2.67 ms (128 frames at 48 kHz). A manual check that the real worklet has no underruns stays. See [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md).
 - **Spike baseline** (Apple M4 Max, `prototype/perf-budget`):
   - 1 SID: 26× native, 6–9× in the worklet, 3.2× on the throttle proxy;
   - 3 SIDs: 13× native, 6× in the worklet, 1.5× on the throttle proxy;
@@ -762,7 +763,7 @@ Sources: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md), as ame
 
 | # | Scope | Closing gate |
 |---|---|---|
-| M0 | workspace, `xtask`, oracle tooling, `verify` skeleton | workspace builds for native and wasm32; fmt, clippy and the coverage job pass; the oracle installer runs and reproduces the committed `spread-*.csv` baselines within the self-regression bounds (SNR ≥ 40 dB, LSD ≤ 0.6 dB) |
+| M0 | workspace, `xtask`, oracle tooling, `verify` skeleton | workspace builds for native and wasm32; fmt, clippy and the coverage job pass; the installer verifies `verification/oracles.toml`, reruns the oracles 3 times and recomputes `spread-*.csv`, with every row's metrics within twice the largest rerun-to-rerun delta |
 | M1 | 6510 CPU including illegal opcodes (§3.1) | T1 Lorenz and VICE CPU tests |
 | M2 | bus, PLA, CIAs, VIC timing without video, cold boot to `READY.` (§3.2–3.5) | T1 CIA and interrupt tests, plus boot reaches `READY.` |
 | M3 | PSID driver and `sidra dump` (§3.6–3.7) | T0 on all single-SID PSIDs |
@@ -779,15 +780,17 @@ Sources: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md), as ame
 - Then M6, M7 and M8 MAY run in parallel.
 - M9 depends only on M6.
 
-**Required milestone outputs** (see [Spec review gaps](issues/25-spec-review-gaps.md))
+**Required milestone outputs** (see [Spec review gaps](issues/25-spec-review-gaps.md) and [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md))
 
+- M0 MUST record the rerun tolerance used by its oracle check.
+- M0 MUST pin the Songlengths.md5 and VICE dump format copies in `docs/`, from the HVSC `DOCUMENTS/Songlengths` description and the VICE manual's sound-dump section at the pinned VICE version (Constitution C10).
 - M5's first backlog issue MUST set the numeric fit-stage targets, derived from the T2 spread (§3.10).
 - The Fast-mode T2 bound MUST be set from measurements before M6 closes (§4.4).
 
 **Process**
 
 - Each milestone splits into backlog issues in `.scratch/sidra-impl/issues/`, each sized for one agent session.
-- Issues are labeled `ready-for-agent` or `needs-human` and built with the `tdd` skill (Constitution U1).
+- Issues are labeled `ready-for-agent` or `ready-for-human` (`AGENTS.md`; this replaces ticket 23's `needs-human`) and built with the `tdd` skill (Constitution U1).
 - A milestone issue is closed by its gate.
 - Once the user has reviewed this spec, the map is closed with a final Decisions line pointing to the spec, and then the backlog is generated.
 
@@ -810,15 +813,10 @@ Sources: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md), as ame
 
 The 24 review notes of the first draft were resolved in [Spec review gaps](issues/25-spec-review-gaps.md). Notes 2–5, 23 and 24 were housekeeping (commit `6c2a0e5`): tickets 05, 08 and 17 were amended, the stale map lines were fixed, and [`docs/SID_file_format_v5.txt`](../../docs/SID_file_format_v5.txt) was added as the normative copy. The other decisions are folded into §2–§5 above.
 
-### 7.2 New contradictions and gaps
+### 7.2 Resolved consistency follow-ups
 
-Found while folding in ticket 25 and the project rules. They are recorded here and deliberately not resolved.
+The 8 notes found while folding in ticket 25 were resolved in [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md) (Constitution 1.0.1) and are folded into §1.2, §2.6, §3.3, §3.10, §4 and §5.
 
-1. **Provenance tag sets differ.** [Sourcing measurement-only SID parameters](issues/12-sourcing-measurement-only-parameters.md) and §3.10 use `die / measured / fact / fitted / placeholder`. Constitution L1 lists `fitted / measured / documented / placeholder`. It doesn't have `die` or `fact`, and it adds `documented`.
-2. **Backlog labels differ.** [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md) labels backlog issues `ready-for-agent` or `needs-human`. `AGENTS.md` defines `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`; it has no `needs-human`.
-3. **No pinned copies for the Songlengths and VICE dump formats.** Constitution C10 requires a pinned normative copy in `docs/`, with source URL, for every consumed external format, and names `Songlengths.md5` and the VICE dump explicitly. Only the SID file format copy exists, and no ticket names a source for the other two.
-4. **Default CIA with mixed SID models.** Ticket 25 makes the default CIA follow the SID model (6526 with a 6581, 6526A with an 8580). It doesn't say which chip decides when a multi-SID tune or a per-chip `--model` override mixes 6581 and 8580.
-5. **Worklet p99 measurement.** The worklet budget requires p99 below one 128-frame quantum ([Performance budget](issues/18-performance-budget-and-headroom.md)). Ticket 25 approximates the budget with wasm throughput in a throttled Worker plus a manual no-underrun check. It doesn't say how, or whether, the p99 criterion is measured automatically.
-6. **M0's baseline check mixes metrics.** The M0 gate requires the installer to reproduce the `spread-*.csv` baselines "within the self-regression bounds (SNR ≥ 40 dB, LSD ≤ 0.6 dB)". Those bounds compare two audio renders. The CSVs hold spread metrics, and reSIDfp reruns aren't deterministic. It's unclear whether the check compares fresh renders against renders or recomputed metrics against the committed values, and with what tolerance.
-7. **Oracle pinning vs Constitution E1/U2.** E1 requires pinned versions and hashes for oracle tools, and U2 allows network dependencies in CI only through pinned, hash-checked caches. VICE 3.10 comes from brew (version-pinned, not hash-pinned), and the testprogs come from SVN by revision with no content hash. Neither ticket 08 nor ticket 13 records hashes for them.
-8. **"Hardware-accurate" claim vs U9.** §1.2 (from ticket 12) claims digital and timing behavior is hardware-accurate on the strength of VICE real-hardware testprogs. U9 says a real-chip claim needs an evidence record (chip, board, capture method, commit, raw results, date), and that without one the claim reads "vs <oracle>". No such records exist for the testprog tables.
+### 7.3 New contradictions and gaps
+
+None found.
