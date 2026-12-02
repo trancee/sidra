@@ -36,3 +36,5 @@ Grilled 2026-12-01; all recommendations accepted.
 8. **Changing subtune:** each change is a full cold boot, implemented as a deterministic restore of a snapshot taken after the KERNAL boot. It is bit-identical to a real boot.
 9. **psidSpecific:** its speed and clock semantics are implemented. PlaySID's extended digi registers (`$D41D` and up) are out of scope.
 10. **Spec vs VICE:** where VICE vsid differs from the spec, the spec wins, and each affected tune is listed as a T0 exemption.
+
+**Amendment (2026-12-02):** amended by [Spec review gaps](25-spec-review-gaps.md); see its answer.
