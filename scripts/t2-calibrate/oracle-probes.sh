@@ -7,8 +7,8 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 P="$ROOT/.cache/t2/probes"; mkdir -p "$P"
 SIDPLAYFP="$ROOT/.tools/sidplayfp-2.16.2/bin/sidplayfp"
 export XDG_CONFIG_HOME="$ROOT/.tools/sidplayfp-config"
-TUNE="$ROOT/roms/Wizball.sid"
-ROMS=(-kernal "$ROOT/roms/kernal.901227-03.bin" -basic "$ROOT/roms/basic.901226-01.bin" -chargen "$ROOT/roms/characters.901225-01.bin")
+TUNE="$ROOT/files/Wizball.sid"
+ROMS=(-kernal "$ROOT/files/ROM/kernal.901227-03.bin" -basic "$ROOT/files/ROM/basic.901226-01.bin" -chargen "$ROOT/files/ROM/characters.901225-01.bin")
 V=(vsid -default -console "${ROMS[@]}" -tune 4)
 size() { echo $(( $(stat -f%z "$1" 2>/dev/null || stat -c%s "$1") - 44 )); }
 

@@ -24,3 +24,5 @@ Grilled 2026-12-01; all recommendations accepted. Fact basis: HVSC v5 (`SID_file
 7. **CLI:** `sidra render` writes stereo WAV by default; `--mono` mixes down to (L+R)/2 and `--stems` writes one WAV per chip. `sidra dump` adds a chip-index column; `--vice-compat` writes VICE's format without it.
 8. **Verification:** for multi-SID tunes, T0 compares the merged stream (register 0–24, value, cycle) against VICE, and T2 compares mono mixdowns against sidplayfp. Thresholds come from re-running `scripts/t2-calibrate/` on the multi-SID set.
 9. **Multi-SID test set:** a small pinned list of HVSC tunes (2SID, 3SID, and one v5 with panning hints), identified by URL and SHA-256 and fetched into `.cache/`; the tunes are never committed.
+
+**Amendment (2026-12-02):** the user supplied multi-SID tunes in `files/`: `2SID/Phonky_2SID.sid`, `2SID/Super_Mario_Bros_64_2SID.sid`, `3SID/Acid_Storm_3SID.sid` and `RSID/Analoque_2SID.sid` (RSID, second SID at `$D500`). These replace the planned HVSC download. Only one HVSC v5 tune with panning hints is still to be pinned (URL + SHA-256) and fetched into `.cache/`.

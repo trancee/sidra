@@ -6,7 +6,7 @@ These scripts only run the oracle binaries. Never read their source code (ADR 00
 
 | Step | Command | Output |
 |---|---|---|
-| Install / check | `scripts/t2-calibrate/install.sh` | brew `vice` 3.10, `pkg-config` and `python@3.13`; `.tools/sidplayfp-2.16.2/` (libsidplayfp 2.16.1 + sidplayfp 2.16.2 from SHA-256-pinned release tarballs); `.tools/venv` (numpy 2.3.5, scipy 1.16.3); `.tools/sidplayfp-config/sidplayfp/sidplayfp.ini` → `roms/` |
+| Install / check | `scripts/t2-calibrate/install.sh` | brew `vice` 3.10, `pkg-config` and `python@3.13`; `.tools/sidplayfp-2.16.2/` (libsidplayfp 2.16.1 + sidplayfp 2.16.2 from SHA-256-pinned release tarballs); `.tools/venv` (numpy 2.3.5, scipy 1.16.3); `.tools/sidplayfp-config/sidplayfp/sidplayfp.ini` → `files/ROM/` |
 | Render | `scripts/t2-calibrate/render.sh` | `.cache/t2/render/<tune>-<n>-{resid,residfp}-{mix,v1,v2,v3}.wav` plus a reSIDfp rerun (~1 min with 14 cores) |
 | Render VICE (optional) | `scripts/t2-calibrate/render-vice.sh` | `.cache/t2/render/<tune>-<n>-vice-mix.wav` (renders in real time, ~3 min) |
 | Metrics | `.tools/venv/bin/python scripts/t2-calibrate/metrics.py` | `.cache/t2/metrics.csv` and a summary table |
