@@ -33,3 +33,7 @@ Resolved by grilling (2026-12-02); every recommendation was accepted.
    - **Fail:** the test waits for a key at `$FFE4` or hits the cycle limit.
    - **Diagnostics:** `CHROUT` (`$FFD2`) output is captured.
 6. **Exemptions.** T1 means 100% of the rest. Exemptions go in the committed T1 exclusion file, with a reason and the user's approval. `branchwrap` is the first ("corrupt in the 2.15 distribution").
+
+**Amendment (2026-12-02):**
+- **Correction to item 5:** Lorenz uses the normal ROM directory lookup, which defaults to the tracked `files/ROM/`, not a gitignored path.
+- **Item 7 (accepted):** `verification/suites.toml` is the only T1 exclusion record, and it includes a `[vice-testprogs]` entry for the D64-only tests (they are still pinned in `oracles.toml`). Each entry needs a reason. Out-of-scope entries (such as the 65C02 test) are approved by the scope decision itself. Exemptions of in-scope tests (such as `branchwrap`) need the user's explicit approval each time.
