@@ -51,3 +51,5 @@ Resolved by grilling (2026-12-02); every recommendation was accepted.
 **Amendment (2026-12-02):** amended by [Spec review gaps](25-spec-review-gaps.md); see its answer.
 
 **Amendment (2026-12-02):** backlog issues use `ready-for-human`, not `needs-human`, and the M0 oracle check uses a rerun tolerance; see [Spec consistency follow-ups](26-spec-consistency-follow-ups.md).
+
+**Amendment (2026-12-02):** Lorenz moves from the M1 gate to M2; M1 gates on Dormann and nestest. See [Bundled CPU test suites](27-bundled-cpu-test-suites.md).
