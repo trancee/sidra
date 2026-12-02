@@ -5,7 +5,8 @@ use std::process::ExitCode;
 
 type Check = fn(&Path) -> Result<(), String>;
 
-const USAGE: &str = "usage: cargo xtask <check-toolchain|check-core|check-licenses|check|quality>";
+const USAGE: &str =
+    "usage: cargo xtask <check-toolchain|check-core|check-licenses|check|quality|oracles>";
 
 fn quality(root: &Path) -> Result<(), String> {
     xtask::check_quality(root, &xtask::CORE_CRATES)
@@ -20,11 +21,12 @@ fn main() -> ExitCode {
         ("check-core", xtask::check_core),
         ("check-licenses", xtask::check_licenses),
         ("quality", quality),
+        ("oracles", xtask::oracles::install),
     ];
     let command = std::env::args().nth(1).unwrap_or_default();
     let selected: Vec<_> = checks
         .iter()
-        .filter(|(name, _)| command == *name || (command == "check" && *name != "quality"))
+        .filter(|(name, _)| command == *name || (command == "check" && name.starts_with("check-")))
         .collect();
     if selected.is_empty() {
         eprintln!("{USAGE}");
