@@ -9,7 +9,8 @@ SIDPLAYFP="$ROOT/.tools/sidplayfp-2.16.2/bin/sidplayfp"
 export XDG_CONFIG_HOME="$ROOT/.tools/sidplayfp-config"
 TUNE="$ROOT/files/Wizball.sid"
 ROMS=(-kernal "$ROOT/files/ROM/kernal.901227-03.bin" -basic "$ROOT/files/ROM/basic.901226-01.bin" -chargen "$ROOT/files/ROM/characters.901225-01.bin")
-V=(vsid -default -console "${ROMS[@]}" -tune 4)
+VSID="$ROOT/.tools/vice-3.10/bin/vsid"
+V=("$VSID" -default -console "${ROMS[@]}" -tune 4)
 size() { echo $(( $(stat -f%z "$1" 2>/dev/null || stat -c%s "$1") - 44 )); }
 
 echo "== VICE: WAV recording (3 s, data bytes after 44-byte header)"
@@ -32,7 +33,7 @@ struct.pack_into(">HHHHHHHI", h, 4, 4, 0x7C, 0, 0x1000, 0x100B, 1, 1, 0)
 struct.pack_into(">H", h, 0x76, 0x14); h[0x7A], h[0x7B] = 0x42, 0x44  # PAL 6581; SIDs at $D420, $D440
 open(sys.argv[1], "wb").write(bytes(h) + struct.pack("<H", 0x1000) + code)
 PY
-vsid -default -console "${ROMS[@]}" -seed 1 -warp -limitcycles 60000 -sounddev dump -soundarg "$P/3sid.dump" "$P/3sid.sid" >/dev/null 2>&1
+"$VSID" -default -console "${ROMS[@]}" -seed 1 -warp -limitcycles 60000 -sounddev dump -soundarg "$P/3sid.dump" "$P/3sid.sid" >/dev/null 2>&1
 echo "3-SID tune (init: \$D418=15, \$D438=5; play: \$D401=1, \$D421=2, \$D441=3):"; head -6 "$P/3sid.dump"
 for m in "" -warp; do "${V[@]}" -limitcycles 985248 $m -sounddev dump -soundarg "$P/dump$m.txt" "$TUNE" >/dev/null 2>&1; done
 shasum "$P"/dump*.txt
