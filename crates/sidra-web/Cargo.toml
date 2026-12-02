@@ -1,0 +1,10 @@
+[package]
+name = "sidra-web"
+description = "Browser player: wasm-bindgen wrapper and AudioWorklet glue."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]

@@ -1,0 +1,10 @@
+[package]
+name = "sidra-sidfile"
+description = "PSID/RSID file parser and Songlengths.md5 database."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]

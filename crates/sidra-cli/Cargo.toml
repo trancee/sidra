@@ -1,0 +1,10 @@
+[package]
+name = "sidra-cli"
+description = "Native command-line player and renderer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]

@@ -1,0 +1,10 @@
+[package]
+name = "sidra-player"
+description = "High-level player API: resampler and multi-SID mixing."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
