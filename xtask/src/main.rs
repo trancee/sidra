@@ -5,7 +5,11 @@ use std::process::ExitCode;
 
 type Check = fn(&Path) -> Result<(), String>;
 
-const USAGE: &str = "usage: cargo xtask <check-toolchain|check-core|check-licenses|check>";
+const USAGE: &str = "usage: cargo xtask <check-toolchain|check-core|check-licenses|check|quality>";
+
+fn quality(root: &Path) -> Result<(), String> {
+    xtask::check_quality(root, &xtask::CORE_CRATES)
+}
 
 fn main() -> ExitCode {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -15,11 +19,12 @@ fn main() -> ExitCode {
         ("check-toolchain", xtask::check_toolchain),
         ("check-core", xtask::check_core),
         ("check-licenses", xtask::check_licenses),
+        ("quality", quality),
     ];
     let command = std::env::args().nth(1).unwrap_or_default();
     let selected: Vec<_> = checks
         .iter()
-        .filter(|(name, _)| command == "check" || command == *name)
+        .filter(|(name, _)| command == *name || (command == "check" && *name != "quality"))
         .collect();
     if selected.is_empty() {
         eprintln!("{USAGE}");

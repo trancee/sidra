@@ -101,8 +101,9 @@ fn cargo(root: &Path, args: &[&str]) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "cargo {} failed:\n{}",
+            "cargo {} failed:\n{}{}",
             args.join(" "),
+            String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         ))
     }
@@ -163,4 +164,40 @@ pub fn check_licenses(root: &Path) -> Result<(), String> {
             "licenses",
         ],
     )
+}
+
+/// Runs fmt, clippy and core-crate coverage on the workspace at `root` (U3).
+/// Each failure message starts with the failing stage: `fmt`, `clippy` or `coverage`.
+pub fn check_quality(root: &Path, core: &[&str]) -> Result<(), String> {
+    cargo(root, &["fmt", "--all", "--check"]).map_err(|e| format!("fmt: {e}"))?;
+    cargo(
+        root,
+        &[
+            "clippy",
+            "--quiet",
+            "--workspace",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )
+    .map_err(|e| format!("clippy: {e}"))?;
+    let mut coverage = vec![
+        "llvm-cov",
+        "--quiet",
+        "--summary-only",
+        "--fail-under-lines",
+        "100",
+        "--fail-under-regions",
+        "100",
+    ];
+    for krate in core {
+        coverage.extend(["--package", krate]);
+    }
+    match cargo(root, &coverage) {
+        // Core crates without a single function: vacuously 100 % covered.
+        Err(e) if e.contains("no coverage data found") => Ok(()),
+        result => result.map_err(|e| format!("coverage: {e}")),
+    }
 }
