@@ -33,3 +33,5 @@ Full findings: branch `research/oracles`, file `research/oracles.md`.
   - What is the license of each testprogs directory?
   - Should we build VICE trunk to get reSIDfp?
   - What T2 tolerances should we use?
+
+**Amendment (2026-12-02):** superseded by [Calibrating T2 audio tolerances](13-calibrating-t2-audio-tolerances.md). With VICE 3.10, `-soundrecdev wav` writes only a header. WAV output needs `-sounddev wav -soundarg out.wav` and runs in real time.

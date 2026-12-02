@@ -22,3 +22,8 @@ Decided with the user (grilling, 2026-12-01). All recommendations accepted.
 - **Execution:** one local verification command runs all gates; CI provider is chosen once the repo has a remote.
 
 Basis: [Reference oracles](05-reference-oracles.md) (full findings on branch `research/oracles`).
+
+**Amendment (2026-12-02):**
+- The corpus is `files/**/*.sid` (the map's corpus note), no longer `roms/`.
+- `sidplayfp` 2.16.2 and libsidplayfp 2.16.1 are both built from pinned source into `.tools/`, because brew's libsidplayfp 3.x has no reSID/reSIDfp. See [Calibrating T2 audio tolerances](13-calibrating-t2-audio-tolerances.md).
+- The T2 floors are now per model, as set in [Recalibrating T2 tolerances on the files/ corpus](24-recalibrating-t2-on-files-corpus.md).

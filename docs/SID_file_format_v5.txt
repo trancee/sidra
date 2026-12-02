@@ -1,0 +1,1181 @@
+Source: https://www.hvsc.c64.org/download/C64Music/DOCUMENTS/SID_file_format.txt (fetched 2026-12-02; HVSC SID file format v5, 2026-10-09). Normative for sidra.
+
+
+                      ===================================
+                      SID FILE FORMAT DESCRIPTION (V1-V5)
+                      ===================================
+
+Last updated: 2026-10-09
+
+
+CONTRIBUTORS
+============
+
+Michael Schwendt - PSID v1 and v2
+Simon White      - PSID v2NG and RSID
+Dag Lem          - PSID v2NG
+LaLa             - Documentation before v3
+Wilfred Bos      - PSID/RSID v3, v4 and v5
+
+
+INTRODUCTION
+============
+
+This document describes the SID file format used for SID tunes in the HVSC
+(High Voltage SID Collection - https://hvsc.c64.org). It is based mostly on
+Michael Schwendt's document that describes the file format and the PSID v2NG
+extensions described by Simon White and Dag Lem.
+
+SID files use the .sid file extension.
+
+Since PSID v2 is an extension of PSID v1, PSID v2NG is an extension of PSID v2,
+and PSID v3, v4 and v5 are extensions of PSID v2NG. RSID is a restricted
+version of PSID v2NG, and RSID v3, v4 and v5 are extensions of RSID v2. All
+versions are described together below. RSID in particular is discussed in
+detail under the 'magicID' field description.
+
+
+LEGEND
+======
+
+NOTATION  DESCRIPTION
+--------  ----------------------------------------------------------------------
++xx       Hexadecimal file offset from the beginning of the SID file
+BYTE      8-bit binary value
+BYTE[n]   Array of n 8-bit binary values
+WORD      16-bit big-endian binary value
+LONGWORD  32-bit big-endian binary value
+STRING    Extended ASCII string encoded using Windows-1252
+null      Denotes a byte with value $00
+
+Windows-1252 reference: https://en.wikipedia.org/wiki/Windows-1252
+
+Hexadecimal values may use either the 0x prefix or the Commodore-style $ prefix,
+depending on context. All other values are decimal unless explicitly stated
+otherwise.
+
+
+The SID file header v1
+======================
+
+--------------------------------------------------------------------------------
++00    STRING magicID: 'PSID' or 'RSID'
+--------------------------------------------------------------------------------
+
+Valid values:
+- PSID (0x50534944)
+- RSID (0x52534944)
+
+This is a four-byte-long ASCII character string containing the value 0x50534944
+(PSID) or 0x52534944 (RSID). 'RSID' (Real SID) denotes that the file strictly
+requires a true Commodore-64 environment to run properly. Compatibility of PSID
+files with PlaySID and libsidplay1-based players depends on support for the
+file's version and features, and on the accuracy of their C64 emulation.
+
+Some words about the Real C64 SID file format (RSID):
+
+The RSID format was designed to contain tunes that are not PlaySID compatible,
+but strictly require a real C64 environment to run. Tunes that are multi-speed
+and/or contain samples and/or use additional interrupt sources or do busy
+looping will cause older SID emulators to lock up or play very wrongly (if at
+all).
+
+The RSID identifier distinguishes these files from PSID files, allowing players
+without RSID support to reject them before attempting playback.
+
+Due to the nature of these tunes, every effort MUST be made to make sure they
+are directly runnable on an actual C64 computer. As such the tunes will only
+be presented with the default C64 power-on environment and expected to
+configure and use all hardware appropriately.
+
+RSID is based on PSIDv2NG with the following modifications:
+
+magicID = RSID
+version = 2, 3, 4 and 5 only
+loadAddress = 0 (reserved)
+playAddress = 0 (reserved)
+speed = 0 (reserved)
+psidSpecific flag is called C64 BASIC flag
+
+The above fields MUST be checked and if any differ from the above then the
+tune MUST be rejected. The definitions above will force tunes to contain
+proper hardware configuration code and install valid interrupt handlers.
+
+See section "The SID file environment" mentioned later in this document for the
+default C64 power-on environment for each SID file format.
+
+
+--------------------------------------------------------------------------------
++04    WORD version
+--------------------------------------------------------------------------------
+
+Valid values:
+- 0x0001
+- 0x0002 (PSID V2NG, RSID)
+- 0x0003 (PSID V2NG, RSID)
+- 0x0004 (PSID V2NG, RSID)
+- 0x0005 (PSID V2NG, RSID)
+
+Available version number can be 0001, 0002, 0003, 0004 or 0005. Headers of
+version 2, 3, 4 and 5 provide additional fields. RSID and PSID v2NG files MUST
+have 0002, 0003, 0004 or 0005 here.
+
+
+--------------------------------------------------------------------------------
++06    WORD dataOffset
+--------------------------------------------------------------------------------
+
+Valid values:
+- 0x0076 (Version 1)
+- 0x007C (Version 2+)
+
+This is the offset from the start of the file to the C64 binary data area.
+Because the header has a fixed size, this value is 0x0076 for version 1 or
+0x007C for versions 2 through 5.
+
+
+--------------------------------------------------------------------------------
++08    WORD loadAddress
+--------------------------------------------------------------------------------
+
+Valid values:
+- $0000 - $FFFF
+- $0000 (RSID)
+
+Specifies where the C64 data is loaded:
+- $0000: The first two bytes at dataOffset contain the effective load address in
+  little-endian order (low byte, high byte). These address bytes are not loaded
+  into memory; loading starts with the following byte.
+
+  For RSID, the header's loadAddress MUST be $0000. The effective load address
+  MUST be read from the first two bytes at dataOffset and MUST be at least
+  $07E8.
+- Other values: This field specifies the effective load address. Loading starts
+  with the first byte at dataOffset.
+
+When using a nonzero loadAddress, any existing load-address prefix MUST be
+removed from the C64 data. Otherwise, the prefix is loaded as data, shifting the
+intended contents by two bytes.
+
+
+--------------------------------------------------------------------------------
++0A    WORD initAddress
+--------------------------------------------------------------------------------
+
+Valid values:
+- $0000 - $FFFF
+- $0000, $07E8 - $9FFF, $C000 - $CFFF (RSID)
+
+The address of the machine code routine that initializes the selected song.
+When this routine is called, the 8-bit 6510 accumulator MUST contain the song
+number minus one: $00 for song 1 through $FF for song 256.
+
+A value of $0000:
+- MUST be used for PSID with musPlayer flag set; the external MUS player
+  supplies the initialization entry point.
+- MUST be used for RSID with C64 BASIC flag set; execute BASIC instead.
+- Otherwise selects the effective load address.
+
+Address restrictions:
+- For values other than $0000, the effective initialization address MUST lie
+  within the loaded C64 payload.
+- For RSID with the C64 BASIC flag cleared, the effective initialization address
+  MUST NOT be lower than $07E8 or point to a ROM or I/O area ($A000-$BFFF or
+  $D000-$FFFF).
+
+
+--------------------------------------------------------------------------------
++0C    WORD playAddress
+--------------------------------------------------------------------------------
+
+Valid values:
+- $0000 - $FFFF
+- $0000 (RSID)
+
+The address of the machine code subroutine called periodically to play the song.
+
+For PSID with the musPlayer flag cleared, $0000 means that the program installs
+an interrupt handler to call the playback routine.
+
+For PSID with the musPlayer flag set, playAddress MUST be $0000 and the external
+MUS player's playback entry point MUST be used.
+
+For RSID, playAddress MUST be $0000.
+
+
+--------------------------------------------------------------------------------
++0E    WORD songs
+--------------------------------------------------------------------------------
+
+Valid values:
+- 0x0001 - 0x0100
+
+The number of songs (or sound effects) that can be initialized by calling the
+init address. The minimum is 1. The maximum is 256.
+
+
+--------------------------------------------------------------------------------
++10    WORD startSong
+--------------------------------------------------------------------------------
+
+Valid values:
+- 1 - songs
+
+The song number to be played first upon loading. Tunes without a specific
+preference for the initial song MUST set this field to 1 (0x0001).
+
+
+--------------------------------------------------------------------------------
++12    LONGWORD speed
+--------------------------------------------------------------------------------
+
+Valid values:
+- 0x00000000 - 0xFFFFFFFF
+- 0x00000000 (RSID)
+
+This is a 32-bit big-endian number.
+
+For PSID version 1 and for PSID versions 2-5 with the PlaySID-specific flag
+(+76) set, 'speed' SHOULD be handled as follows:
+
+Bits 0-31 specify the speed for tunes 1-32, respectively. If there are more
+than 32 tunes, the bit pattern repeats: tune 33 uses bit 0, tune 34 uses
+bit 1, and so on.
+
+For PSID versions 2, 3, 4 and 5 with the PlaySID-specific flag (+76) cleared,
+'speed' SHOULD be handled as follows:
+
+Bits 0-31 specify the speed for tunes 1-32, respectively. If there are more
+than 32 tunes, bit 31 specifies the speed for tune 32 and all subsequent
+tunes.
+
+For all PSID versions:
+
+A 0 bit specifies vertical blank interrupt timing (50Hz PAL, 60Hz NTSC).
+A 1 bit specifies CIA 1 timer A interrupt timing (default 60Hz).
+
+Surplus bits in 'speed' SHOULD be set to 0.
+
+For PSID files, the selected speed bit determines the initial interrupt setup
+described in "The SID file environment". This also applies when 'playAddress'
+is 0.
+
+For RSID files 'speed' MUST always be set to 0.
+
+
+--------------------------------------------------------------------------------
++16    STRING '<name>'
++36    STRING '<author>'
++56    STRING '<released>' (once known as '<copyright>')
+--------------------------------------------------------------------------------
+
+Each field occupies 32 bytes and contains a Windows-1252 string. Strings shorter
+than 32 bytes MUST be null-terminated and SHOULD be padded with $00 bytes to the
+end of the field. Strings occupying all 32 bytes do not require a terminator.
+Any bytes following the first null byte within the field are ignored.
+
+
+--------------------------------------------------------------------------------
++76    <data>
+--------------------------------------------------------------------------------
+
+Version 1 of the SID header is complete at this point. The binary C64 data
+starts here.
+
+
+The SID file header v2, v3, v4 and v5
+=====================================
+
+Version 2, 3, 4 and 5 of the header incorporate the v1 header fields and
+provides additional fields. Some of these are actually v2, v3, v4 or v5
+specific - those are noted below.
+
+Version 5 extends the multi-SID capabilities of previous versions. It permits
+descriptions of multi-SID configurations that MAY exceed the capabilities of a
+particular hardware or player implementation. Hardware and players MAY therefore
+support only a subset of the configurations defined by this specification.
+
+For versions 2, 3 and 4, the name, author and released fields remain the same as
+specified for version 1.
+
+Version 5 introduces variable-length, null-terminated Windows-1252 strings
+while retaining compatibility with the previous fixed-size layout.
+
+
+--------------------------------------------------------------------------------
++16    BYTE[96] metadata (v5): name, author, released
+--------------------------------------------------------------------------------
+
+The metadata area contains three Windows-1252 strings in the following order:
+
+'<name>\0' [padding] '<author>\0' [padding] '<released>' [padding]
+
+Specifications:
+- Shared area: name, author, and released occupy 96 bytes starting at +16.
+- Field locations: name starts at +16. Author and released start at the first
+  non-null byte following the previous field.
+- Terminators: name and author MUST be null-terminated. Released MUST be
+  null-terminated unless it fills the remaining metadata area exactly.
+- Padding: Additional null bytes MAY follow a field's null terminator.
+  Readers MUST skip this padding when locating the next field.
+- Constraints: All three fields MUST be non-empty and MUST NOT contain embedded
+  null bytes.
+- Fallback: Readers MUST first attempt the v5 layout. If it does not produce all
+  three valid fields, they MUST fall back to the fixed-width field definitions
+  under "The SID file header v1": name (+16), author (+36), and released (+56).
+
+Example fallback situation:
+
+The 96-byte metadata area contains three 32-byte fields:
+
+Ruler:    12345678901234567890123456789012
+Name:     TitleThatIsExactly32OfCharacters
+Author:   Author__________________________
+Released: Released________________________
+
+Here, underscores represent null bytes.
+
+Because the first 32-byte field contains no null byte, the v5 parser continues
+into the next field. It therefore interprets the data as:
+
+Name:     TitleThatIsExactly32OfCharactersAuthor
+Author:   Released
+Released: <missing>
+
+This is invalid because version 5 requires all three fields to be present and
+non-empty. The reader MUST therefore fall back to the previous 32-byte layout:
+
+Name:     TitleThatIsExactly32OfCharacters
+Author:   Author
+Released: Released
+
+
+WRITER RECOMMENDATIONS
+----------------------
+
+Editors and tools supporting the v5 header SHOULD use the following layout:
+
+N = encoded byte length of name
+A = encoded byte length of author
+R = encoded byte length of released
+
+Name always starts at offset +16.
+
+if (N > 32 or A > 32 or R > 32) and N + A + R + 2 > 96:
+    report an error
+
+else if N <= 32 and A <= 32 and R <= 32:
+    authorOffset   = +36
+    releasedOffset = +56
+
+else if R <= 32 and N + A + 2 <= 64:
+    padding        = floor((64 - N - A - 2) / 2)
+    authorOffset   = +16 + N + 1 + padding
+    releasedOffset = +56
+
+else if N < 32 and A + R + 1 <= 64:
+    authorOffset   = +36
+    releasedOffset = +76 - R
+
+else:
+    padding        = floor((96 - N - A - R - 2) / 2)
+    authorOffset   = +16 + N + 1 + padding
+    releasedOffset = +76 - R
+
+Offsets are hexadecimal file offsets. Fill all gaps and unused bytes with null
+bytes.
+
+
+--------------------------------------------------------------------------------
++76    WORD flags
+--------------------------------------------------------------------------------
+
+Valid values:
+- 0x0000 - 0x0FFF
+
+This is a 16-bit big-endian number containing the following bitfields:
+
+BITS   DESCRIPTION
+-----  ----------------------------
+0      SID/MUS player
+1      PlaySID-specific / C64 BASIC
+2-3    Video standard
+4-5    SID model
+6-9    Multi-SID fields
+10     Embedded song lengths
+11     FM OPL
+12-15  Reserved
+
+
+BIT 0: SID/MUS PLAYER
+---------------------
+
+Specifies the format of the binary data (musPlayer):
+  0 = built-in music player
+  1 = Compute!'s Sidplayer MUS data, an external player is required
+
+Applies to v2-v5.
+
+If this bit is set, the appended binary data is in Compute!'s Sidplayer MUS
+format, and does not contain a built-in music player. An external player
+machine code MUST be merged to replay such a SID tune.
+
+
+BIT 1: PLAYSID-SPECIFIC / C64 BASIC
+-----------------------------------
+
+Applies to v2-v5.
+
+For PSID:
+  0 = C64 compatible
+  1 = PlaySID specific
+
+This flag identifies tunes requiring PlaySID-specific features, such as the
+sample playback mechanism introduced by Amiga PlaySID. See 'speed' for its
+effect on speed-bit selection for songs above 32.
+
+For RSID:
+  0 = C64 machine code
+  1 = C64 BASIC
+
+When set, initAddress MUST be $0000 and the C64 BASIC program is started.
+
+
+BITS 2-3: VIDEO STANDARD
+------------------------
+
+Specify the video standard (clock):
+  00 = Unknown
+  01 = PAL
+  10 = NTSC
+  11 = PAL and NTSC
+
+Applies to v2-v5.
+
+The 'clock' field specifies the video standard supported by the tune.
+
+When PAL or NTSC is specified, emulators SHOULD select the corresponding
+C64 clock frequency and video timing. When Unknown or PAL and NTSC is
+specified, players MAY use their default or user-selected video standard.
+
+See "The SID file environment" for the initial hardware setup and playback
+on a C64 with a different video standard.
+
+
+BITS 4-5: SID MODEL
+-------------------
+
+Specify the SID version (sidModel):
+  00 = Unknown
+  01 = MOS6581
+  10 = MOS8580
+  11 = MOS6581 and MOS8580
+
+Applies to v2-v5.
+
+
+BITS 6-9: MULTI-SID FIELDS
+--------------------------
+
+Bits 6-9 are specific fields for version 3, 4 and 5.
+
+
+VERSIONS 3 AND 4
+~~~~~~~~~~~~~~~~
+
+BITS 6-7 IN VERSION 3 AND 4
+---------------------------
+
+Specify the SID version (sidModel) of the second SID:
+  00 = Unknown
+  01 = MOS6581
+  10 = MOS8580
+  11 = MOS6581 and MOS8580
+
+Applies to v3-v4.
+
+If bits 6-7 are set to Unknown then the second SID will be set to the same SID
+model as the first SID.
+
+
+BITS 8-9 IN VERSION 4
+---------------------
+
+Specify the SID version (sidModel) of the third SID:
+  00 = Unknown
+  01 = MOS6581
+  10 = MOS8580
+  11 = MOS6581 and MOS8580
+
+Applies to v4 only.
+
+If bits 8-9 are set to Unknown then the third SID will be set to the same SID
+model as the first SID.
+
+Note:
+
+The MOS6581 and the MOS8580 have three notable differences. First, combined
+waveforms are generally louder on a MOS8580, to the extent that some
+combinations that are clearly audible on a MOS8580 are completely silent on a
+MOS6581. Second, the internal DC levels in the MOS8580 are so small that
+software or hardware tricks MUST be used to play volume samples. Third, the
+MOS8580 analog filter has totally different characteristics from the MOS6581
+analog filter.
+
+To ensure correct playback of music written specifically for either SID model,
+the SID model can be specified as described above.
+
+
+VERSION 5
+~~~~~~~~~
+
+In version 5, bits 6-9 are defined differently from versions 3 and 4. Therefore,
+separate SID models cannot be specified for the second and third SID chips. All
+SID chips use the SID model specified in bits 4-5.
+
+Readers MUST ignore the v3/v4 meaning of bits 6-9 when version 5 is specified.
+
+SID PANNING CONFIGURATION
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Bits 6-7 define the SID Panning Layout. Bits 8-9 define the SID Panning
+Mode. The layout selects the panning arrangement. The mode determines how that
+layout is applied.
+
+The SID panning layout and panning mode are primarily intended for tunes using
+multiple SID chips. For a single SID chip, the standard configuration (bits 6-9
+all cleared) sends the SID output to both left and right positions (centered
+mono).
+
+L = left position
+C = center position
+R = right position
+N = number of SID chips with valid generated addresses, including SID #1
+
+The SID panning layout and panning mode provide hint configurations for stereo
+playback. Hardware or players unable to support the requested spatial layout MAY
+ignore these bits and fall back to their native output configuration.
+
+Implementations that honor the panning configuration MUST produce the
+assignments shown below.
+
+
+BITS 6-7 IN VERSION 5
+---------------------
+
+SID Panning Layout:
+  00 = Standard
+       For one SID, assign the SID to C (mono output).
+       For multiple SIDs, alternate between L and R, starting with L.
+
+  01 = L/C/R
+       For one SID, assign the SID to C (mono output).
+       For multiple SIDs, alternate between L, C, and R, starting with L.
+
+  10 = Center First
+       Assign the first C-count SIDs to C. Assign the remaining SIDs
+       alternately between L and R, starting with L.
+
+       C-count = N - floor(N / 3) * 2
+
+  11 = Fully Centered
+       Assign every SID to C (mono output).
+
+Applies to v5.
+
+These layout rules define the base panning arrangement. The selected panning
+mode determines how the arrangement is applied. The resulting assignments are
+listed under each panning mode.
+
+
+BITS 8-9 IN VERSION 5
+---------------------
+
+SID Panning Mode:
+  00 = Direct (use the SID Panning Layout unchanged)
+  01 = Reverse (mirror the SID Panning Layout from left to right)
+  10 = Group (group consecutive panning assignments)
+  11 = Spread (distribute SIDs across the available panning positions)
+
+Applies to v5.
+
+[MODE 00: DIRECT]
+
+Direct Mode uses the selected layout without modification.
+
+Resulting panning assignments for each layout:
+
+N   Standard                       N   L/C/R
+--  -----------------------------  --  -----------------------------
+ 1  C                               1  C
+ 2  L-R                             2  L-C
+ 3  L-R-L                           3  L-C-R
+ 4  L-R-L-R                         4  L-C-R-L
+ 5  L-R-L-R-L                       5  L-C-R-L-C
+ 6  L-R-L-R-L-R                     6  L-C-R-L-C-R
+ 7  L-R-L-R-L-R-L                   7  L-C-R-L-C-R-L
+ 8  L-R-L-R-L-R-L-R                 8  L-C-R-L-C-R-L-C
+ 9  L-R-L-R-L-R-L-R-L               9  L-C-R-L-C-R-L-C-R
+10  L-R-L-R-L-R-L-R-L-R            10  L-C-R-L-C-R-L-C-R-L
+11  L-R-L-R-L-R-L-R-L-R-L          11  L-C-R-L-C-R-L-C-R-L-C
+12  L-R-L-R-L-R-L-R-L-R-L-R        12  L-C-R-L-C-R-L-C-R-L-C-R
+13  L-R-L-R-L-R-L-R-L-R-L-R-L      13  L-C-R-L-C-R-L-C-R-L-C-R-L
+14  L-R-L-R-L-R-L-R-L-R-L-R-L-R    14  L-C-R-L-C-R-L-C-R-L-C-R-L-C
+15  L-R-L-R-L-R-L-R-L-R-L-R-L-R-L  15  L-C-R-L-C-R-L-C-R-L-C-R-L-C-R
+
+N   Center First                   N   Fully Centered
+--  -----------------------------  --  -----------------------------
+ 1  C                               1  C
+ 2  C-C                             2  C-C
+ 3  C-L-R                           3  C-C-C
+ 4  C-C-L-R                         4  C-C-C-C
+ 5  C-C-C-L-R                       5  C-C-C-C-C
+ 6  C-C-L-R-L-R                     6  C-C-C-C-C-C
+ 7  C-C-C-L-R-L-R                   7  C-C-C-C-C-C-C
+ 8  C-C-C-C-L-R-L-R                 8  C-C-C-C-C-C-C-C
+ 9  C-C-C-L-R-L-R-L-R               9  C-C-C-C-C-C-C-C-C
+10  C-C-C-C-L-R-L-R-L-R            10  C-C-C-C-C-C-C-C-C-C
+11  C-C-C-C-C-L-R-L-R-L-R          11  C-C-C-C-C-C-C-C-C-C-C
+12  C-C-C-C-L-R-L-R-L-R-L-R        12  C-C-C-C-C-C-C-C-C-C-C-C
+13  C-C-C-C-C-L-R-L-R-L-R-L-R      13  C-C-C-C-C-C-C-C-C-C-C-C-C
+14  C-C-C-C-C-C-L-R-L-R-L-R-L-R    14  C-C-C-C-C-C-C-C-C-C-C-C-C-C
+15  C-C-C-C-C-L-R-L-R-L-R-L-R-L-R  15  C-C-C-C-C-C-C-C-C-C-C-C-C-C-C
+
+
+[MODE 01: REVERSE]
+
+Reverse mode mirrors the generated panning layout across the stereo field.
+
+The reverse mode acts as follows per SID Panning Layout:
+
+- Standard (00) and L/C/R (01): Swap L and R (C unchanged)
+- Center First (10): Swap L and R, then move all C assignments to the end
+- Fully Centered (11): Leave all assignments at C
+
+Resulting panning assignments for each layout:
+
+N   Standard                       N   L/C/R
+--  -----------------------------  --  -----------------------------
+ 1  C                               1  C
+ 2  R-L                             2  R-C
+ 3  R-L-R                           3  R-C-L
+ 4  R-L-R-L                         4  R-C-L-R
+ 5  R-L-R-L-R                       5  R-C-L-R-C
+ 6  R-L-R-L-R-L                     6  R-C-L-R-C-L
+ 7  R-L-R-L-R-L-R                   7  R-C-L-R-C-L-R
+ 8  R-L-R-L-R-L-R-L                 8  R-C-L-R-C-L-R-C
+ 9  R-L-R-L-R-L-R-L-R               9  R-C-L-R-C-L-R-C-L
+10  R-L-R-L-R-L-R-L-R-L            10  R-C-L-R-C-L-R-C-L-R
+11  R-L-R-L-R-L-R-L-R-L-R          11  R-C-L-R-C-L-R-C-L-R-C
+12  R-L-R-L-R-L-R-L-R-L-R-L        12  R-C-L-R-C-L-R-C-L-R-C-L
+13  R-L-R-L-R-L-R-L-R-L-R-L-R      13  R-C-L-R-C-L-R-C-L-R-C-L-R
+14  R-L-R-L-R-L-R-L-R-L-R-L-R-L    14  R-C-L-R-C-L-R-C-L-R-C-L-R-C
+15  R-L-R-L-R-L-R-L-R-L-R-L-R-L-R  15  R-C-L-R-C-L-R-C-L-R-C-L-R-C-L
+
+N   Center First                   N   Fully Centered
+--  -----------------------------  --  -----------------------------
+ 1  C                               1  C
+ 2  C-C                             2  C-C
+ 3  R-L-C                           3  C-C-C
+ 4  R-L-C-C                         4  C-C-C-C
+ 5  R-L-C-C-C                       5  C-C-C-C-C
+ 6  R-L-R-L-C-C                     6  C-C-C-C-C-C
+ 7  R-L-R-L-C-C-C                   7  C-C-C-C-C-C-C
+ 8  R-L-R-L-C-C-C-C                 8  C-C-C-C-C-C-C-C
+ 9  R-L-R-L-R-L-C-C-C               9  C-C-C-C-C-C-C-C-C
+10  R-L-R-L-R-L-C-C-C-C            10  C-C-C-C-C-C-C-C-C-C
+11  R-L-R-L-R-L-C-C-C-C-C          11  C-C-C-C-C-C-C-C-C-C-C
+12  R-L-R-L-R-L-R-L-C-C-C-C        12  C-C-C-C-C-C-C-C-C-C-C-C
+13  R-L-R-L-R-L-R-L-C-C-C-C-C      13  C-C-C-C-C-C-C-C-C-C-C-C-C
+14  R-L-R-L-R-L-R-L-C-C-C-C-C-C    14  C-C-C-C-C-C-C-C-C-C-C-C-C-C
+15  R-L-R-L-R-L-R-L-R-L-C-C-C-C-C  15  C-C-C-C-C-C-C-C-C-C-C-C-C-C-C
+
+
+[MODE 10: GROUP]
+
+Group Mode arranges consecutive SID assignments into groups. The grouping
+rules depend on the selected SID Panning Layout.
+
+-> Layout: Standard
+
+For one SID, assign the SID to C. For two SIDs, assign L-R.
+
+For more than two SIDs, divide the SIDs into consecutive groups of two. If the
+number of SIDs is odd, the final group contains one SID. Assign each group to
+L or R, alternating between them and starting with L.
+
+-> Layout: L/C/R
+
+Divide the N SIDs into panning groups as follows:
+
+1-9 SIDs: Use a single group.
+10-15 SIDs: Use a group of 6 SIDs followed by a remaining group of 4-9 SIDs.
+
+For each group of G SIDs, calculate the position counts:
+
+L-count = floor((G + 1) / 3)
+R-count = floor((G + 1) / 3)
+C-count = G - L-count - R-count
+
+Within each group, output all L, C, and R positions in that order, then
+concatenate the groups.
+
+-> Layout: Center First
+
+Calculate the position counts for N SIDs:
+
+L-count = floor(N / 3)
+R-count = floor(N / 3)
+C-count = N - L-count - R-count
+
+Output C exactly C-count times. Append the remaining positions according to
+L-count:
+  - 0: Output nothing
+  - 1: Output L-R
+  - Even: Alternate pairs (L-L, R-R, L-L, R-R, ...)
+  - Odd (>1): Output L-L-L and R-R-R first, then alternate the remaining pairs
+    (L-L, R-R, ...)
+
+-> Layout: Fully Centered
+
+For Fully Centered, Group Mode has no effect. Assign all SIDs to C.
+
+Resulting panning assignments for each layout:
+
+N   Standard                       N   L/C/R
+--  -----------------------------  --  -----------------------------
+ 1  C                               1  C
+ 2  L-R                             2  L-R
+ 3  L-L-R                           3  L-C-R
+ 4  L-L-R-R                         4  L-C-C-R
+ 5  L-L-R-R-L                       5  L-L-C-R-R
+ 6  L-L-R-R-L-L                     6  L-L-C-C-R-R
+ 7  L-L-R-R-L-L-R                   7  L-L-C-C-C-R-R
+ 8  L-L-R-R-L-L-R-R                 8  L-L-L-C-C-R-R-R
+ 9  L-L-R-R-L-L-R-R-L               9  L-L-L-C-C-C-R-R-R
+10  L-L-R-R-L-L-R-R-L-L            10  L-L-C-C-R-R-L-C-C-R
+11  L-L-R-R-L-L-R-R-L-L-R          11  L-L-C-C-R-R-L-L-C-R-R
+12  L-L-R-R-L-L-R-R-L-L-R-R        12  L-L-C-C-R-R-L-L-C-C-R-R
+13  L-L-R-R-L-L-R-R-L-L-R-R-L      13  L-L-C-C-R-R-L-L-C-C-C-R-R
+14  L-L-R-R-L-L-R-R-L-L-R-R-L-L    14  L-L-C-C-R-R-L-L-L-C-C-R-R-R
+15  L-L-R-R-L-L-R-R-L-L-R-R-L-L-R  15  L-L-C-C-R-R-L-L-L-C-C-C-R-R-R
+
+N   Center First                   N   Fully Centered
+--  -----------------------------  --  -----------------------------
+ 1  C                               1  C
+ 2  C-C                             2  C-C
+ 3  C-L-R                           3  C-C-C
+ 4  C-C-L-R                         4  C-C-C-C
+ 5  C-C-C-L-R                       5  C-C-C-C-C
+ 6  C-C-L-L-R-R                     6  C-C-C-C-C-C
+ 7  C-C-C-L-L-R-R                   7  C-C-C-C-C-C-C
+ 8  C-C-C-C-L-L-R-R                 8  C-C-C-C-C-C-C-C
+ 9  C-C-C-L-L-L-R-R-R               9  C-C-C-C-C-C-C-C-C
+10  C-C-C-C-L-L-L-R-R-R            10  C-C-C-C-C-C-C-C-C-C
+11  C-C-C-C-C-L-L-L-R-R-R          11  C-C-C-C-C-C-C-C-C-C-C
+12  C-C-C-C-L-L-R-R-L-L-R-R        12  C-C-C-C-C-C-C-C-C-C-C-C
+13  C-C-C-C-C-L-L-R-R-L-L-R-R      13  C-C-C-C-C-C-C-C-C-C-C-C-C
+14  C-C-C-C-C-C-L-L-R-R-L-L-R-R    14  C-C-C-C-C-C-C-C-C-C-C-C-C-C
+15  C-C-C-C-C-L-L-L-R-R-R-L-L-R-R  15  C-C-C-C-C-C-C-C-C-C-C-C-C-C-C
+
+
+[MODE 11: SPREAD]
+
+Spread Mode distributes the N configured SIDs into contiguous panning blocks
+based on the selected layout (bits 6-7).
+
+For one SID, assign the SID to C.
+
+For multiple SIDs, apply the selected layout as follows:
+- Fully Centered (11): All SIDs remain C.
+- Standard (00) [L...R]: Split evenly. An odd total count adds 1 to L-count.
+- L/C/R (01) [L...C...R] and Center First (10) [C...L...R]:
+    L-count = floor(N / 3)
+    R-count = floor(N / 3)
+    C-count = N - L-count - R-count
+
+Resulting panning assignments for each layout:
+
+N   Standard                       N   L/C/R
+--  -----------------------------  --  -----------------------------
+ 1  C                               1  C
+ 2  L-R                             2  C-C
+ 3  L-L-R                           3  L-C-R
+ 4  L-L-R-R                         4  L-C-C-R
+ 5  L-L-L-R-R                       5  L-C-C-C-R
+ 6  L-L-L-R-R-R                     6  L-L-C-C-R-R
+ 7  L-L-L-L-R-R-R                   7  L-L-C-C-C-R-R
+ 8  L-L-L-L-R-R-R-R                 8  L-L-C-C-C-C-R-R
+ 9  L-L-L-L-L-R-R-R-R               9  L-L-L-C-C-C-R-R-R
+10  L-L-L-L-L-R-R-R-R-R            10  L-L-L-C-C-C-C-R-R-R
+11  L-L-L-L-L-L-R-R-R-R-R          11  L-L-L-C-C-C-C-C-R-R-R
+12  L-L-L-L-L-L-R-R-R-R-R-R        12  L-L-L-L-C-C-C-C-R-R-R-R
+13  L-L-L-L-L-L-L-R-R-R-R-R-R      13  L-L-L-L-C-C-C-C-C-R-R-R-R
+14  L-L-L-L-L-L-L-R-R-R-R-R-R-R    14  L-L-L-L-C-C-C-C-C-C-R-R-R-R
+15  L-L-L-L-L-L-L-L-R-R-R-R-R-R-R  15  L-L-L-L-L-C-C-C-C-C-R-R-R-R-R
+
+N   Center First                   N   Fully Centered
+--  -----------------------------  --  -----------------------------
+ 1  C                               1  C
+ 2  C-C                             2  C-C
+ 3  C-L-R                           3  C-C-C
+ 4  C-C-L-R                         4  C-C-C-C
+ 5  C-C-C-L-R                       5  C-C-C-C-C
+ 6  C-C-L-L-R-R                     6  C-C-C-C-C-C
+ 7  C-C-C-L-L-R-R                   7  C-C-C-C-C-C-C
+ 8  C-C-C-C-L-L-R-R                 8  C-C-C-C-C-C-C-C
+ 9  C-C-C-L-L-L-R-R-R               9  C-C-C-C-C-C-C-C-C
+10  C-C-C-C-L-L-L-R-R-R            10  C-C-C-C-C-C-C-C-C-C
+11  C-C-C-C-C-L-L-L-R-R-R          11  C-C-C-C-C-C-C-C-C-C-C
+12  C-C-C-C-L-L-L-L-R-R-R-R        12  C-C-C-C-C-C-C-C-C-C-C-C
+13  C-C-C-C-C-L-L-L-L-R-R-R-R      13  C-C-C-C-C-C-C-C-C-C-C-C-C
+14  C-C-C-C-C-C-L-L-L-L-R-R-R-R    14  C-C-C-C-C-C-C-C-C-C-C-C-C-C
+15  C-C-C-C-C-L-L-L-L-L-R-R-R-R-R  15  C-C-C-C-C-C-C-C-C-C-C-C-C-C-C
+
+
+BIT 10: EMBEDDED SONG LENGTHS
+-----------------------------
+
+Specifies if song lengths are included
+  0 = Song lengths MAY be stored externally (Songlengths.md5 or SSL file)
+  1 = Song lengths are appended after the C64 binary payload
+
+Applies to v5.
+
+When song lengths are included, the song length table is stored as an attachment
+following the C64 binary payload. It occupies the final bytes of the SID file.
+The table MUST contain one 4-byte entry for every song, in song number order,
+starting with song 1. No bytes may follow the song length table.
+
+The offset of the song length table within the file can be calculated as:
+
+  offset song lengths = total SID file length in bytes - (number of songs * 4)
+
+The song length table is metadata and is not part of the C64 binary payload.
+Players, emulators, and hardware loaders MUST exclude the song length table from
+the C64 binary payload before loading the data into C64 memory.
+
+Including the song length table in the C64 binary payload can cause incorrect
+memory-range calculations, potentially resulting in memory corruption,
+incorrect banking, or rejection because the calculated payload exceeds the
+available memory range.
+
+Each entry contains two big-endian WORDs:
+- BCD-encoded minutes and seconds (MM:SS), e.g. 0x0234 = 2:34.
+- BCD-encoded milliseconds, e.g. 0x0500 = 500 ms.
+
+Valid ranges are 00-99 minutes, 00-59 seconds, and 000-999 milliseconds.
+The most significant BCD digit of the milliseconds WORD MUST be zero.
+
+Example:
+
+/MUSICIANS/H/Hubbard_Rob/Human_Race.sid has the following song lengths:
+2:44.554 1:16.810 1:04.158 2:59.422 1:43.423 2:09.617
+
+Encoded in BCD hexadecimal:
+
+02 44 05 54 - 01 16 08 10
+01 04 01 58 - 02 59 04 22
+01 43 04 23 - 02 09 06 17
+
+
+BIT 11: FM OPL
+--------------
+
+Specifies whether an FM OPL chip is required:
+  0 = No FM OPL chip required
+  1 = Requires an FM OPL chip compatible with SFX Sound Expander / FM YAM
+
+Applies to v5.
+
+When set, the entire $DF00-$DFFF I/O range is reserved for FM OPL registers.
+Multi-SID configurations MUST NOT map a SID chip within this range; parsers MUST
+treat any such overlap as an invalid configuration.
+
+Players or hardware without FM OPL support MAY reject the SID file.
+
+
+BITS 12-15: RESERVED
+--------------------
+
+Bits 12-15 are reserved and SHOULD be set to 0.
+
+
+--------------------------------------------------------------------------------
++78    BYTE startPage (relocStartPage)
+--------------------------------------------------------------------------------
+
+Valid values:
+- 0x00 - 0xFF
+
+Applies to v2-v5.
+
+This is an 8-bit number. If 'startPage' is 0, the SID file is clean, i.e. it
+does not write outside its data range within the driver ranges. In this case
+the largest free memory range can be determined from the start address and the
+data length of the SID binary data. If 'startPage' is 0xFF, there is not even
+a single free page, and driver relocation is impossible. Otherwise,
+'startPage' specifies the start page of the single largest free memory range
+within the driver ranges. For example, if 'startPage' is 0x1E, this free
+memory range starts at $1E00.
+
+
+--------------------------------------------------------------------------------
++79    BYTE pageLength (relocPages)
+--------------------------------------------------------------------------------
+
+Valid values:
+- 0x00 - 0xFF
+
+Applies to v2-v5.
+
+This is an 8-bit number indicating the number of free pages after 'startPage'.
+If 'startPage' is not 0 or 0xFF, 'pageLength' is set to the number of free
+pages starting at 'startPage'. If 'startPage' is 0 or 0xFF, 'pageLength' MUST
+be set to 0.
+
+The relocation range indicated by 'startPage' and 'pageLength' SHOULD never
+overlap or encompass the load range of the C64 data. For RSID files, the
+relocation range SHOULD also not overlap or encompass any of the ROM areas
+($A000-$BFFF and $D000-$FFFF) or the reserved memory area ($0000-$03FF).
+
+
+--------------------------------------------------------------------------------
++7A    BYTE secondSIDAddress (v3-v4; reserved in v2)
+--------------------------------------------------------------------------------
+
+Valid values:
+- 0x00 (required in v2; no second SID in v3-v4)
+- 0x42 - 0x7E, 0xE0 - 0xFE Even values only (Version 3-4)
+
+Applies to v3-v4. For v2, it MUST be set to 0.
+
+This is an 8-bit number indicating the address of the second SID. It specifies
+the middle part of the address, $Dxx0, starting from value 0x42 for $D420 to
+0xFE for $DFE0. Only even values are valid. Ranges 0x00-0x41 ($D000-$D410) and
+0x80-0xDF ($D800-$DDF0) are invalid. Any invalid value means that no second SID
+is used, like 0x00.
+
+
+--------------------------------------------------------------------------------
++7B    BYTE thirdSIDAddress (v4; reserved in v2-v3)
+--------------------------------------------------------------------------------
+
+Valid values:
+- 0x00 (required in v2 and v3; no third SID in v4)
+- 0x42 - 0x7E, 0xE0 - 0xFE Even values only (Version 4)
+
+Applies to v4. For v2-v3, it MUST be set to 0.
+
+This is an 8-bit number indicating the address of the third SID. It specifies
+the middle part of the address, $Dxx0, starting from value 0x42 for $D420 to
+0xFE for $DFE0). Only even values are valid. Ranges 0x00-0x41 ($D000-$D410) and
+0x80-0xDF ($D800-$DDF0) are invalid. Any invalid value means that no third SID
+is used, like 0x00.
+The address of the third SID cannot be the same as the second SID.
+
+For version 5, offset +7A and +7B are differently defined. Readers MUST ignore
+the v3/v4 meaning of offset +7A and +7B when version 5 is specified.
+
+
+--------------------------------------------------------------------------------
++7A    BYTE multiSidConfig (v5)
+--------------------------------------------------------------------------------
+
+Specifies the number of SID chips and the address configuration for tunes using
+multiple SID chips.
+
+If only one SID chip is used, this field MUST be set to 0.
+
+- Bits 0-3: Total number of SID chips for multi-SID configurations
+  Specifies the total number of SID chips, including the primary SID.
+  Valid values:
+  - 0x02 - 0x0F
+
+  Maximum: 15 SID chips
+
+- Bits 4-7: SID Address Configuration
+  Selects the SID address mapping configuration and address step size.
+
+SID #1 is always located at $D400. The configuration determines the addresses of
+SID #2 and subsequent SID chips.
+
+Each subsequent SID address is obtained by adding the configured step size to
+the previous SID address. If an alternating configuration is selected, the
+listed step sizes are applied repeatedly.
+
+Valid values:
+0 - 3   Single-step configurations
+4 - 6   Alternating-step configurations
+
+Values 7 - 15 are reserved and MUST NOT be used.
+
+Single-step configurations:
+
+Config  Step size  SID addresses
+------  ---------  ----------------------------------------------------------
+0       +0x0020    SID2 $D420, SID3 $D440, SID4 $D460, SID5 $D480, ...
+1       +0x0040    SID2 $D440, SID3 $D480, SID4 $D4C0, SID5 $D500, ...
+2       +0x0080    SID2 $D480, SID3 $D500, SID4 $D580, SID5 $D600, ...
+3       +0x0100    SID2 $D500, SID3 $D600, SID4 $D700, SID5 $DE00, SID6 $DF00
+
+Alternating-step configurations:
+
+Config  Step size         SID addresses
+------  ----------------  ---------------------------------------------------
+4       +0x0020, +0x0060  SID2 $D420, SID3 $D480, SID4 $D4A0, SID5 $D500, ...
+5       +0x0020, +0x00E0  SID2 $D420, SID3 $D500, SID4 $D520, SID5 $D600, ...
+6       +0x0100, +0x0300  SID2 $D500, SID3 $DE00, SID4 $DF00
+
+For alternating configurations, the listed step sizes are applied cyclically.
+
+SID addresses MAY only be generated within the ranges $D400-$D7E0 and
+$DE00-$DFE0.
+
+If a step advances beyond $D7E0, address generation resumes at $DE00, preserving
+any remaining offset from the step.
+
+If a step advances beyond $DFE0, no further SID addresses are generated.
+
+The maximum number of SID chips is limited by the selected address
+configuration, up to a maximum of 15 chips. Some hardware implementations MAY
+support fewer SID chips than permitted by the selected configuration.
+
+The maximum counts below assume the default SID #2 start address
+(sidAddressConfigStart = 0).
+
+Config  Max SID chips
+------  -------------
+0       15
+1       15
+2       12
+3       6
+4       15
+5       12
+6       4
+
+
+--------------------------------------------------------------------------------
++7B    BYTE sidAddressConfigStart (v5)
+--------------------------------------------------------------------------------
+
+Specifies the base address for SID #2. All subsequent addresses are derived from
+this base using the selected step configuration defined by multiSidConfig.
+
+For alternating configurations with a valid nonzero sidAddressConfigStart, apply
+the first listed step from SID #2 to SID #3, then continue cyclically.
+
+If only one SID chip is used, this field MUST be set to 0.
+
+Valid values:
+
+- 0x00 = use the standard start address for the selected configuration
+- 0x42 - 0x7E (even values only) - corresponds to $D420 - $D7E0
+- 0xE0 - 0xFE (even values only) - corresponds to $DE00 - $DFE0
+
+Any invalid value means that the standard start address is used, like 0x00.
+
+Example 1:
+
+If configuration 3 is selected and sidAddressConfigStart is 0xE0, the generated
+addresses are:
+
+SID2: $DE00
+SID3: $DF00
+
+Since configuration 3 uses a step size of 0x0100, no further valid SID addresses
+can be generated after $DF00.
+
+Example 2:
+
+If configuration 0 is selected and sidAddressConfigStart is 0x60, the generated
+addresses are:
+
+SID2: $D600
+SID3: $D620
+SID4: $D640
+...
+
+The specified SID count MUST NOT exceed the number of valid addresses generated
+using the selected SID address configuration and the base address of SID #2.
+This count includes SID #1 at $D400. If this limit is exceeded, the header is
+invalid and the SID file MUST be rejected.
+
+
+--------------------------------------------------------------------------------
++7C    <data>
+--------------------------------------------------------------------------------
+
+Version 2, 3, 4 and 5 headers end here. This offset is the start of the binary
+C64 data. See also 'loadAddress' for what the first 2 bytes of 'data' might
+indicate.
+
+
+The SID file environment
+========================
+
+Before the data of a SID file is loaded in memory of a C64, certain addresses
+and chips MUST be initialized in order to play the SID tune correctly.
+
+For RSID and PSID Files
+-----------------------
+
+For RSID and PSID files the following address MUST be set for an emulated
+environment:
+
+$02A6 : depending on the PAL/NTSC flag in the SID file header, it is set to
+        0x01 for PAL and set to 0x00 for NTSC.
+
+On a real C64, for PSID tunes with the speed flag set to CIA, the value of $02A6
+SHOULD be read to set up the CIA timers accordingly (0x4025 for PAL and 0x4295
+for NTSC).
+
+For PSID tunes with speed flag set to VBI, and a NTSC SID tune is played on a
+PAL machine or a PAL SID tune is played on a NTSC machine, the player MAY set
+up a CIA timer instead of VBI to run the tune at the correct speed.
+
+The following CIA timer values can be used for:
+
+NTSC tune on PAL machine: 0x3FFB (312 * 63 * 50 / 60 - 1)
+PAL tune on NTSC machine: 0x5021 (263 * 65 * 60 / 50 - 1)
+
+For PSID Files
+--------------
+
+The initial C64 environment for PSID files is as follows:
+
+VIC           : IRQ set to any raster value less than 0x100. Enabled when
+                speed flag is 0, otherwise disabled.
+CIA 1 timer A : set to 60Hz (0x4025 for PAL and 0x4295 for NTSC) with the
+                counter running. IRQs active when speed flag is 1, otherwise
+                IRQs are disabled.
+Other timers  : disabled and loaded with 0xFFFF.
+
+When the init and play addresses are called the bank register value MUST be
+written for every call and the value is calculated as follows:
+
+if   address <  $A000 -> 0x37 // I/O, Kernal-ROM, Basic-ROM
+else address <  $D000 -> 0x36 // I/O, Kernal-ROM
+else address >= $E000 -> 0x35 // I/O only
+else                  -> 0x34 // RAM only
+
+For RSID Files
+--------------
+
+The initial C64 environment for RSID files is as follows:
+
+VIC           : IRQ set to raster 0x137, but not enabled.
+CIA 1 timer A : set to 60Hz (0x4025 for PAL and 0x4295 for NTSC) with the
+                counter running and IRQs active.
+Other timers  : disabled and loaded with 0xFFFF.
+Bank register : 0x37
+
+A side effect of the bank register setting is that, for RSID with the C64 BASIC
+flag cleared, the effective initialization address MUST NOT point to a ROM or
+I/O area ($A000-$BFFF or $D000-$FFFF). It MUST also lie within the loaded C64
+payload.
+
+For all RSID files, the effective load address MUST be at least $07E8.
+
+If the C64 BASIC flag is set, the value at $030C MUST be set with the song
+number to be played (0x00 for song 1).
