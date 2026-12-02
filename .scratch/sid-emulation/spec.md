@@ -793,7 +793,7 @@ Sources: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md), as ame
 
 **Required milestone outputs** (see [Spec review gaps](issues/25-spec-review-gaps.md) and [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md))
 
-- M0 MUST record the rerun tolerance used by its oracle check.
+- M0 MUST record the rerun tolerance used by its oracle check (`verification/spread-tolerance.toml`, written by `cargo xtask spread rerun`).
 - M0 MUST pin the Songlengths.md5 and VICE dump format copies in `docs/`, from the HVSC `DOCUMENTS/Songlengths` description and the VICE manual's sound-dump section at the pinned VICE version (Constitution C10).
 - M5's first backlog issue MUST set the numeric fit-stage targets, derived from the T2 spread (§3.10).
 - The Fast-mode T2 bound MUST be set from measurements before M6 closes (§4.4).

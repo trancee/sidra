@@ -15,7 +15,7 @@ JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc)}"
 # and frange=0.5 (8580, the default), average combined waveforms; mono 16-bit, no fade, single track.
 # The model (-mof 6581 / -mnf 8580) is forced per tune from its header; it applies to every SID of the tune.
 COMMON=(-vpf --delay=0 --fcurve=0.5 --frange=0.5 -cwa -f48000 -p16 -m -os -t60 -fo0 -q)
-mkdir -p "$OUT"; : > "$FAIL"
+mkdir -p "$OUT"; rm -f "$OUT"/.part-*; : > "$FAIL"
 python3 "$ROOT/scripts/t2-calibrate/corpus.py" >/dev/null
 
 jobs() {
@@ -40,8 +40,10 @@ render_one() { # path tune n model sids engine part
   name="$tune-$n-$eng-$part.wav"; [ "$part" = rerun ] && name="$tune-$n-$eng-mix.rerun.wav"
   [ -s "$OUT/$name" ] && return 0
   if [ "$model" = 8580 ]; then m=-mnf; else m=-mof; fi
-  "$SIDPLAYFP" "--$eng" "$m" "${COMMON[@]}" ${mute[@]+"${mute[@]}"} -o"$n" -w"$OUT/$name" "$sid" >/dev/null 2>&1 < /dev/null \
-    || { echo "$name exit $?" >> "$FAIL"; rm -f "$OUT/$name"; }
+  # Render to a .part file and rename, so an interrupted run never leaves a truncated WAV that the next run skips.
+  "$SIDPLAYFP" "--$eng" "$m" "${COMMON[@]}" ${mute[@]+"${mute[@]}"} -o"$n" -w"$OUT/.part-$name" "$sid" >/dev/null 2>&1 < /dev/null \
+    && mv "$OUT/.part-$name" "$OUT/$name" \
+    || { echo "$name exit $?" >> "$FAIL"; rm -f "$OUT/.part-$name"; }
 }
 export -f render_one; export ROOT SIDPLAYFP OUT FAIL XDG_CONFIG_HOME; export COMMON_STR="${COMMON[*]}"
 
