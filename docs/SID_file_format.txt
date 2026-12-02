@@ -1,3 +1,5 @@
+SUPERSEDED for sidra by docs/SID_file_format_v5.txt (HVSC v5, 2026-10-09). Kept for reference.
+
 
                           ===========================
                           SID FILE FORMAT DESCRIPTION

@@ -27,3 +27,5 @@ Grilled 2026-12-01 over two rounds; all recommendations accepted.
 6. **Preset:** the same pinned reSIDfp 6581 preset as T2, plus reSIDfp's 8580 defaults. Chip-variation presets remain open items.
 7. **Holdout:** tune audio is never used in the fit, so T2 is pure validation. When T2 fails, fix the structure or the stimuli, never a fitted value.
 8. **Registry:** `xtask fit` generates `sidra-sid/src/params/fitted.rs` with exact f64 literals tagged `fitted` (source `fit:<group>`). Its header holds the oracle versions, the harness and stimulus hashes, and the loss per group. A stage that misses its target (set in the stimulus spec, derived from the T2 spread) is written but tagged `placeholder` and reported. `xtask fit --check` re-runs the fit within tolerance; it runs manually, not in `xtask verify`.
+
+**Amendment (2026-12-02):** the open item on chip-variation presets in item 6 has since been resolved by [Chip variation presets](22-chip-variation-presets.md).
