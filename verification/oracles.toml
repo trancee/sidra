@@ -1,7 +1,7 @@
 # Pinned reference oracles (spec §4.2; Constitution E1, U2).
 # The installer (`cargo xtask oracles`) verifies every artifact's SHA-256
-# before it builds anything into .tools/. VICE and the VICE testprogs are
-# added by backlog issue 05.
+# before it builds anything into .tools/, and the testprogs export by tree
+# hash (see [testprogs]).
 
 [sidplayfp]
 version = "2.16.2"
@@ -19,3 +19,28 @@ sha256 = "ace0f73c2ef8645ab069ce1b298b10e31e36af7b5996109983b2b67ad60ff3ca"
 [python]
 interpreter = "python@3.13"
 packages = ["numpy==2.3.5", "scipy==1.16.3"]
+
+# Built headless with reSID only (FastSID off) into .tools/vice-3.10/.
+[vice]
+version = "3.10"
+url = "https://downloads.sourceforge.net/project/vice-emu/releases/vice-3.10.tar.gz"
+sha256 = "8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1"
+
+# Only the subset the gates use (M2: CPU, CIA, interrupts; M4/M7: SID, vsid)
+# plus VICE's expected-results lists, exported into
+# .cache/vice-testprogs-r<revision>/. svn exports are not byte-reproducible as
+# tarballs, so the pin is a tree hash: the SHA-256 of the `shasum -a 256`
+# manifest of every file, sorted by path (LC_ALL=C), relative to the export.
+[testprogs]
+url = "https://svn.code.sf.net/p/vice-emu/code/testprogs"
+revision = 46460
+paths = [
+  "CPU",
+  "CIA",
+  "interrupts",
+  "SID",
+  "vsid",
+  "testbench/x64sc-testlist.txt",
+  "testbench/vsid-testlist.txt",
+]
+tree_sha256 = "2ebf312e3745dacea7133b6a1b8bd4910bdb0e1f2f2bd388a501bca99ff441ac"
