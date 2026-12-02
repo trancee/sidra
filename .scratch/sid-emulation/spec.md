@@ -185,6 +185,7 @@ Sources: [Host machine timing](issues/02-host-machine-timing.md), [Emulation sch
 
   Sources: nesdev (Visual6502-derived) and VTP `interrupts/branchquirk`.
 - IRQ recognition during DMA MUST match the real-hardware `irqdma` dumps.
+- The CPU alone is verified by the Dormann and nestest suites on a bare bus (M1). Lorenz needs a booted machine and gates M2 (§4.1). See [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md).
 
 ### 3.2 Bus, PLA and `$01` port (`sidra-machine`)
 
@@ -605,7 +606,7 @@ Sources: [Browser player shape](issues/15-browser-player-shape.md), [Performance
 
 ### 4.1 Tiers
 
-Sources: [Verification strategy](issues/08-verification-and-acceptance.md), [Reference oracles](issues/05-reference-oracles.md), [PSID driver timing contract](issues/14-psid-driver-timing-contract.md), [Multi-SID mixing](issues/19-multi-sid-mixing-and-output-layout.md), [Spec review gaps](issues/25-spec-review-gaps.md).
+Sources: [Verification strategy](issues/08-verification-and-acceptance.md), [Reference oracles](issues/05-reference-oracles.md), [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md), [PSID driver timing contract](issues/14-psid-driver-timing-contract.md), [Multi-SID mixing](issues/19-multi-sid-mixing-and-output-layout.md), [Spec review gaps](issues/25-spec-review-gaps.md).
 
 T0–T2 are mandatory gates. T3 is out of scope (§1.3).
 
@@ -615,10 +616,18 @@ T0–T2 are mandatory gates. T3 is out of scope (§1.3).
   - Multi-SID tunes compare the merged stream, because VICE's dump has no chip id.
   - Spec-vs-vsid exemptions MUST be kept in `verification/t0-exemptions.toml`, one entry per tune and subtune: `{reason, spec section, start offset}`.
   - The derived v5 file has no VICE reference: its merged write stream MUST equal sidra's own stream for its v4 original. Its panning is checked by unit tests against the spec tables.
-- **T1 (digital SID state and timing suites):** 100 % pass of every exitcode test in Lorenz, VICE CPU, CIA, interrupts and SID testprogs, across old and new CIA and 6581 and 8580.
-  - Pass/fail is read from `$D7FF` (`$00` pass, `$FF` fail), with per-test cycle limits and options from `testbench/c64-testlist.in`.
+- **T1 (CPU, machine and digital SID suites):** 100 % pass of the in-scope tests of the bundled CPU suites (Dormann, nestest, Lorenz) and of every exitcode test in the VICE CPU, CIA, interrupts and SID testprogs, across old and new CIA and 6581 and 8580. Each suite's harness is:
+  - **Dormann** (`6502_functional_test`, `6502_decimal_test`, `6502_interrupt_test`): runs on a bare flat-64K bus. It passes when the PC traps at the success label taken from the `.lst`, and any other self-loop fails. The decimal test checks only the flags NMOS defines. The interrupt test uses a harness IRQ/NMI feedback port.
+  - **nestest:** runs in automation mode, with the PRG mapped at `$8000` and `$C000` and execution starting at `$C000`. Every step MUST match the pinned `nestest.log` in PC, A, X, Y, P, SP and the `CYC` cycle count, illegal opcodes included.
+  - **Lorenz:** after a cold boot with the caller's ROMs, each PRG runs on its own. It passes when the KERNAL `LOAD` trap at `$FFD5` fires, and fails on a wait for a key at `$FFE4` (`GETIN`) or at the cycle limit. `CHROUT` (`$FFD2`) output is captured for diagnostics.
+  - **VICE testprogs:** pass/fail is read from `$D7FF` (`$00` pass, `$FF` fail), with per-test cycle limits and options from `testbench/c64-testlist.in`.
   - VIC screenshot, analyzer and interactive tests are excluded.
-  - Testprogs that need a D64 disk image are excluded and MUST be listed in a committed file with the reason "needs disk; disk emulation out of scope". "100 %" means 100 % of the remaining tests.
+  - **Exclusions:** "100 %" means 100 % of the tests not excluded. Every exclusion MUST be listed in the committed T1 exclusion file with a reason and the user's approval. The known ones are:
+    - testprogs that need a D64 disk image ("needs disk; disk emulation out of scope");
+    - Lorenz `branchwrap` ("corrupt in the 2.15 distribution");
+    - Dormann `65C02_extended_opcodes_test` ("65C02 only; the 6510 is NMOS").
+
+    See [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md) and [Spec review gaps](issues/25-spec-review-gaps.md).
   - T1 is the authority for the open host-timing details: the CIA pipeline, the ANE/LXA constant and the `$01` latency (§3.1–3.3).
   - The 167 SID exitcode tests check OSC3/ENV3 against tables from the VICE testprogs. Values taken from them are tagged `documented` and cite the testprog README and its revision. They are not real-chip evidence under U9. See [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md).
 - **T2 (audio against reSIDfp):** our render against the pinned reSIDfp render, gated per subtune against the reSID-vs-reSIDfp spread (§4.3).
@@ -635,10 +644,13 @@ Sources: [Calibrating T2 audio tolerances](issues/13-calibrating-t2-audio-tolera
 | sidplayfp | 2.16.2, built from a SHA-256-pinned tarball into `.tools/sidplayfp-2.16.2/` | T2 renders |
 | libsidplayfp | 2.16.1 (same build) | T2 renders, fit harness |
 | VICE testprogs | SVN `svn.code.sf.net/p/vice-emu/code/testprogs`, pinned revision (rev 46460 at research time) plus the SHA-256 of an exported tarball, fetched into a gitignored cache | T1 |
-| Lorenz suite | 2.15 (public domain) | T1 |
+| Dormann 6502 tests | [Klaus2m5/6502_65C02_functional_tests](https://github.com/Klaus2m5/6502_65C02_functional_tests); GPL-3.0, committed as test data in `verification/suites/dormann/` (not linked into sidra) | T1 (M1) |
+| nestest | Kevin Horton; no license stated, so fetched by SHA-256 into `.cache/suites/nestest/` and never committed; the pinned `nestest.log` has `CYC` and `PPU` columns | T1 (M1) |
+| Lorenz suite | 2.15 (public domain), committed in `verification/suites/lorenz/` | T1 (M2) |
 | Python venv | numpy 2.3.5, scipy 1.16.3, `python@3.13` | T2 metrics |
 
 - VICE, the testprogs and sidplayfp MUST be recorded in `verification/oracles.toml` (version, source, SHA-256). The installer MUST verify them (Constitution E1, U2). See [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md).
+- Every CPU test suite MUST be recorded in [`verification/suites.toml`](../../verification/suites.toml) with its source, license, scope, exclusions and gate. Committed suites are pinned by git content, and fetched ones by SHA-256. See [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md).
 - Brew `libsidplayfp` 3.x MUST NOT be used: it dropped reSID and moved reSIDfp out.
 - The pinned T2 render command is:
 
@@ -651,7 +663,7 @@ Sources: [Calibrating T2 audio tolerances](issues/13-calibrating-t2-audio-tolera
   - Per-voice stems are made with `-u`.
 - **VICE determinism:** VICE uses a random seed per run; `-seed 1` makes its output byte-identical. WAV recording works with `-sounddev wav -soundarg f.wav` and runs in real time.
 - **reSIDfp determinism:** reSIDfp renders are not deterministic (reruns differ at about −55 dB). They also emit about 218 ppm more samples per emulated second than reSID and VICE. T2 MUST therefore compare with a drift warp, never by hash.
-- **Assets:** testprogs and oracle renders are regenerated or fetched by script into gitignored `.cache/` and `.tools/`. Only metrics and hashes are committed, never WAVs.
+- **Assets:** the Dormann and Lorenz suites are committed as test data. The VICE testprogs, nestest and the oracle renders are fetched or regenerated by script into gitignored `.cache/` and `.tools/`. Of the renders, only metrics and hashes are committed, never WAVs.
 
 ### 4.3 T2 metrics and per-model gates
 
@@ -759,13 +771,13 @@ Sources: [Crate layout](issues/09-crate-layout-and-public-api.md), [Verification
 
 ## 5. Milestones
 
-Sources: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md), as amended by [Spec review gaps](issues/25-spec-review-gaps.md).
+Sources: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md), as amended by [Spec review gaps](issues/25-spec-review-gaps.md) and [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md).
 
 | # | Scope | Closing gate |
 |---|---|---|
 | M0 | workspace, `xtask`, oracle tooling, `verify` skeleton | workspace builds for native and wasm32; fmt, clippy and the coverage job pass; the installer verifies `verification/oracles.toml`, reruns the oracles 3 times and recomputes `spread-*.csv`, with every row's metrics within twice the largest rerun-to-rerun delta |
-| M1 | 6510 CPU including illegal opcodes (§3.1) | T1 Lorenz and VICE CPU tests |
-| M2 | bus, PLA, CIAs, VIC timing without video, cold boot to `READY.` (§3.2–3.5) | T1 CIA and interrupt tests, plus boot reaches `READY.` |
+| M1 | 6510 CPU including illegal opcodes (§3.1) | T1 Dormann and nestest (bare bus) |
+| M2 | bus, PLA, CIAs, VIC timing without video, cold boot to `READY.` (§3.2–3.5) | T1 Lorenz, plus the VICE CPU, CIA and interrupt testprogs; boot reaches `READY.` |
 | M3 | PSID driver and `sidra dump` (§3.6–3.7) | T0 on all single-SID PSIDs |
 | M4 | SID digital part: oscillators, envelopes, OSC3/ENV3 (§3.9) | T1 SID testprogs (6581) |
 | M5 | 6581 analog part (DAC, filter, distortion), fit pipeline, and the basic offline render path (resampler and WAV writer) (§3.10, §3.13) | T2 on the PSID subtunes of the 6581 baseline, and `fit --check` |
@@ -819,4 +831,7 @@ The 8 notes found while folding in ticket 25 were resolved in [Spec consistency 
 
 ### 7.3 New contradictions and gaps
 
-None found.
+Found while folding in [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md). They are recorded here and deliberately not resolved.
+
+1. **Where the T1 exclusion file lives.** Ticket 27 puts exemptions in "the committed T1 exclusion file", and ticket 25 puts the D64 exclusions in "a committed file". Neither names the file. Meanwhile `verification/suites.toml` already records `branchwrap` and `65C02_extended_opcodes_test` under per-suite `excluded` keys. It's unclear whether `suites.toml` is that file or whether a separate one (covering the VICE testprogs too) is intended. The 65C02 test is also out of scope rather than an approved exemption, so it's unclear whether it needs the user's approval like the others.
+2. **Lorenz ROMs "from a gitignored path".** Ticket 27 runs Lorenz with the caller's ROMs from a gitignored path. But `files/ROM/` (KERNAL, BASIC and character ROMs) is tracked in git, `AGENTS.md` names `files/ROM/kernal.901227-03.bin`, and §3.14 makes `./files/ROM` the CLI's default ROM directory.
