@@ -1,5 +1,7 @@
 //! Workspace checks run by `cargo xtask`.
 
+pub mod oracles;
+
 use std::path::Path;
 
 /// Targets every core crate must build for: wasm (shipping) and a target without `std` (C2).

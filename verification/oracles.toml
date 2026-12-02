@@ -1,0 +1,21 @@
+# Pinned reference oracles (spec §4.2; Constitution E1, U2).
+# The installer (`cargo xtask oracles`) verifies every artifact's SHA-256
+# before it builds anything into .tools/. VICE and the VICE testprogs are
+# added by backlog issue 05.
+
+[sidplayfp]
+version = "2.16.2"
+url = "https://github.com/libsidplayfp/sidplayfp/releases/download/v2.16.2/sidplayfp-2.16.2.tar.gz"
+sha256 = "887edcf2d8f9707a65e9ff9af3c33de18da85fcd9d7ac6f3ddc170f9588299a4"
+
+# Last 2.x release: bundles reSID and reSIDfp. Brew's libsidplayfp 3.x must
+# never be used (it dropped reSID and moved reSIDfp out).
+[libsidplayfp]
+version = "2.16.1"
+url = "https://github.com/libsidplayfp/libsidplayfp/releases/download/v2.16.1/libsidplayfp-2.16.1.tar.gz"
+sha256 = "ace0f73c2ef8645ab069ce1b298b10e31e36af7b5996109983b2b67ad60ff3ca"
+
+# T2 metrics venv (.tools/venv)
+[python]
+interpreter = "python@3.13"
+packages = ["numpy==2.3.5", "scipy==1.16.3"]
