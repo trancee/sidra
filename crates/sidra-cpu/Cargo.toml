@@ -1,0 +1,10 @@
+[package]
+name = "sidra-cpu"
+description = "6510 CPU: per-cycle state machine, including illegal opcodes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]

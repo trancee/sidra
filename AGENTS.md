@@ -16,9 +16,10 @@ START done iff behavior authority + proof commands known.
 
 - Product: `sidra`, a cycle-exact C64 host machine + reSID-class SID 6581/8580 emulator playing PSID/RSID tunes; Rust library + CLI + browser (AudioWorklet) build. Authority: `spec.md`, decisions in `.scratch/sid-emulation/issues/`.
 - Toolchain: Rust stable, edition 2024, pinned via `rust-toolchain.toml`; targets native + `wasm32-unknown-unknown`.
-- Crates: `sidra-cpu`, `sidra-sid`, `sidra-sidfile`, `sidra-machine`, `sidra-player` (`no_std`+`alloc`, platform-free); adapters `sidra-cli`, `sidra-web`; tooling `xtask`.
+- Crates (under `crates/`): `sidra-cpu`, `sidra-sid`, `sidra-sidfile`, `sidra-machine`, `sidra-player` (`no_std`+`alloc`, platform-free); adapters `sidra-cli`, `sidra-web`; tooling `xtask`.
 - Verification tiers (not Constitution IDs): T0 SID register-write stream vs VICE `vsid`; T1 VICE/Lorenz testprog exit codes; T2 audio vs reSIDfp within the calibrated spread (`scripts/t2-calibrate/`, per-model baselines `spread-*.csv`); T3 optional real hardware.
-- Commands: `cargo xtask verify` (all gates), `cargo xtask fit [--check]` (regenerates `sidra-sid/src/params/fitted.rs`; X hand-edit), `scripts/t2-calibrate/install.sh` (pinned oracles into `.tools/`). Until the workspace exists (milestone M0) these are planned, not verified.
+- Commands (verified): `cargo build --workspace`; `cargo test --workspace`; `cargo fmt --all --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo xtask check` (= `check-toolchain` + `check-core` (core crates build for `wasm32-unknown-unknown` and `thumbv7em-none-eabihf`, proving `no_std`) + `check-licenses` (needs `cargo install --locked cargo-deny`; policy `deny.toml`)).
+- Commands (planned, M0+): `cargo xtask verify` (all gates), `cargo xtask fit [--check]` (regenerates `sidra-sid/src/params/fitted.rs`; X hand-edit), `scripts/t2-calibrate/install.sh` (pinned oracles into `.tools/`).
 - Corpus: `files/**/*.sid` (tunes), `files/ROM/` (System ROMs, KERNAL `kernal.901227-03.bin`); `files/v5/` holds derived test files. ROMs and tunes are gitignored (L2): supply them locally and verify against `files/corpus.sha256`. Caches: `.tools/`, `.cache/` (gitignored; never commit audio).
 - Clean room (Constitution L1, ADR 0001): oracles (VICE, sidplayfp/reSIDfp) are run as binaries or via public API only; X open, read, search or quote their source, even to debug a mismatch.
 - Determinism (ADR 0002, D10): identical input+settings+seed => bit-identical output native vs wasm.

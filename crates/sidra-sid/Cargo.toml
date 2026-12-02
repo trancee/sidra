@@ -1,0 +1,10 @@
+[package]
+name = "sidra-sid"
+description = "SID 6581/8580: digital and analog model, board stage and parameter registry."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
