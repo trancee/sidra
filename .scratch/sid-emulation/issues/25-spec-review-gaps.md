@@ -61,3 +61,5 @@ Resolved by grilling (2026-12-02); every recommendation was accepted. Each item 
     - The Fast-mode T2 bound is set from measurements before M6 closes.
 
 Notes 2–5, 23 and 24 were housekeeping, committed as `6c2a0e5`.
+
+**Amendment (2026-12-02):** item 2's SNR/LSD bounds are replaced by a rerun tolerance; see [Spec consistency follow-ups](26-spec-consistency-follow-ups.md).

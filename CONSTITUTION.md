@@ -19,7 +19,7 @@ IDs are stable; gaps are retired rules (see fork note). Verification tiers T0–
 
 ## L: licensing/clean room
 
-- L1 Clean room per ADR 0001: X read/copy/translate source of reSID/reSIDfp/VICE/libsidplayfp/other SID emulators; oracles R black-box only (binaries, documented CLI/public API). Every fitted/measured constant R recorded provenance tag (`fitted`/`measured`/`documented`/`placeholder`) + source.
+- L1 Clean room per ADR 0001: X read/copy/translate source of reSID/reSIDfp/VICE/libsidplayfp/other SID emulators; oracles R black-box only (binaries, documented CLI/public API). Every fitted/measured constant R recorded provenance tag (`die`/`measured`/`documented`/`fitted`/`placeholder`) + source.
 - L2 System ROMs (KERNAL/BASIC/character) and third-party tunes X embedded/bundled/redistributed in any build artifact/package/web deploy; R supplied by the caller at runtime.
 - L3 Project license `MIT OR Apache-2.0`; every dependency R compatible license (E3).
 
@@ -128,5 +128,6 @@ Pre-merge, all applicable:
 - V5 Ownership D designated review for Constitution/licensing/release/CI/format/determinism paths.
 - V6 Lower convention R narrowest relevant doc; X duplication here.
 
-`version=1.0.0; ratified=2026-12-02`
+`version=1.0.1; ratified=2026-12-02; amended=2026-12-02`
 Fork: sidra 1.0.0 forked from MeshLink Constitution 5.0.0; rationale=adopt shared policy for a Rust C64/SID emulator; impact=retired S3–S7 (auth/crypto), Q2 Android exception, T8, O8; test section renamed T=>U (avoids clash with verification tiers T0–T3); U3 coverage line+region on stable (branch needs nightly); added L1–L3, P7, D10; C1/C2/C10/U9 rewritten for native+wasm targets, external formats and oracle evidence; US English; migration=none (no code yet); approval=user 2026-12-02.
+1.0.1 (PATCH): L1 provenance tags gain `die` (die/schematic-derived structure); rationale=align with parameter registry; impact=none (no code yet); approval=user 2026-12-02.
