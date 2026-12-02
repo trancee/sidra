@@ -1,0 +1,28 @@
+# Implement cargo xtask fit for the 6581
+
+Type: slice
+Status: open
+Label: ready-for-agent
+Milestone: M5
+Blocked by: [40-m5-fit-targets.md](40-m5-fit-targets.md), [45-m5-fit-harness.md](45-m5-fit-harness.md), [43-m5-filter-6581.md](43-m5-filter-6581.md), [44-m5-board.md](44-m5-board.md)
+
+## What
+
+Implement the staged fit with argmin (Nelder–Mead/LM, fixed seeds) and the real `sidra-sid` in the loop. It writes `sidra-sid/src/params/fitted.rs` and implements `fit --check`.
+
+## Acceptance criteria
+
+Build test-first with the `tdd` skill (red, then green). Each criterion below is covered by a test, unless it names another check.
+
+- [ ] Stages run in order (DAC/DC, combined waveforms, filter, distortion), each freezing its parameters and using its loss.
+- [ ] `fitted.rs` holds exact f64 literals tagged `fitted` with source `fit:<group>`, and its header records oracle versions, harness and stimulus hashes, and the loss per group.
+- [ ] A stage that misses its target from [40-m5-fit-targets.md](40-m5-fit-targets.md) is written as `placeholder` and reported.
+- [ ] `fit --check` re-runs the fit and passes within tolerance; `fit` is cancellable (Q11).
+- [ ] `fitted.rs` is never hand-edited (E6).
+
+## Spec references
+
+- [spec §3.10 SID analog part, fitted parameters, Chip presets and Fidelity](../../sid-emulation/spec.md#310-sid-analog-part-fitted-parameters-chip-presets-and-fidelity)
+- [spec §2.6 Project rules (Constitution and AGENTS.md)](../../sid-emulation/spec.md#26-project-rules-constitution-and-agentsmd)
+- [Fitting analog SID parameters black-box against reSIDfp](../../sid-emulation/issues/17-fitting-analog-parameters.md)
+- [Spec review gaps](../../sid-emulation/issues/25-spec-review-gaps.md)
