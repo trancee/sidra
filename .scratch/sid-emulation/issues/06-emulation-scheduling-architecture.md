@@ -25,3 +25,5 @@ Decided with the user (grilling, 2026-12-01, two rounds). All recommendations ac
 - **Time base:** one u64 φ2 cycle counter since power-on drives scheduling, SID catch-up, the observer and seeking; seek/fast-forward = run with audio muted.
 
 Basis: [SID chip internals](01-sid-chip-internals.md), [Host machine timing](02-host-machine-timing.md), [SID file player environment](03-sid-file-player-environment.md), [Implementation language](10-implementation-language-for-wasm.md).
+
+**Amendment (2026-12-02):** amended by [Spec review gaps](25-spec-review-gaps.md); see its answer.

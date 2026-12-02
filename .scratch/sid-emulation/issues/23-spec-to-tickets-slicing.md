@@ -47,3 +47,5 @@ Resolved by grilling (2026-12-02); every recommendation was accepted.
 4. **Order:** M0–M5 strictly in sequence. After that, M6, M7 and M8 can run in parallel; M9 depends only on M6.
 5. **Granularity:** each milestone splits into backlog issues sized for one agent session, labeled `ready-for-agent` or `needs-human`, and built with the `tdd` skill. The milestone issue is closed by its gate.
 6. **Hand-off:** once the user has reviewed `spec.md`, close the map with a final Decisions line pointing to the spec, then generate the backlog.
+
+**Amendment (2026-12-02):** amended by [Spec review gaps](25-spec-review-gaps.md); see its answer.

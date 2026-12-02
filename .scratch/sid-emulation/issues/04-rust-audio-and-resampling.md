@@ -33,3 +33,5 @@ Recommended stack (all MIT and/or Apache-2.0, versions as of 2026-12-01):
   - Output-rate policy.
 
 Full findings: branch `research/rust-audio`, file `research/rust-audio.md`.
+
+**Amendment (2026-12-02):** amended by [Spec review gaps](25-spec-review-gaps.md); see its answer.

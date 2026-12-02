@@ -53,3 +53,5 @@ Done by an AFK agent (2026-12-02) and committed as `8739fd6`. The metric numbers
 - Degenerate subtunes: 49 (6581), 11 (8580) and 12 (multi-SID).
   - Silent: Arkanoid #16; RoboCop 3 #10, #13, #14, #17, #18 and #20; Super Mario Bros 64 #20, #26, #31, #33 and #35.
   - The rest are short jingles or sound effects.
+
+**Amendment (2026-12-02):** amended by [Spec review gaps](25-spec-review-gaps.md); see its answer.

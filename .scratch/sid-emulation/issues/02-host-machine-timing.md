@@ -21,3 +21,5 @@ Which cycle-level behaviors of the 6510, PLA/$01 banking, CIA 6526 vs 6526A, and
 - **Open:** crystal divisors, CIA pipeline details (period = latch+1? load latency), IRQ under RDY, ANE constant choice, `$01` write latency, RAM pattern choice, CIA/VIC revision per tune (STIL?), and how to split SID-bus effects with the SID ticket.
 
 Full findings: branch `research/host-timing`, file `research/host-timing.md`
+
+**Amendment (2026-12-02):** amended by [Spec review gaps](25-spec-review-gaps.md); see its answer.

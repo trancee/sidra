@@ -36,3 +36,5 @@ Exactly how must the **Host machine** be prepared and driven for each kind of **
 - **Open**: driver-range definition; unspecified PSID init/IRQ details (I flag, ack order, raster line) that set the cycle placement of SID writes; RSID boot cost vs snapshot; BASIC RUN mechanics; MUS/psidSpecific handling.
 
 Full findings: branch `research/player-env`, file `research/player-env.md`.
+
+**Amendment (2026-12-02):** amended by [Spec review gaps](25-spec-review-gaps.md); see its answer.

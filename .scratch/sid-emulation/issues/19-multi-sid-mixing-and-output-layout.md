@@ -28,3 +28,5 @@ Grilled 2026-12-01; all recommendations accepted. Fact basis: HVSC v5 (`SID_file
 **Amendment (2026-12-02):** the user supplied multi-SID tunes in `files/`: `2SID/Phonky_2SID.sid`, `2SID/Super_Mario_Bros_64_2SID.sid`, `3SID/Acid_Storm_3SID.sid` and `RSID/Analoque_2SID.sid` (RSID, second SID at `$D500`). These replace the planned HVSC download. Only one HVSC v5 tune with panning hints is still to be pinned (URL + SHA-256) and fetched into `.cache/`.
 
 **Amendment (2026-12-02, v5 test file):** HVSC #85 contains no v5 tunes yet, so the v5 panning case uses our own test file, `files/v5/Devils_ReSIDence_3SID_v5_LCR.sid`. It is derived from the genuine v4 `files/3SID/Devils_ReSIDence_3SID.sid` by changing only header fields: L/C/R layout, Direct mode, 3 SIDs with address config 0. See `files/v5/README.md`. It will be replaced by a genuine HVSC v5 tune once one exists.
+
+**Amendment (2026-12-02):** amended by [Spec review gaps](25-spec-review-gaps.md); see its answer.
