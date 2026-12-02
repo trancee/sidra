@@ -48,10 +48,6 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 - Optional dataset licence outreach: send the held drafts if/when the user chooses; a granted licence would let measured data replace fitted parameters for 6581 combined waveforms / cutoff variance.
 
 
-- **Chip variation**: whether 6581 chip-to-chip variance (filter curve, DAC, combined waveforms) is user-selectable as presets; with no hardware, presets could only come from licensed datasets or additional reSIDfp curve settings.
-- **Spec-to-tickets slicing**: how the finished spec splits into implementation milestones (likely: CPU → bus/PLA → CIA → VIC timing → PSID driver → SID voice → SID filter → RSID boot → CLI), and the acceptance gate per milestone.
-- **CLI UX details**: interactive controls during `sidra play` (subtune switching, seeking keys), metadata display, output device selection, config file.
-- **Songlength handling**: where the HVSC database is found, MD5 variant (old/new), behaviour when absent.
 
 
 ## Out of scope
