@@ -41,12 +41,12 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 - [Requesting licences for existing SID measurement datasets](issues/16-requesting-dataset-licences.md): four CC0/CC-BY requests drafted for public channels (combined-waveform samplers, VICE #1887, Lankila fc-curves, reDIP-SID); held unsent by user choice; fitted model stays the baseline.
 - [Fitting analog SID parameters black-box against reSIDfp](issues/17-fitting-analog-parameters.md): public-API C++ reSIDfp harness (ADR 0001 amended) captures synthetic register stimuli per model/clock; staged fit DAC → combined waveforms → filter → distortion with per-stage losses, Rust argmin in `xtask fit`; never fit on tune audio; generated `fitted.rs`, misses tagged `placeholder`.
 - [Performance budget: real-time headroom](issues/18-performance-budget.md): spike 26×/13× native, ~6× worklet, 3SID fails a 6×-throttle phone proxy; budget native ≥20× 1SID / ≥10× 3SID, worklet ≥2× + p99 < quantum; explicit `Fidelity::Fast` (analog every 4th cycle, suggested never auto); Worker+SAB dropped; lock-step SIDs + shared tables required.
+- [Multi-SID mixing and output channel layout](issues/19-multi-sid-mixing.md): 1–15 lock-step SIDs (budget ≤3); always-stereo interleaved `render`; v5 panning hints honoured per spec tables (v3/v4 Standard), static per-channel normalisation, per-chip model + stems; CLI `--mono`/`--stems`, dump chip column; multi-SID T0 on merged stream, T2 on mono mixdown, pinned HVSC multi-SID set in `.cache/`.
 
 ## Not yet specified
 
 - Optional dataset licence outreach: send the held drafts if/when the user chooses; a granted licence would let measured data replace fitted parameters for 6581 combined waveforms / cutoff variance.
 
-- T0 for multi-SID tunes: VICE's `-sounddev dump` drops the chip id, so a second/third SID's writes can't be told apart; needs another oracle or a VICE-side workaround once multi-SID mixing is settled.
 
 - **Chip variation**: whether 6581 chip-to-chip variance (filter curve, DAC, combined waveforms) is user-selectable as presets; with no hardware, presets could only come from licensed datasets or additional reSIDfp curve settings.
 - **Spec-to-tickets slicing**: how the finished spec splits into implementation milestones (likely: CPU → bus/PLA → CIA → VIC timing → PSID driver → SID voice → SID filter → RSID boot → CLI), and the acceptance gate per milestone.
@@ -63,3 +63,4 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 - T3 real-hardware recording comparison: no hardware and no licence-clear recordings; ruled out in [Sourcing measurement-only SID parameters under the clean-room rule](issues/12-sourcing-measurement-only-parameters.md).
 - PlaySID extended digi registers (`$D41D`+) for psidSpecific tunes: PlaySID-only extension, not real C64 hardware; ruled out in [PSID driver timing contract](issues/14-psid-driver-timing-contract.md).
 - Worker + SharedArrayBuffer browser fallback: adds no CPU headroom; ruled out in [Performance budget: real-time headroom](issues/18-performance-budget.md).
+- FM OPL (SFX Sound Expander) tunes, HVSC v5 flag bit 11: not SID emulation; such tunes are rejected with a clear error. Ruled out in [Multi-SID mixing and output channel layout](issues/19-multi-sid-mixing.md).
