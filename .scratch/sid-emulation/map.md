@@ -1,6 +1,7 @@
 # Map: Cycle-exact C64 SID emulation
 
 Label: wayfinder:map
+Status: closed (2026-12-02): spec approved by the user; implementation continues in `.scratch/sidra-impl/`.
 
 ## Destination
 
@@ -52,12 +53,15 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 - [Spec review gaps: decisions left open by the draft spec](issues/25-spec-review-gaps.md): one cold boot per tune, then snapshot restore; M0 build/oracle gate; offline render moves into M5, RSID subtunes into M7; D64 testprogs excluded; default VIC 6569/6567R8 with CIA following the SID model; testprogs decide timing details; seeded dither; BASIC `RUN` via keyboard buffer; M4 Max and Worker-throttle performance references; T0 exemptions in a TOML file and sampled like T2; v5 file checked against its v4 original; no custom pan list; `env_act` for all envelope gates; fit and Fast targets set during M5 and M6.
 - [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md): one set of provenance tags (adds `die`, renames `fact` to `documented`); `ready-for-human` label; format copies pinned in M0; CIA follows SID #1; Worker p99 below 2.67 ms; M0 rerun tolerance; `verification/oracles.toml` with hash pins; testprog values tagged `documented` and no real-chip claims in v1.
 - [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md): Dormann and Lorenz committed under `verification/suites/`; nestest fetched by hash, with a `CYC` log; M1 gates on Dormann and nestest, Lorenz moves to M2 with a `LOAD`/`GETIN` trap harness; `branchwrap` exempted.
+- [Hand-off spec](spec.md): approved by the user on 2026-12-02; it covers every decision above, and the implementation backlog is in `.scratch/sidra-impl/issues/`.
 
 ## Not yet specified
 
-- Optional dataset license outreach: send the held drafts if/when the user chooses; a granted license would let measured data replace fitted parameters for 6581 combined waveforms / cutoff variance.
+_Empty: the way is clear._
 
 ## Out of scope
+
+- Optional outreach for dataset licenses: the drafts in [Requesting licenses for existing SID measurement datasets](issues/16-requesting-dataset-licenses.md) are held, and sending them is the user's call. A granted license would let measured data replace fitted parameters, and that would be a backlog change, not a planning decision.
 
 - Video output / rendering the VIC-II picture; only its bus timing and interrupts are emulated.
 - Compute's Sidplayer MUS files.
