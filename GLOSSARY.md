@@ -6,6 +6,10 @@ A cycle-exact Commodore 64 emulation whose purpose is playing SID music files as
 
 ### Music files
 
+**Chip preset**:
+A named set of analog parameters standing for one plausible real chip of a given **SID model**.
+_Avoid_: personality, profile, variant
+
 **SID file**:
 A container holding C64 music code plus a header describing how to run it; either a **PSID** or an **RSID**.
 _Avoid_: SID ROM, tune file
