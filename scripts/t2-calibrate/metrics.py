@@ -8,7 +8,8 @@ windows, robust (exhaustive RANSAC + inlier LS) linear fit lag(t) = lag0 + drift
 more samples per emulated second than reSID) -> cubic-spline time-warp of the test signal onto the
 reference -> least-squares gain -> SNR, STFT log-spectral distance, per-voice envelope error.
 Run with .tools/venv/bin/python; reads .cache/t2/render and .cache/t2/corpus.csv, writes .cache/t2/metrics.csv,
-and with --baseline the committed scripts/t2-calibrate/spread-{6581,8580,multisid}.csv. Prints per-group
+with --baseline the committed scripts/t2-calibrate/spread-{6581,8580,multisid}.csv, and with --out DIR the same
+three files into DIR (used by `cargo xtask spread rerun`). Prints per-group
 distributions and checks the issue-13 floors/medians against the reSID spread.
 """
 import csv
@@ -273,6 +274,8 @@ def main():
             summarize(f"{g} without degenerate", [r for r in rs if not r["degenerate"]])
             if "--baseline" in sys.argv:
                 write_csv(os.path.join(ROOT, "scripts", "t2-calibrate", f"spread-{g}.csv"), rs)
+            if "--out" in sys.argv:
+                write_csv(os.path.join(sys.argv[sys.argv.index("--out") + 1], f"spread-{g}.csv"), rs)
     print("\ndegenerate:", [f"{r['tune']}#{r['subtune']} ({r['degenerate']})" for r in rows if r["degenerate"]])
     skipped = [f"{t} ({r['notes']})" for t, r in corpus.items() if r["renderable"] != "True"]
     print("not rendered:", skipped)

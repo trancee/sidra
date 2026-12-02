@@ -1,0 +1,39 @@
+# Written by `cargo xtask spread rerun|record`: per T2 metric, 2 × the largest spread of any
+# row over the committed spread-*.csv and 3 oracle reruns (spec §5 M0).
+[machine]
+arch = "aarch64"
+cores = 14
+cpu = "Apple M4 Max"
+date = "2026-12-02"
+os = "macOS 26.7.3"
+
+[oracles]
+libsidplayfp = "2.16.1"
+packages = ["numpy==2.3.5", "scipy==1.16.3"]
+python = "python@3.13"
+sidplayfp = "2.16.2"
+vice = "3.10"
+
+[tolerance]
+active_frac = 0.002
+drift_ppm = 0.2
+env_act_max_db = 0.02
+env_act_p95_max_db = 0.58
+env_max_db = 0.04
+env_p95_max_db = 0.58
+env_v1_db = 0.08
+env_v2_db = 0.08
+env_v3_db = 0.06
+env_v4_db = 1.28
+env_v5_db = 0.04
+env_v6_db = 0.04
+env_v7_db = 0.02
+env_v8_db = 0.06
+env_v9_db = 0.04
+gain = 0.0026
+lag = 0.2
+lsd_db = 0.3
+ref_rms_dbfs = 0.2
+rerun_lsd_db = 0.38
+rerun_snr_db = 34.44
+snr_db = 0.24
