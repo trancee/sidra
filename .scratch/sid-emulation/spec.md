@@ -619,15 +619,14 @@ T0–T2 are mandatory gates. T3 is out of scope (§1.3).
 - **T1 (CPU, machine and digital SID suites):** 100 % pass of the in-scope tests of the bundled CPU suites (Dormann, nestest, Lorenz) and of every exitcode test in the VICE CPU, CIA, interrupts and SID testprogs, across old and new CIA and 6581 and 8580. Each suite's harness is:
   - **Dormann** (`6502_functional_test`, `6502_decimal_test`, `6502_interrupt_test`): runs on a bare flat-64K bus. It passes when the PC traps at the success label taken from the `.lst`, and any other self-loop fails. The decimal test checks only the flags NMOS defines. The interrupt test uses a harness IRQ/NMI feedback port.
   - **nestest:** runs in automation mode, with the PRG mapped at `$8000` and `$C000` and execution starting at `$C000`. Every step MUST match the pinned `nestest.log` in PC, A, X, Y, P, SP and the `CYC` cycle count, illegal opcodes included.
-  - **Lorenz:** after a cold boot with the caller's ROMs, each PRG runs on its own. It passes when the KERNAL `LOAD` trap at `$FFD5` fires, and fails on a wait for a key at `$FFE4` (`GETIN`) or at the cycle limit. `CHROUT` (`$FFD2`) output is captured for diagnostics.
+  - **Lorenz:** after a cold boot, each PRG runs on its own. ROMs come from the normal ROM directory lookup (§3.14), which defaults to the tracked `files/ROM/`. It passes when the KERNAL `LOAD` trap at `$FFD5` fires, and fails on a wait for a key at `$FFE4` (`GETIN`) or at the cycle limit. `CHROUT` (`$FFD2`) output is captured for diagnostics.
   - **VICE testprogs:** pass/fail is read from `$D7FF` (`$00` pass, `$FF` fail), with per-test cycle limits and options from `testbench/c64-testlist.in`.
   - VIC screenshot, analyzer and interactive tests are excluded.
-  - **Exclusions:** "100 %" means 100 % of the tests not excluded. Every exclusion MUST be listed in the committed T1 exclusion file with a reason and the user's approval. The known ones are:
-    - testprogs that need a D64 disk image ("needs disk; disk emulation out of scope");
-    - Lorenz `branchwrap` ("corrupt in the 2.15 distribution");
-    - Dormann `65C02_extended_opcodes_test` ("65C02 only; the 6510 is NMOS").
+  - **Exclusions:** "100 %" means 100 % of the tests not excluded. [`verification/suites.toml`](../../verification/suites.toml) is the single T1 exclusion record, including a `[vice-testprogs]` entry; the VICE testprogs themselves stay pinned in `oracles.toml`. Every `excluded` entry MUST give a reason.
+    - **Out of scope:** approved by the scope decision itself. Examples are Dormann `65C02_extended_opcodes_test` ("65C02 only; the 6510 is NMOS") and the D64-only testprogs ("needs disk; disk emulation out of scope"), which are filled in at M2.
+    - **Exemption** of an in-scope test: MUST have the user's explicit approval each time. Lorenz `branchwrap` ("corrupt in the 2.15 distribution") is the first.
 
-    See [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md) and [Spec review gaps](issues/25-spec-review-gaps.md).
+    See [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md) (with its amendment) and [Spec review gaps](issues/25-spec-review-gaps.md).
   - T1 is the authority for the open host-timing details: the CIA pipeline, the ANE/LXA constant and the `$01` latency (§3.1–3.3).
   - The 167 SID exitcode tests check OSC3/ENV3 against tables from the VICE testprogs. Values taken from them are tagged `documented` and cite the testprog README and its revision. They are not real-chip evidence under U9. See [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md).
 - **T2 (audio against reSIDfp):** our render against the pinned reSIDfp render, gated per subtune against the reSID-vs-reSIDfp spread (§4.3).
@@ -829,9 +828,10 @@ The 24 review notes of the first draft were resolved in [Spec review gaps](issue
 
 The 8 notes found while folding in ticket 25 were resolved in [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md) (Constitution 1.0.1) and are folded into §1.2, §2.6, §3.3, §3.10, §4 and §5.
 
-### 7.3 New contradictions and gaps
+### 7.3 Resolved test-suite notes
 
-Found while folding in [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md). They are recorded here and deliberately not resolved.
+The 2 notes found while folding in [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md) (the T1 exclusion record and the Lorenz ROM path) were resolved by its amendment (commit `c72d164`) and are folded into §4.1.
 
-1. **Where the T1 exclusion file lives.** Ticket 27 puts exemptions in "the committed T1 exclusion file", and ticket 25 puts the D64 exclusions in "a committed file". Neither names the file. Meanwhile `verification/suites.toml` already records `branchwrap` and `65C02_extended_opcodes_test` under per-suite `excluded` keys. It's unclear whether `suites.toml` is that file or whether a separate one (covering the VICE testprogs too) is intended. The 65C02 test is also out of scope rather than an approved exemption, so it's unclear whether it needs the user's approval like the others.
-2. **Lorenz ROMs "from a gitignored path".** Ticket 27 runs Lorenz with the caller's ROMs from a gitignored path. But `files/ROM/` (KERNAL, BASIC and character ROMs) is tracked in git, `AGENTS.md` names `files/ROM/kernal.901227-03.bin`, and §3.14 makes `./files/ROM` the CLI's default ROM directory.
+### 7.4 New contradictions and gaps
+
+None found.
