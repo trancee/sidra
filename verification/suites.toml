@@ -1,0 +1,30 @@
+# Third-party CPU and machine test suites (see .scratch/sid-emulation/issues/27-bundled-cpu-test-suites.md).
+# Committed suites are pinned by git content; fetched suites by SHA-256 into .cache/suites/.
+
+[dormann]
+path = "verification/suites/dormann"
+source = "https://github.com/Klaus2m5/6502_65C02_functional_tests"
+license = "GPL-3.0 (verification/suites/dormann/license.txt); test data only, not linked into sidra"
+committed = true
+in_scope = ["6502_functional_test", "6502_decimal_test", "6502_interrupt_test"]
+excluded = { "65C02_extended_opcodes_test" = "65C02 only; the 6510 is NMOS" }
+gate = "M1"
+
+[lorenz]
+path = "verification/suites/lorenz"
+source = "C64 Emulator Test Suite 2.15 by Wolfgang Lorenz"
+license = "Public domain (Test Suite 2.15.txt)"
+committed = true
+gate = "M2"
+excluded = { "branchwrap" = "corrupt in the 2.15 distribution" }
+
+[nestest]
+path = ".cache/suites/nestest"
+license = "none stated; fetched, never committed"
+committed = false
+gate = "M1"
+files = [
+  { name = "nestest.nes", url = "https://raw.githubusercontent.com/christopherpow/nes-test-roms/master/other/nestest.nes", sha256 = "f67d55fd6b3cf0bad1cc85f1df0d739c65b53e79cecb7fea8f77ec0eadab0004" },
+  { name = "nestest.log", url = "https://raw.githubusercontent.com/christopherpow/nes-test-roms/master/other/nestest.log", sha256 = "442c4dd5539c7e88b3fd73c7b732a7eadbd22b47c2cd9e58397ef147f64f6f8f" },
+  { name = "nestest.txt", url = "https://raw.githubusercontent.com/christopherpow/nes-test-roms/master/other/nestest.txt", sha256 = "8291241ba9a0885b9a604a4685101a1473e22b3aa070bc828e3b8c342d7f71fb" },
+]
