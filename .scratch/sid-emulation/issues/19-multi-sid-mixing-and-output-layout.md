@@ -12,12 +12,12 @@ After each chip's board stage, how does `sidra-player` mix 1/2/3 **SID**s into i
 
 Grilled 2026-12-01; all recommendations accepted. Fact basis: HVSC v5 (`SID_file_format.txt`, 2026-10-09):
 - multiSidConfig allows 2–15 SIDs;
-- flags bits 6–9 are panning hints (a layout Standard / L/C/R / Center First / Fully Centered, times a mode Direct / Reverse / Group / Spread). Honouring them is optional, but if honoured the spec's tables MUST be reproduced;
+- flags bits 6–9 are panning hints (a layout Standard / L/C/R / Center First / Fully Centered, times a mode Direct / Reverse / Group / Spread). Honoring them is optional, but if honored the spec's tables MUST be reproduced;
 - bit 11 marks tunes that need an FM OPL chip.
 
 1. **SID count:** 1–15 SIDs, clocked in lock-step. The performance budget is guaranteed only for ≤3; beyond that it's best effort, and the browser offers Fast. FM OPL tunes are rejected with a clear error; OPL is out of scope.
-2. **Output:** `render(&mut [f32])` always produces interleaved stereo (L, R). A single SID is centred.
-3. **Panning:** v5 hints are honoured exactly per the spec tables. v3/v4 multi-SID tunes use Standard/Direct. L = left only, R = right only, C = full level to both. The user can override with `header | mono | custom list`.
+2. **Output:** `render(&mut [f32])` always produces interleaved stereo (L, R). A single SID is centered.
+3. **Panning:** v5 hints are honored exactly per the spec tables. v3/v4 multi-SID tunes use Standard/Direct. L = left only, R = right only, C = full level to both. The user can override with `header | mono | custom list`.
 4. **Gain:** each channel is divided by the number of chips feeding it, a fixed value known before playback, so the mix never clips. No limiter; there is a user volume control. One SID plays at the same level as the T2 reference.
 5. **Models:** each chip's model comes from the header (v3/v4 per-chip bits, with "unknown" meaning SID 1's model; v5 uses bits 4–5 for all chips). It can be overridden per chip (`--model 6581,8580`). Each chip's board stage follows its own model.
 6. **Per-chip output:** the API also exposes each chip's mono output before panning, for stems and debugging.

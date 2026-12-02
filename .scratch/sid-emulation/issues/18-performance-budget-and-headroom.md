@@ -29,4 +29,4 @@ Decided with the user:
 2. **Worker+SAB fallback:** dropped for good. It doesn't add CPU headroom.
 3. **Fidelity setting:** `Fidelity::{Full, Fast}` is selected explicitly; Fast evaluates the analog stage every 4th cycle. Full is the default and the only setting T0–T2 verify. Fast is bit-identical across targets (ADR 0002 applies per setting) and has one sanity check against a looser T2 bound.
 4. **Browser:** it suggests Fast, with a one-click toggle, when it measures underruns, and never switches on its own.
-5. **Required optimisations:** lock-step multi-SID clocking, analog tables shared per model and preset, and table building off the audio path. An integer-index filter is noted as a later optimisation.
+5. **Required optimizations:** lock-step multi-SID clocking, analog tables shared per model and preset, and table building off the audio path. An integer-index filter is noted as a later optimization.

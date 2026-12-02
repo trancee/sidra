@@ -388,7 +388,7 @@ Sources: [SID model architecture](issues/07-sid-model-architecture.md), [Sourcin
 - Preset parameters are tagged `fitted` together with their oracle setting.
 - A non-default preset with any stage still tagged `placeholder` MUST be hidden from the CLI and web.
 - A live switch MUST rebuild the tables off the audio path and swap them in at a buffer boundary.
-- Licensed measured datasets, if any arrive, become extra presets tagged `measured`. Their data goes in `data/measured/<dataset>/` with `LICENSE` and `SOURCE.md`. See [Requesting licenses](issues/16-requesting-dataset-licences.md).
+- Licensed measured datasets, if any arrive, become extra presets tagged `measured`. Their data goes in `data/measured/<dataset>/` with `LICENSE` and `SOURCE.md`. See [Requesting licenses](issues/16-requesting-dataset-licenses.md).
 
 **Fidelity**
 
@@ -744,7 +744,7 @@ Source: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md).
 ## 6. Open risks and known gaps
 
 - **Analog accuracy is relative only.** It is fitted to reSIDfp, so the 6581 distortion, the 8580 filter, output polarity, the ~16 Hz high-pass and the combined waveforms (N+P never sampled) have no hardware ground truth. See [SID measurement data](issues/11-sid-measurement-data-sources.md) and [Sourcing measurement-only SID parameters](issues/12-sourcing-measurement-only-parameters.md).
-- **Dataset license requests are held.** Four drafts ([assets](assets/16-licence-requests.md)) are unsent by the user's choice. If a license is granted, measured presets can be added (see the [map](map.md), "Not yet specified").
+- **Dataset license requests are held.** Four drafts ([assets](assets/16-license-requests.md)) are unsent by the user's choice. If a license is granted, measured presets can be added (see the [map](map.md), "Not yet specified").
 - **The 8580 baseline rests on one tune** (RoboCop 3, 9 non-degenerate subtunes). See [Recalibrating T2 tolerances](issues/24-recalibrating-t2-on-files-corpus.md).
 - **No genuine HVSC v5 tune exists yet.** The v5 case uses our derived file until one does. See the [v5 README](../../files/v5/README.md).
 - **Phone performance is tight.** 3 SIDs at Full measured only 1.5× on the throttled proxy, below the ≥ 2× worklet budget, which makes Fast the expected mitigation. The throttle doesn't reach the worklet thread, so the proxy is the throttled main thread. See [Performance budget](issues/18-performance-budget-and-headroom.md).
