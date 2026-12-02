@@ -19,7 +19,7 @@ START done iff behavior authority + proof commands known.
 - Crates: `sidra-cpu`, `sidra-sid`, `sidra-sidfile`, `sidra-machine`, `sidra-player` (`no_std`+`alloc`, platform-free); adapters `sidra-cli`, `sidra-web`; tooling `xtask`.
 - Verification tiers (not Constitution IDs): T0 SID register-write stream vs VICE `vsid`; T1 VICE/Lorenz testprog exit codes; T2 audio vs reSIDfp within the calibrated spread (`scripts/t2-calibrate/`, per-model baselines `spread-*.csv`); T3 optional real hardware.
 - Commands: `cargo xtask verify` (all gates), `cargo xtask fit [--check]` (regenerates `sidra-sid/src/params/fitted.rs`; X hand-edit), `scripts/t2-calibrate/install.sh` (pinned oracles into `.tools/`). Until the workspace exists (milestone M0) these are planned, not verified.
-- Corpus: `files/**/*.sid` (tunes), `files/ROM/` (System ROMs, KERNAL `kernal.901227-03.bin`); `files/v5/` holds derived test files. Caches: `.tools/`, `.cache/` (gitignored; never commit audio).
+- Corpus: `files/**/*.sid` (tunes), `files/ROM/` (System ROMs, KERNAL `kernal.901227-03.bin`); `files/v5/` holds derived test files. ROMs and tunes are gitignored (L2): supply them locally and verify against `files/corpus.sha256`. Caches: `.tools/`, `.cache/` (gitignored; never commit audio).
 - Clean room (Constitution L1, ADR 0001): oracles (VICE, sidplayfp/reSIDfp) are run as binaries or via public API only; X open, read, search or quote their source, even to debug a mismatch.
 - Determinism (ADR 0002, D10): identical input+settings+seed => bit-identical output native vs wasm.
 

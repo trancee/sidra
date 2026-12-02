@@ -1,3 +1,7 @@
 .tools/
 .cache/
 __pycache__/
+
+# Third-party ROMs and tunes: never committed (Constitution L2); see files/corpus.sha256
+files/**/*.sid
+files/ROM/*.bin
