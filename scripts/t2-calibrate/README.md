@@ -7,26 +7,49 @@ These scripts only run the oracle binaries. Never read their source code (ADR 00
 | Step | Command | Output |
 |---|---|---|
 | Install / check | `scripts/t2-calibrate/install.sh` | brew `vice` 3.10, `pkg-config` and `python@3.13`; `.tools/sidplayfp-2.16.2/` (libsidplayfp 2.16.1 + sidplayfp 2.16.2 from SHA-256-pinned release tarballs); `.tools/venv` (numpy 2.3.5, scipy 1.16.3); `.tools/sidplayfp-config/sidplayfp/sidplayfp.ini` → `files/ROM/` |
-| Render | `scripts/t2-calibrate/render.sh` | `.cache/t2/render/<tune>-<n>-{resid,residfp}-{mix,v1,v2,v3}.wav` plus a reSIDfp rerun (~1 min with 14 cores) |
-| Render VICE (optional) | `scripts/t2-calibrate/render-vice.sh` | `.cache/t2/render/<tune>-<n>-vice-mix.wav` (renders in real time, ~3 min) |
-| Metrics | `.tools/venv/bin/python scripts/t2-calibrate/metrics.py` | `.cache/t2/metrics.csv` and a summary table |
+| Corpus | `python3 scripts/t2-calibrate/corpus.py` (run by the render scripts) | `.cache/t2/corpus.csv`: every `files/*.sid` and `files/*/*.sid` with format, version, model, clock, SID count, group and the subtunes to render |
+| Render | `scripts/t2-calibrate/render.sh` | `.cache/t2/render/<tune>-<n>-{resid,residfp}-{mix,v1…v3·sids}.wav` plus a reSIDfp rerun; failures in `.cache/t2/render-failures.txt` (2028 WAVs, ~9 min with 14 cores) |
+| Render VICE (optional) | `scripts/t2-calibrate/render-vice.sh` | `.cache/t2/render/<tune>-<n>-vice-mix.wav` (real time, ~15 min for the corpus; not part of the committed baselines) |
+| Metrics | `.tools/venv/bin/python scripts/t2-calibrate/metrics.py [--baseline]` | `.cache/t2/metrics.csv`, per-group distributions and gate checks (~45 s); `--baseline` rewrites the committed `spread-*.csv` |
 | Oracle probes | `scripts/t2-calibrate/oracle-probes.sh` | answers to the VICE/sidplayfp open questions |
 
-`spread-6581.csv` is the committed baseline: the metrics from one run, with no audio.
+Committed baselines (metrics only, no audio), one row per subtune:
+
+| File | Group | Subtunes |
+|---|---|---|
+| `spread-6581.csv` | single-SID 6581 tunes (PSID and RSID) | 164 from 19 tunes |
+| `spread-8580.csv` | single-SID 8580 tunes (RoboCop 3 only) | 20 from 1 tune |
+| `spread-multisid.csv` | 2SID/3SID tunes, mono mixdown ([issue 19](../../.scratch/sid-emulation/issues/19-multi-sid-mixing-and-output-layout.md)) | 24 from 5 tunes |
 
 Why sidplayfp 2.16 and not brew's libsidplayfp 3.1.2: version 3.x removed reSID and moved reSIDfp
 into a separate `libresidfp`. The brew bottle ships only the `sidlite` builder.
 
+## Corpus
+
+- Every subtune up to `MAX_SUBTUNES` (default 20). Above that: an evenly spaced, deterministic
+  sample that always includes the start song (Super Mario Bros 64: 20 of 37; Green Beret 20 of 21;
+  Rambo 20 of 23).
+- Model from the header's SID 1 bits; "unknown"/"any" would render as 6581 (none in the corpus).
+  Multi-SID tunes in the corpus never mix models, so one forced model applies to every chip.
+- Clock: every render forces PAL. Supremacy has clock "unknown" in its header and is rendered as PAL.
+- Not rendered: `files/v5/Devils_ReSIDence_3SID_v5_LCR.sid`. sidplayfp 2.16 rejects PSID v5 with
+  "Unsupported PSID version". Its song data is identical to `files/3SID/Devils_ReSIDence_3SID.sid`,
+  which is in the multi-SID baseline.
+- RSIDs (Myth, Arkanoid, RoboCop, Analoque with its 2nd SID at `$D500`) render without errors with
+  both engines.
+
 ## Pinned render settings
 
 ```
-sidplayfp --resid|--residfp -mof -vpf --delay=0 --fcurve=0.5 --frange=0.5 -cwa \
-  -f48000 -p16 -m -os -t60 -fo0 -q -o<n> [-u<a> -u<b>] -w<out.wav> tune.sid
+sidplayfp --resid|--residfp -mof|-mnf -vpf --delay=0 --fcurve=0.5 --frange=0.5 -cwa \
+  -f48000 -p16 -m -os -t60 -fo0 -q -o<n> [-u<v>…] -w<out.wav> tune.sid
 ```
 
-This forces a 6581 and PAL timing. The reSIDfp 6581 filter preset is fcurve/frange 0.5 with
-average combined waveforms. Resampling uses the default interpolation. A per-voice stem is made by
-muting the other two voices with `-u`.
+The model is forced from the header: `-mof` for 6581 tunes (reSIDfp 6581 preset fcurve 0.5, average
+combined waveforms) and `-mnf` for 8580 tunes (reSIDfp 8580 defaults: frange 0.5, average combined
+waveforms). The clock is forced to PAL. `-m` mixes multi-SID tunes down to mono. Resampling uses the
+default interpolation. A per-voice stem is made by muting every other voice with `-u`; multi-SID
+tunes have voices 1…3·sids (`-u4`…`-u9` address the 2nd and 3rd SID).
 
 ## Metrics (reference = reSIDfp)
 
@@ -40,4 +63,36 @@ muting the other two voices with `-u`.
    - SNR;
    - STFT log-spectral distance (2048/512 Hann, 80 dB floor; mean over active frames);
    - per-voice envelope error (10 ms RMS in dB, mean and p95 |Δ| where the reference is above
-     -50 dBFS; maximum over the voices).
+     -50 dBFS; maximum over the voices): `env_max_db`, `env_p95_max_db` (issue 13 definition);
+   - `env_act_max_db`, `env_act_p95_max_db`: the same, but only over voices that are above the gate
+     for at least 0.5 s. reSIDfp's stems of idle voices have a start-up transient (and the odd DC step)
+     that crosses the gate for 1–8 frames, while reSID's stay below -60 dBFS, which gives spurious 12–18 dB errors in
+     `env_max_db` (Warhawk, Rambo, Green Beret, Super Mario Bros 64).
+6. Flag degenerate subtunes (`degenerate` column): reference mix below -50 dBFS RMS ("silent") or
+   audible (10 ms frames above -50 dBFS) for under 5 % of the 60 s ("short", mostly jingles and sound
+   effects). Their spread comes from a few hundred ms of sound and isn't a usable gate.
+
+`metrics.py` prints min/p5/median/p95/max per group, with and without the degenerate subtunes, and
+checks the issue-13 corpus floors and medians against the reSID spread.
+
+## Results (2026-12-02, files/ corpus)
+
+reSID vs reSIDfp spread over non-degenerate subtunes (min / median / p95 / max):
+
+| Metric | 6581 (115) | 8580 (9, RoboCop 3 only) | multi-SID (12) |
+|---|---|---|---|
+| SNR (dB) | 3.72 / 15.13 / 19.71 / 22.97 | 3.85 / 13.29 / 14.97 / 15.07 | 1.76 / 14.41 / 18.39 / 18.46 |
+| LSD (dB) | 1.31 / 2.08 / 2.62 / 4.92 | 1.87 / 2.02 / 3.00 / 3.10 | 2.15 / 2.26 / 4.27 / 4.48 |
+| `env_act_max_db` | 0.20 / 0.52 / 1.56 / 4.09 | 0.44 / 0.59 / 2.15 / 2.92 | 0.14 / 0.70 / 3.18 / 5.41 |
+| `env_act_p95_max_db` | 0.18 / 1.24 / 8.46 / 13.38 | 1.07 / 3.15 / 5.57 / 6.82 | 0.44 / 2.83 / 7.06 / 10.04 |
+| rerun SNR (dB), min | 43.84 | 45.17 | 49.13 |
+| rerun LSD (dB), max | 0.27 | 0.33 | 0.56 |
+
+Degenerate (excluded above): 49 of 164 6581 subtunes, 11 of 20 8580, 12 of 24 multi-SID.
+With them the minimum SNR drops to 0.08 dB and the maximum LSD rises to 9.14 dB.
+
+Against the issue-13 floors (SNR ≥ 1.5, LSD ≤ 3.7, envelope ≤ 13 / 20, rerun ≥ 45 dB / ≤ 0.3 dB):
+the SNR floor and both medians (SNR ≥ 10.7, LSD ≤ 2.75) hold in every group. LSD fails for 6581
+(Last Ninja 3 #2 4.92, Last Ninja #7 3.88) and multi-SID (Acid Storm 4.48, Analoque 4.10). The
+issue-13 envelope metric fails because of idle-voice transients; `env_act_*` passes. Self-regression
+fails on rerun noise (Last Ninja 3 #1 43.8 dB; RoboCop 3 #16 0.33 dB; Super Mario Bros 64 up to 0.56 dB).

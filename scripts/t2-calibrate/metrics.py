@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """T2 metrics: reSIDfp (reference) vs reSID, reSIDfp vs its own rerun (noise floor), and
-optionally reSIDfp vs VICE vsid reSID (mix only).
+optionally reSIDfp vs VICE vsid reSID (mix only). Per-voice stems cover every voice of every SID
+(3 per chip); multi-SID tunes are compared as mono mixdowns (issue 19).
 
 Pipeline per subtune: DC-block (20 Hz 1st-order HP) -> cross-correlation lag (+-250 ms) on the mix in 1 s
 windows, robust (exhaustive RANSAC + inlier LS) linear fit lag(t) = lag0 + drift*t (sidplayfp 2.16 reSIDfp emits ~219 ppm
 more samples per emulated second than reSID) -> cubic-spline time-warp of the test signal onto the
 reference -> least-squares gain -> SNR, STFT log-spectral distance, per-voice envelope error.
-Run with .tools/venv/bin/python; reads .cache/t2/render, writes .cache/t2/metrics.csv.
+Run with .tools/venv/bin/python; reads .cache/t2/render and .cache/t2/corpus.csv, writes .cache/t2/metrics.csv,
+and with --baseline the committed scripts/t2-calibrate/spread-{6581,8580,multisid}.csv. Prints per-group
+distributions and checks the issue-13 floors/medians against the reSID spread.
 """
 import csv
 import glob
+import multiprocessing
 import os
 import re
 import sys
@@ -24,6 +28,7 @@ MAX_LAG = FS // 4  # 250 ms; VICE start offsets differ from sidplayfp
 NFFT, HOP = 2048, 512
 ENV_WIN = FS // 100
 ENV_FLOOR_DB, ENV_GATE_DB = -60.0, -50.0
+ENV_MIN_FRAMES = 50  # env_act_*: ignore voices above the gate for < 0.5 s (idle voices, power-on click)
 ACTIVE_RMS = 10 ** (ENV_GATE_DB / 20)  # windows quieter than this are ignored for alignment
 
 
@@ -126,85 +131,151 @@ def envelope_db(x):
     return np.maximum(20 * np.log10(rms + 1e-12), ENV_FLOOR_DB)
 
 
-def env_err_db(ref, test):
+def env_err_db(ref, test, min_frames=1):
     er, et = envelope_db(ref), envelope_db(test)
     m = er > ENV_GATE_DB
-    if not m.any():
-        return 0.0, 0.0
+    if m.sum() < min_frames:
+        return None
     d = np.abs(er[m] - et[m])
     return float(np.mean(d)), float(np.percentile(d, 95))
 
 
-def drift_prior(prefixes, test_engine, test_suffix=""):
-    drifts = []
-    for prefix in prefixes:
-        path = f"{prefix}-{test_engine}-mix{test_suffix}.wav"
-        if os.path.exists(path):
-            _, d, ok = fit_warp(load(f"{prefix}-residfp-mix.wav"), load(path))
-            if ok:
-                drifts.append(d)
-    return float(np.median(drifts)) if drifts else 0.0
+def fit_pair(args):
+    prefix, test_engine, test_suffix = args
+    path = f"{prefix}-{test_engine}-mix{test_suffix}.wav"
+    if not os.path.exists(path):
+        return args, None
+    return args, fit_warp(load(f"{prefix}-residfp-mix.wav"), load(path))
 
 
-def compare(prefix, test_engine, test_suffix="", mix_only=False, prior=None):
+def compare(prefix, test_engine, fit, test_suffix="", voices=0, prior=None):
     ref = load(f"{prefix}-residfp-mix.wav")
     test = load(f"{prefix}-{test_engine}-mix{test_suffix}.wav")
-    w = fit_warp(ref, test, prior)
+    w = fit if fit[2] else fit_warp(ref, test, prior)
     r, t = align(ref, test, w)
     g = ls_gain(r, t)
     row = {"lag": round(w[0], 1), "drift_ppm": round(w[1] * 1e6, 1), "drift_fit": w[2], "gain": round(g, 4), "snr_db": round(snr_db(r, g * t), 2),
            "lsd_db": round(lsd_db(r, g * t), 2)}
-    if mix_only:
+    if not voices:
         return row
-    means, p95s = [], []
-    for v in (1, 2, 3):
+    errs, act = [], []
+    for v in range(1, voices + 1):
         rv, tv = align(load(f"{prefix}-residfp-v{v}.wav"), load(f"{prefix}-{test_engine}-v{v}.wav"), w)
-        m, p = env_err_db(rv, g * tv)
-        row[f"env_v{v}_db"] = round(m, 2)
-        means.append(m)
-        p95s.append(p)
-    row["env_max_db"] = round(max(means), 2)
-    row["env_p95_max_db"] = round(max(p95s), 2)
+        e = env_err_db(rv, g * tv) or (0.0, 0.0)
+        row[f"env_v{v}_db"] = round(e[0], 2)
+        errs.append(e)
+        if env_err_db(rv, g * tv, ENV_MIN_FRAMES):
+            act.append(e)
+    row["env_max_db"] = round(max(m for m, _ in errs), 2)
+    row["env_p95_max_db"] = round(max(p for _, p in errs), 2)
+    row["env_act_max_db"] = round(max((m for m, _ in act), default=0.0), 2)
+    row["env_act_p95_max_db"] = round(max((p for _, p in act), default=0.0), 2)
     return row
 
 
+def activity(prefix):
+    """Reference mix level (dBFS RMS) and the fraction of 10 ms frames above the -50 dBFS envelope gate."""
+    x = load(f"{prefix}-residfp-mix.wav")
+    e = envelope_db(x)
+    return round(20 * np.log10(x.std() + 1e-12), 1), round(float(np.mean(e > ENV_GATE_DB)), 3)
+
+
+def degenerate(row):
+    """Subtunes whose spread is not a usable gate: silent, or audible for less than 3 of the 60 s (jingles and
+    sound effects); their SNR/LSD come from a few hundred ms of sound plus the noise floor."""
+    why = []
+    if row["ref_rms_dbfs"] < -50:
+        return "silent"
+    if row["active_frac"] < MIN_ACTIVE:
+        return f"short (<{MIN_ACTIVE * 60:.0f} s audible)"
+    return ""
+
+
+def subtune_row(args):
+    prefix, info, fits, priors = args
+    tune, n = re.match(r"(.+)-(\d+)$", os.path.basename(prefix)).groups()
+    voices = 3 * int(info["sids"])
+    rms, act = activity(prefix)
+    row = {"tune": tune, "subtune": int(n), "format": info["format"], "model": info["model"], "sids": int(info["sids"]),
+           "ref_rms_dbfs": rms, "active_frac": act,
+           **compare(prefix, "resid", fits[(prefix, "resid", "")], voices=voices, prior=priors["resid"])}
+    rerun = compare(prefix, "residfp", fits[(prefix, "residfp", ".rerun")], ".rerun", prior=priors["residfp"])
+    row.update({"rerun_snr_db": rerun["snr_db"], "rerun_lsd_db": rerun["lsd_db"]})
+    if fits.get((prefix, "vice", "")):  # optional, from render-vice.sh
+        vice = compare(prefix, "vice", fits[(prefix, "vice", "")], prior=priors["vice"])
+        row.update({"vice_drift_ppm": vice["drift_ppm"], "vice_snr_db": vice["snr_db"], "vice_lsd_db": vice["lsd_db"]})
+    row["degenerate"] = degenerate(row)
+    return row
+
+
+MIN_ACTIVE = 0.05
+STATS = ("snr_db", "lsd_db", "env_max_db", "env_p95_max_db", "env_act_max_db", "env_act_p95_max_db", "rerun_snr_db", "rerun_lsd_db", "drift_ppm",
+         "vice_snr_db", "vice_lsd_db", "vice_drift_ppm")
+# Issue 13 proposal (6581 corpus from roms/): corpus floors and medians for the emulator; the reSID spread must pass them.
+FLOORS = {"snr_db": (">=", 1.5), "lsd_db": ("<=", 3.7), "env_max_db": ("<=", 13.0), "env_p95_max_db": ("<=", 20.0),
+          "env_act_max_db": ("<=", 13.0), "env_act_p95_max_db": ("<=", 20.0),
+          "rerun_snr_db": (">=", 45.0), "rerun_lsd_db": ("<=", 0.3)}
+MEDIANS = {"snr_db": (">=", 10.7), "lsd_db": ("<=", 2.75)}
+
+
+def summarise(name, rows):
+    print(f"\n## {name}: {len(rows)} subtunes from {len({r['tune'] for r in rows})} tunes "
+          f"({sum(bool(r['degenerate']) for r in rows)} flagged degenerate)")
+    print("| metric | min | p5 | median | p95 | max |")
+    print("|---|---|---|---|---|---|")
+    for k in STATS:
+        c = np.array([r[k] for r in rows if k in r], dtype=float)
+        if len(c):
+            q = np.percentile(c, [0, 5, 50, 95, 100])
+            print(f"| {k} | " + " | ".join(f"{v:.2f}" for v in q) + " |")
+    ok = lambda op, v, lim: v >= lim if op == ">=" else v <= lim
+    for k, (op, lim) in FLOORS.items():
+        bad = [f"{r['tune']}#{r['subtune']}={r[k]}" for r in rows if not ok(op, r[k], lim)]
+        print(f"floor {k} {op} {lim}: {'ok' if not bad else 'FAIL ' + ', '.join(bad)}")
+    for k, (op, lim) in MEDIANS.items():
+        med = float(np.median([r[k] for r in rows]))
+        print(f"median {k} {op} {lim}: {med:.2f} {'ok' if ok(op, med, lim) else 'FAIL'}")
+
+
+def write_csv(path, rows):
+    fields = []
+    for r in rows:
+        fields += [k for k in r if k not in fields]
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+
+
 def main():
+    corpus = {r["tune"]: r for r in csv.DictReader(open(os.path.join(ROOT, ".cache", "t2", "corpus.csv")))}
     mixes = sorted(glob.glob(os.path.join(RENDER, "*-residfp-mix.wav")))
     if not mixes:
         sys.exit("no renders; run scripts/t2-calibrate/render.sh first")
     prefixes = [p[: -len("-residfp-mix.wav")] for p in mixes]
-    priors = {e: drift_prior(prefixes, e, sfx) for e, sfx in (("resid", ""), ("residfp", ".rerun"), ("vice", ""))}
-    print("drift priors (ppm):", {e: round(d * 1e6, 1) for e, d in priors.items()})
-    rows = []
-    for prefix in prefixes:
-        tune, n = re.match(r"(.+)-(\d+)$", os.path.basename(prefix)).groups()
-        row = {"tune": tune, "subtune": int(n), **compare(prefix, "resid", prior=priors["resid"])}
-        rerun = compare(prefix, "residfp", ".rerun", mix_only=True, prior=priors["residfp"])
-        row.update({"rerun_snr_db": rerun["snr_db"], "rerun_lsd_db": rerun["lsd_db"]})
-        if os.path.exists(f"{prefix}-vice-mix.wav"):  # optional, from render-vice.sh
-            vice = compare(prefix, "vice", mix_only=True, prior=priors["vice"])
-            row.update({"vice_drift_ppm": vice["drift_ppm"], "vice_snr_db": vice["snr_db"], "vice_lsd_db": vice["lsd_db"]})
-        rows.append(row)
-        print(row, flush=True)
+    prefixes = [p for p in prefixes if re.match(r"(.+)-\d+$", os.path.basename(p)).group(1) in corpus]
+    pairs = [(p, e, s) for p in prefixes for e, s in (("resid", ""), ("residfp", ".rerun"), ("vice", ""))]
+    with multiprocessing.Pool() as pool:
+        fits = dict(pool.map(fit_pair, pairs))
+        priors = {}
+        for e, s in (("resid", ""), ("residfp", ".rerun"), ("vice", "")):
+            d = [f[1] for (p, e2, s2), f in fits.items() if (e2, s2) == (e, s) and f and f[2]]
+            priors[e] = float(np.median(d)) if d else 0.0
+        print("drift priors (ppm):", {e: round(d * 1e6, 1) for e, d in priors.items()})
+        info = lambda p: corpus[re.match(r"(.+)-\d+$", os.path.basename(p)).group(1)]
+        rows = pool.map(subtune_row, [(p, info(p), {k: v for k, v in fits.items() if k[0] == p}, priors) for p in prefixes])
     rows.sort(key=lambda r: (r["tune"], r["subtune"]))
-    out = os.path.join(ROOT, ".cache", "t2", "metrics.csv")
-    with open(out, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
-        w.writeheader()
-        w.writerows(rows)
-
-    def col(k):
-        return np.array([r[k] for r in rows], dtype=float)
-
-    print(f"\n{len(rows)} subtunes -> {out}")
-    print("| metric | min | median | max |")
-    print("|---|---|---|---|")
-    for k in ("snr_db", "lsd_db", "env_max_db", "env_p95_max_db", "rerun_snr_db", "rerun_lsd_db", "lag", "drift_ppm",
-              "vice_snr_db", "vice_lsd_db", "vice_drift_ppm"):
-        if k not in rows[0]:
-            continue
-        c = col(k)
-        print(f"| {k} | {c.min():.2f} | {np.median(c):.2f} | {c.max():.2f} |")
+    write_csv(os.path.join(ROOT, ".cache", "t2", "metrics.csv"), rows)
+    groups = {g: [r for r in rows if (r["model"] if r["sids"] == 1 else "multisid") == g] for g in ("6581", "8580", "multisid")}
+    for g, rs in groups.items():
+        if rs:
+            summarise(g, rs)
+            summarise(f"{g} without degenerate", [r for r in rs if not r["degenerate"]])
+            if "--baseline" in sys.argv:
+                write_csv(os.path.join(ROOT, "scripts", "t2-calibrate", f"spread-{g}.csv"), rs)
+    print("\ndegenerate:", [f"{r['tune']}#{r['subtune']} ({r['degenerate']})" for r in rows if r["degenerate"]])
+    skipped = [f"{t} ({r['notes']})" for t, r in corpus.items() if r["renderable"] != "True"]
+    print("not rendered:", skipped)
 
 
 if __name__ == "__main__":
