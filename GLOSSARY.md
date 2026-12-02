@@ -6,10 +6,6 @@ A cycle-exact Commodore 64 emulation whose purpose is playing SID music files as
 
 ### Music files
 
-**Chip preset**:
-A named set of analog parameters standing for one plausible real chip of a given **SID model**.
-_Avoid_: personality, profile, variant
-
 **SID file**:
 A container holding C64 music code plus a header describing how to run it; either a **PSID** or an **RSID**.
 _Avoid_: SID ROM, tune file
@@ -28,6 +24,10 @@ _Avoid_: song (ambiguous with **Subtune**)
 One independently selectable piece of music inside a **Tune**, chosen by number at init time.
 _Avoid_: song, track
 
+**Song length**:
+The declared playing time of a **Subtune**, taken from metadata (embedded in the **Tune** or from a song-length database), never detected from the audio.
+_Avoid_: duration, track length
+
 ### Hardware
 
 **SID**:
@@ -35,6 +35,10 @@ The MOS sound chip (6581 or 8580) being emulated; never a file.
 
 **SID model**:
 The chip revision, **6581** or **8580**; they differ in filter, waveform and DAC behaviour.
+
+**Chip preset**:
+A named set of analog parameters standing for one plausible real chip of a given **SID model**.
+_Avoid_: personality, profile, variant
 
 **Host machine**:
 The emulated C64 (6510 CPU, PLA, two CIAs, VIC-II, ROMs) that runs **Tune** code and drives one or more **SID**s.
@@ -69,10 +73,6 @@ _Avoid_: probe tune, test tune
 **Fidelity**:
 The user-chosen trade-off between accuracy and speed. *Full* is the verified, default setting; *Fast* evaluates the analog part of the **SID model** less often so that slow devices keep up in real time.
 _Avoid_: quality, low-CPU mode
-
-**Song length**:
-The declared playing time of a **Subtune**, taken from metadata (embedded in the **Tune** or from a song-length database), never detected from the audio.
-_Avoid_: duration, track length
 
 **Stem**:
 The isolated audio output of one **SID** (or one voice) of a multi-chip **Tune**, before mixing and panning.
