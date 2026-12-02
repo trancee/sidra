@@ -47,9 +47,6 @@ A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI 
 
 - Optional dataset licence outreach: send the held drafts if/when the user chooses; a granted licence would let measured data replace fitted parameters for 6581 combined waveforms / cutoff variance.
 
-
-
-
 ## Out of scope
 
 - Video output / rendering the VIC-II picture; only its bus timing and interrupts are emulated.
