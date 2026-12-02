@@ -33,9 +33,9 @@ fi
 mkdir -p "$TOOLS/sidplayfp-config/sidplayfp"
 cat > "$TOOLS/sidplayfp-config/sidplayfp/sidplayfp.ini" <<INI
 [SIDPlayfp]
-Kernal Rom = $ROOT/roms/kernal.901227-03.bin
-Basic Rom = $ROOT/roms/basic.901226-01.bin
-Chargen Rom = $ROOT/roms/characters.901225-01.bin
+Kernal Rom = $ROOT/files/ROM/kernal.901227-03.bin
+Basic Rom = $ROOT/files/ROM/basic.901226-01.bin
+Chargen Rom = $ROOT/files/ROM/characters.901225-01.bin
 INI
 
 # Python metrics venv

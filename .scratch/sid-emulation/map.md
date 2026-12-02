@@ -4,20 +4,22 @@ Label: wayfinder:map
 
 ## Destination
 
-A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI that emulates a cycle-exact C64 **Host machine** and a reSID-class **SID** (6581 first, then 8580) well enough to play every **PSID** and **RSID** in `roms/` (and HVSC at large), with architecture, accuracy targets and a verification plan fixed. The map is done when nothing is left to decide before implementation starts.
+A hand-off **spec** (`.scratch/sid-emulation/spec.md`) for a Rust library + CLI that emulates a cycle-exact C64 **Host machine** and a reSID-class **SID** (6581 first, then 8580) well enough to play every **PSID** and **RSID** in `files/` (and HVSC at large), with architecture, accuracy targets and a verification plan fixed. The map is done when nothing is left to decide before implementation starts.
 
 ## Notes
 
 - Domain: C64 hardware emulation (6510, PLA, CIA 6526, VIC-II timing, SID 6581/8580) and digital audio (resampling, real-time output).
 - Plan, don't do: tickets produce decisions, not emulator code. Prototypes may be throwaway Rust spikes.
 - Language: **Rust** (final), decided in [Implementation language: MoonBit vs Rust vs alternatives for native + WASM artifacts](issues/10-implementation-language-for-wasm.md). Shape: platform-agnostic core library + native CLI (real-time audio and offline WAV render) + browser WASM player (AudioWorklet), all first-class.
-- Emulation boundary: full cycle-exact C64 (6510 incl. illegal opcodes, PLA, 2×CIA, VIC-II timing/IRQ/badlines without video output, real KERNAL/BASIC from `roms/`).
+- Emulation boundary: full cycle-exact C64 (6510 incl. illegal opcodes, PLA, 2×CIA, VIC-II timing/IRQ/badlines without video output, real KERNAL/BASIC from `files/ROM/`).
 - SID fidelity: cycle-exact, both models, 6581 prioritised (all local tunes are PAL/6581).
 - File support: PSID v1–v4 + RSID, 2SID/3SID, PAL/NTSC, BASIC flag. Song length: default duration + optional HVSC `Songlengths.md5`.
 - Clean-room: see `docs/adr/0001-clean-room-sid-implementation.md`. reSIDfp/VICE are **Reference oracles** only.
 - Vocabulary: `GLOSSARY.md`. Local docs: `docs/` (64doc, 65xx_ins/ill, C64PRG10, SID_file_format, vic-ii).
 - Skills to consult: `grilling` + `domain-modeling` for HITL tickets, `research` for research tickets, `prototype` for prototypes, `tdd` when shaping the verification plan.
 - Tracker: local markdown; tickets in `issues/`, research findings on local `research/<name>` branches (repo has no remote yet, so branches are not pushed).
+
+- Corpus (2026-12-02): tunes and System ROMs live in `files/` (`files/ROM/`, `files/RSID/`, `files/2SID/`, `files/3SID/`), replacing `roms/`; every `files/**/*.sid` is the T0–T2 verification corpus; the CLI's default ROM directory is `./files/ROM`.
 
 ## Decisions so far
 

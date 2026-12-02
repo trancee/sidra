@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Renders every subtune of roms/*.sid for 60 s @ 48 kHz with reSID and reSIDfp (pinned 6581 preset):
+# Renders every subtune of files/**/*.sid for 60 s @ 48 kHz with reSID and reSIDfp (pinned 6581 preset):
 # full mix + one solo stem per voice (other two muted with -u). Output: .cache/t2/render/<tune>-<n>-<engine>-<mix|v1|v2|v3>.wav
 # Also renders the reSIDfp mix a second time (…-residfp-mix.rerun.wav) to check determinism.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SIDPLAYFP="$ROOT/.tools/sidplayfp-2.16.2/bin/sidplayfp"
 OUT="$ROOT/.cache/t2/render"
-export XDG_CONFIG_HOME="$ROOT/.tools/sidplayfp-config"   # sidplayfp.ini -> roms/
+export XDG_CONFIG_HOME="$ROOT/.tools/sidplayfp-config"   # sidplayfp.ini -> files/ROM/
 JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc)}"
 # Pinned oracle settings: forced 6581 + PAL, no power-on delay randomness, reSIDfp 6581 filter preset
 # fcurve=0.5 frange=0.5, average combined waveforms; mono 16-bit, no fade, single track.
@@ -16,7 +16,7 @@ mkdir -p "$OUT"
 songs() { python3 -c 'import sys;d=open(sys.argv[1],"rb").read();print(int.from_bytes(d[14:16],"big"))' "$1"; }
 
 jobs() {
-  for sid in "$ROOT"/roms/*.sid; do
+  for sid in "$ROOT"/files/*.sid "$ROOT"/files/*/*.sid; do
     tune="$(basename "$sid" .sid)"
     for n in $(seq 1 "$(songs "$sid")"); do
       for eng in resid residfp; do
