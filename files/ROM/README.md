@@ -24,3 +24,5 @@ kernal.901227-03.bin		1994-01-24	8192
 Commodore 64 KERNAL ROM Revision 3.
 This 8-kilobyte 2364 ROM is the third and essentially last revision of the
 Commodore 64 KERNAL. It is the most widely spread version.
+
+These ROM images are not committed (Constitution L2). Download them from the URL above and verify them with `shasum -a 256 -c files/corpus.sha256` (run from `files/`).
