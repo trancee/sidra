@@ -31,4 +31,4 @@ Resolved by grilling (2026-12-02). Every recommendation was accepted except one:
    - `--mono`, `--stems`, `--songlengths`, `--roms`
 7. **`info`:** human-readable text by default; `--json` produces a stable, versioned schema. It shows the header fields and MD5, the load range and the PSID driver's location, SID addresses, models and panning, and each subtune's length with its source.
 8. **`play` flags:** the same as `render` minus the output options, plus `--device`, `--loop` and `--quiet`.
-9. **Pan override:** none in v1. The file's panning is honoured, and `--mono` is the only override.
+9. **Pan override:** none in v1. The file's panning is honored, and `--mono` is the only override.

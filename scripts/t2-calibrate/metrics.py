@@ -39,7 +39,7 @@ def load(path):
 
 
 def window_lag(ref, test, start, n):
-    """Lag k (ref[m] ~ test[m - k]) maximising cross-correlation, and its normalised peak."""
+    """Lag k (ref[m] ~ test[m - k]) maximizing cross-correlation, and its normalized peak."""
     x, y = ref[start: start + n], test[start: start + n]
     if len(x) < n or len(y) < n or min(x.std(), y.std()) < ACTIVE_RMS:
         return None
@@ -218,7 +218,7 @@ FLOORS = {"snr_db": (">=", 1.5), "lsd_db": ("<=", 3.7), "env_max_db": ("<=", 13.
 MEDIANS = {"snr_db": (">=", 10.7), "lsd_db": ("<=", 2.75)}
 
 
-def summarise(name, rows):
+def summarize(name, rows):
     print(f"\n## {name}: {len(rows)} subtunes from {len({r['tune'] for r in rows})} tunes "
           f"({sum(bool(r['degenerate']) for r in rows)} flagged degenerate)")
     print("| metric | min | p5 | median | p95 | max |")
@@ -269,8 +269,8 @@ def main():
     groups = {g: [r for r in rows if (r["model"] if r["sids"] == 1 else "multisid") == g] for g in ("6581", "8580", "multisid")}
     for g, rs in groups.items():
         if rs:
-            summarise(g, rs)
-            summarise(f"{g} without degenerate", [r for r in rs if not r["degenerate"]])
+            summarize(g, rs)
+            summarize(f"{g} without degenerate", [r for r in rs if not r["degenerate"]])
             if "--baseline" in sys.argv:
                 write_csv(os.path.join(ROOT, "scripts", "t2-calibrate", f"spread-{g}.csv"), rs)
     print("\ndegenerate:", [f"{r['tune']}#{r['subtune']} ({r['degenerate']})" for r in rows if r["degenerate"]])

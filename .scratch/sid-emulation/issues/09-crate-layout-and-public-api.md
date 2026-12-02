@@ -19,7 +19,7 @@ Decided with the user (grilling, 2026-12-01). All recommendations accepted.
 - **Public API:** `SidFile::parse(&[u8])` → `Player::new(roms, config)` → `player.load(&tune, subtune)` → `player.render(&mut [f32]) -> frames`, plus `seek(time)`, an optional observer, and `config` (sample rate, **SID model** / **Video standard** overrides, chip revisions, seed, T0/T1 debug features). Multi-SID channel layout stays open on the map.
 - **CLI:** `sidra play` (real time; subtune, model, PAL/NTSC, duration), `sidra render` (WAV; rate, duration, all subtunes), `sidra info`, `sidra dump` (T0 SID-write stream in VICE dump format), `sidra test` (testprog PRG with cycle limit → `$D7FF` exit code for T1).
 - **Verification entry point:** `cargo xtask verify` fetches cached testprogs, checks pinned oracle tools, runs T0–T2.
-- **Licence:** `MIT OR Apache-2.0`.
+- **License:** `MIT OR Apache-2.0`.
 - **Toolchain:** Rust edition 2024, stable only; the browser path instantiates our own wasm module inside the AudioWorkletProcessor (no cpal nightly web backend).
 
 Basis: [SID file player environment](03-sid-file-player-environment.md), [Rust audio stack and resampling](04-rust-audio-and-resampling.md), [Emulation scheduling architecture](06-emulation-scheduling-architecture.md), [Implementation language](10-implementation-language-for-wasm.md).

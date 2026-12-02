@@ -20,7 +20,7 @@ Decided with the user (grilling, 2026-12-01, two rounds). All recommendations ac
 - **Driving:** single-threaded, pull-driven core (`render(&mut [f32])`-style); the core runs cycles until the resampler has produced the requested samples; no threads inside the core.
 - **Chip revisions:** runtime enums — CIA 6526/6526A per chip, VIC 6569/6567R8/6567R56A, **SID model** per chip.
 - **Observability:** optional observer emitting the `(cycle, addr, value)` SID-write stream (optionally all I/O) for T0, zero-cost when disabled.
-- **Power-on state:** defaults mirror VICE x64sc (RAM init pattern, `$01` bit 6–7 fade timing, CIA/VIC reset state) as documented, overridable parameters; RAM randomisation only with an explicit seed.
+- **Power-on state:** defaults mirror VICE x64sc (RAM init pattern, `$01` bit 6–7 fade timing, CIA/VIC reset state) as documented, overridable parameters; RAM randomization only with an explicit seed.
 - **Boot:** every **Tune** (PSID and RSID) starts from a real KERNAL rev 3 cold boot to the BASIC idle loop before the tune is loaded and the PSID driver / RSID entry takes over; no snapshots.
 - **Time base:** one u64 φ2 cycle counter since power-on drives scheduling, SID catch-up, the observer and seeking; seek/fast-forward = run with audio muted.
 
