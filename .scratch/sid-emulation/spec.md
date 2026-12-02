@@ -32,7 +32,7 @@ How to read this document:
 
 ### 1.2 Accuracy claim
 
-Digital and timing behaviour is claimed to be hardware-accurate, backed by VICE real-hardware tests (T0 and T1). Analog behaviour is claimed to match reSIDfp within T2 tolerance only. It is not verified against hardware. See [Sourcing measurement-only SID parameters under the clean-room rule](issues/12-sourcing-measurement-only-parameters.md).
+Digital and timing behavior is claimed to be hardware-accurate, backed by VICE real-hardware tests (T0 and T1). Analog behavior is claimed to match reSIDfp within T2 tolerance only. It is not verified against hardware. See [Sourcing measurement-only SID parameters under the clean-room rule](issues/12-sourcing-measurement-only-parameters.md).
 
 ### 1.3 Non-goals and out of scope
 
@@ -42,7 +42,7 @@ These are out of scope; each links the ticket that ruled it out (see the [map](m
 - Compute's Sidplayer MUS files.
 - A native desktop GUI player. The browser player is in scope.
 - Disk drive, tape and cartridge emulation beyond what RSID boot needs.
-- T3 real-hardware recording comparison: there is no hardware and no licence-clear recordings exist. See [Sourcing measurement-only SID parameters](issues/12-sourcing-measurement-only-parameters.md).
+- T3 real-hardware recording comparison: there is no hardware and no license-clear recordings exist. See [Sourcing measurement-only SID parameters](issues/12-sourcing-measurement-only-parameters.md).
 - PlaySID extended digi registers (`$D41D` and up) for psidSpecific tunes. See [PSID driver timing contract](issues/14-psid-driver-timing-contract.md).
 - A Worker + SharedArrayBuffer browser fallback. See [Performance budget](issues/18-performance-budget-and-headroom.md).
 - FM OPL (SFX Sound Expander) tunes, HVSC v5 flag bit 11. These tunes MUST be rejected with a clear error. See [Multi-SID mixing](issues/19-multi-sid-mixing-and-output-layout.md).
@@ -72,7 +72,7 @@ Source: [Crate layout, public API and CLI surface](issues/09-crate-layout-and-pu
 | `xtask` | `verify`, `fit` | no |
 
 - The core crates (cpu, sid, sidfile, machine, player) MUST NOT have platform dependencies.
-- The licence MUST be `MIT OR Apache-2.0`. The toolchain is Rust edition 2024, stable only.
+- The license MUST be `MIT OR Apache-2.0`. The toolchain is Rust edition 2024, stable only.
 - **System ROMs** MUST be supplied by the caller as bytes. They MUST NOT be embedded or redistributed.
 - The core MUST be single-threaded and pull-driven, with no threads inside it. See [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md).
 
@@ -206,7 +206,7 @@ Sources: [Host machine timing](issues/02-host-machine-timing.md), [Emulation sch
 Sources: [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md), [SID file player environment](issues/03-sid-file-player-environment.md), [PSID driver timing contract](issues/14-psid-driver-timing-contract.md).
 
 - The **Power-on state** defaults MUST mirror VICE x64sc, as documented: RAM init pattern, `$01` bit 6–7 fade timing, and CIA/VIC reset state. They MUST be overridable parameters.
-- RAM MUST be randomised only when an explicit seed is given.
+- RAM MUST be randomized only when an explicit seed is given.
 - Every Tune, PSID or RSID, MUST start from a real KERNAL rev 3 cold boot to the BASIC idle loop (`READY.`). Only then is the tune loaded and handed to the PSID driver or the RSID entry point.
 - KERNAL rev 1 MUST NOT be the default: it differs (TA `$411B`, no PAL/NTSC detection).
 - A **Subtune** change MUST be a full cold boot. It is implemented as a deterministic restore of a snapshot taken after the KERNAL boot, and MUST be bit-identical to a real boot. See [PSID driver timing contract](issues/14-psid-driver-timing-contract.md) and [Spec review notes](#7-spec-review-notes).
@@ -294,7 +294,7 @@ Sources: [SID file player environment](issues/03-sid-file-player-environment.md)
 
 Sources: [SID chip internals](issues/01-sid-chip-internals.md), [SID model architecture](issues/07-sid-model-architecture.md), [SID measurement data](issues/11-sid-measurement-data-sources.md).
 
-- The digital part MUST be clocked every φ2 cycle during catch-up. A multi-cycle fast path MAY be added later as an optimisation. Digital state MUST be held in integers.
+- The digital part MUST be clocked every φ2 cycle during catch-up. A multi-cycle fast path MAY be added later as an optimization. Digital state MUST be held in integers.
 - **Oscillator:**
   - 24-bit accumulator; `osc_rst = test ∨ (sync ∧ source MSB rising)`.
   - Pulse lags the accumulator by 1 cycle, and test forces pulse to `$FFF`.
@@ -304,7 +304,7 @@ Sources: [SID chip internals](issues/01-sid-chip-internals.md), [SID model archi
   - It shifts in two phases, starting 1 cycle after bit 19 rises.
   - Test holds phase 1, and the cells float to 1.
   - Combined waveforms pull LFSR bits low (writeback), which can lock the noise at zero.
-- **Combined waveforms:** AND plus neighbour-bit pull-down, parameterised per SID model (fitted; see 3.10).
+- **Combined waveforms:** AND plus neighbor-bit pull-down, parameterized per SID model (fitted; see 3.10).
 - **ADSR:**
   - 15-bit LFSR rate prescaler (periods 9…31251) whose stop value comes from a LUT. It is not reset on a rate change, which produces the ADSR delay bug (up to ~32768 cycles).
   - 5-bit LFSR exponential divider: 1/2/4/8/16/30 with breakpoints `$FF/$5D/$36/$1A/$0E/$06/$00`.
@@ -368,7 +368,7 @@ Sources: [SID model architecture](issues/07-sid-model-architecture.md), [Sourcin
   2. combined waveforms (OSC3 bit errors);
   3. filter cutoff and resonance (Welch log-PSD error);
   4. 6581 distortion and saturation (sample L2).
-- **Optimiser:** argmin (Nelder–Mead/LM) with fixed seeds and the real `sidra-sid` in the loop. Oracle captures are cached in `.cache/` by content hash. No Python.
+- **Optimizer:** argmin (Nelder–Mead/LM) with fixed seeds and the real `sidra-sid` in the loop. Oracle captures are cached in `.cache/` by content hash. No Python.
 - **Output:** `sidra-sid/src/params/fitted.rs`, with exact f64 literals tagged `fitted` (source `fit:<group>`). The header records:
   - the oracle versions;
   - the harness and stimulus hashes;
@@ -388,29 +388,29 @@ Sources: [SID model architecture](issues/07-sid-model-architecture.md), [Sourcin
 - Preset parameters are tagged `fitted` together with their oracle setting.
 - A non-default preset with any stage still tagged `placeholder` MUST be hidden from the CLI and web.
 - A live switch MUST rebuild the tables off the audio path and swap them in at a buffer boundary.
-- Licensed measured datasets, if any arrive, become extra presets tagged `measured`. Their data goes in `data/measured/<dataset>/` with `LICENSE` and `SOURCE.md`. See [Requesting licences](issues/16-requesting-dataset-licences.md).
+- Licensed measured datasets, if any arrive, become extra presets tagged `measured`. Their data goes in `data/measured/<dataset>/` with `LICENSE` and `SOURCE.md`. See [Requesting licenses](issues/16-requesting-dataset-licences.md).
 
 **Fidelity**
 
 - `Fidelity::Full` is the default and the only setting T0–T2 verify.
 - `Fidelity::Fast` evaluates the analog stage every 4th cycle. It MUST only be selected explicitly, never automatically.
 
-**Required optimisations**
+**Required optimizations**
 
 - Multi-SID chips are clocked in lock-step.
 - Analog tables are shared per model and preset.
 - Tables are built off the audio path.
 
-An integer-index filter is noted as a possible later optimisation. See [Performance budget](issues/18-performance-budget-and-headroom.md).
+An integer-index filter is noted as a possible later optimization. See [Performance budget](issues/18-performance-budget-and-headroom.md).
 
 ### 3.11 Multi-SID mixing and output layout (`sidra-player`)
 
 Source: [Multi-SID mixing and output channel layout](issues/19-multi-sid-mixing-and-output-layout.md).
 
 - **Chip count:** 1–15 SIDs, clocked in lock-step. The performance budget is guaranteed for ≤3 chips only; beyond that it is best effort.
-- **Output:** always interleaved stereo. A single SID is centred.
+- **Output:** always interleaved stereo. A single SID is centered.
 - **Panning:**
-  - v5 hints MUST be honoured exactly as in the spec's tables (layout Standard / L/C/R / Center First / Fully Centered × mode Direct / Reverse / Group / Spread).
+  - v5 hints MUST be honored exactly as in the spec's tables (layout Standard / L/C/R / Center First / Fully Centered × mode Direct / Reverse / Group / Spread).
   - v3/v4 multi-SID tunes use Standard/Direct.
   - L = left only, R = right only, C = full level to both.
 - **Gain:** each channel is divided by the number of chips feeding it. This is a fixed value known before playback, so the mix never clips. There is no limiter; there is a user volume control. One SID plays at the same level as the T2 reference.
@@ -588,7 +588,7 @@ Sources: [Calibrating T2 audio tolerances](issues/13-calibrating-t2-audio-tolera
 
 | Oracle | Version / source | Used for |
 |---|---|---|
-| VICE (brew) | 3.10 (reSID only) | T0 dumps (`-sounddev dump`), T1 reference behaviour |
+| VICE (brew) | 3.10 (reSID only) | T0 dumps (`-sounddev dump`), T1 reference behavior |
 | sidplayfp | 2.16.2, built from a SHA-256-pinned tarball into `.tools/sidplayfp-2.16.2/` | T2 renders |
 | libsidplayfp | 2.16.1 (same build) | T2 renders, fit harness |
 | VICE testprogs | SVN `svn.code.sf.net/p/vice-emu/code/testprogs`, pinned revision (rev 46460 at research time), fetched into a gitignored cache | T1 |
@@ -735,7 +735,7 @@ Source: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md).
 **Process**
 
 - Each milestone splits into backlog issues in `.scratch/sidra-impl/issues/`, each sized for one agent session.
-- Issues are labelled `ready-for-agent` or `needs-human` and built with the `tdd` skill.
+- Issues are labeled `ready-for-agent` or `needs-human` and built with the `tdd` skill.
 - A milestone issue is closed by its gate.
 - Once the user has reviewed this spec, the map is closed with a final Decisions line pointing to the spec, and then the backlog is generated.
 
@@ -744,7 +744,7 @@ Source: [Spec-to-tickets slicing](issues/23-spec-to-tickets-slicing.md).
 ## 6. Open risks and known gaps
 
 - **Analog accuracy is relative only.** It is fitted to reSIDfp, so the 6581 distortion, the 8580 filter, output polarity, the ~16 Hz high-pass and the combined waveforms (N+P never sampled) have no hardware ground truth. See [SID measurement data](issues/11-sid-measurement-data-sources.md) and [Sourcing measurement-only SID parameters](issues/12-sourcing-measurement-only-parameters.md).
-- **Dataset licence requests are held.** Four drafts ([assets](assets/16-licence-requests.md)) are unsent by the user's choice. If a licence is granted, measured presets can be added (see the [map](map.md), "Not yet specified").
+- **Dataset license requests are held.** Four drafts ([assets](assets/16-licence-requests.md)) are unsent by the user's choice. If a license is granted, measured presets can be added (see the [map](map.md), "Not yet specified").
 - **The 8580 baseline rests on one tune** (RoboCop 3, 9 non-degenerate subtunes). See [Recalibrating T2 tolerances](issues/24-recalibrating-t2-on-files-corpus.md).
 - **No genuine HVSC v5 tune exists yet.** The v5 case uses our derived file until one does. See the [v5 README](../../files/v5/README.md).
 - **Phone performance is tight.** 3 SIDs at Full measured only 1.5× on the throttled proxy, below the ≥ 2× worklet budget, which makes Fast the expected mitigation. The throttle doesn't reach the worklet thread, so the proxy is the throttled main thread. See [Performance budget](issues/18-performance-budget-and-headroom.md).
