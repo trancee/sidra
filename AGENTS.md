@@ -1,0 +1,95 @@
+# AGENTS
+
+R full [`CONSTITUTION.md`](CONSTITUTION.md) before mutation; summary != source. R/X/D/O/priority defined there.
+
+## START
+
+1. Load governing `AGENTS.md`, `GLOSSARY.md`, task specs/ADRs (`docs/adr/`), and the hand-off spec [`.scratch/sid-emulation/spec.md`](.scratch/sid-emulation/spec.md) with the tickets it links.
+2. Same-priority instructions: narrower path refines broader; unresolved same-scope conflict => ASK. Lower priority X weaken higher.
+3. Inspect worktree; preserve user/concurrent changes. Derive commands from `Cargo.toml`/`xtask`/scripts/CI; missing facts => unverified, X invent.
+4. Map affected contracts/callers/tests/targets (native, wasm32)/docs/gates.
+5. Non-trivial => short ordered plan + checkable completion + exactly one active implementation step.
+
+START done iff behavior authority + proof commands known.
+
+## PROJECT PROFILE
+
+- Product: `sidra`, a cycle-exact C64 host machine + reSID-class SID 6581/8580 emulator playing PSID/RSID tunes; Rust library + CLI + browser (AudioWorklet) build. Authority: `spec.md`, decisions in `.scratch/sid-emulation/issues/`.
+- Toolchain: Rust stable, edition 2024, pinned via `rust-toolchain.toml`; targets native + `wasm32-unknown-unknown`.
+- Crates: `sidra-cpu`, `sidra-sid`, `sidra-sidfile`, `sidra-machine`, `sidra-player` (`no_std`+`alloc`, platform-free); adapters `sidra-cli`, `sidra-web`; tooling `xtask`.
+- Verification tiers (not Constitution IDs): T0 SID register-write stream vs VICE `vsid`; T1 VICE/Lorenz testprog exit codes; T2 audio vs reSIDfp within the calibrated spread (`scripts/t2-calibrate/`, per-model baselines `spread-*.csv`); T3 optional real hardware.
+- Commands: `cargo xtask verify` (all gates), `cargo xtask fit [--check]` (regenerates `sidra-sid/src/params/fitted.rs`; X hand-edit), `scripts/t2-calibrate/install.sh` (pinned oracles into `.tools/`). Until the workspace exists (milestone M0) these are planned, not verified.
+- Corpus: `files/**/*.sid` (tunes), `files/ROM/` (System ROMs, KERNAL `kernal.901227-03.bin`); `files/v5/` holds derived test files. Caches: `.tools/`, `.cache/` (gitignored; never commit audio).
+- Clean room (Constitution L1, ADR 0001): oracles (VICE, sidplayfp/reSIDfp) are run as binaries or via public API only; X open, read, search or quote their source, even to debug a mismatch.
+- Determinism (ADR 0002, D10): identical input+settings+seed => bit-identical output native vs wasm.
+
+## PATH
+
+- feature|fix => U1: one behavior test red for intended reason -> smallest complete implementation -> green -> refactor green -> repeat; R `tdd` skill. Pre-change pass/setup-failure != red.
+- emulation-accuracy fix => reproduce first as a failing tier check (T0 diff, T1 testprog, T2 metric) or unit test derived from `docs/` hardware references; cite the reference in the test.
+- refactor => green baseline; preserve behavior (T0 stream + output hashes unchanged); migrate all callers; delete obsolete path. Alias/dead path only for Q7 deprecation.
+- performance => committed baseline before/after (P3/P4); real-time path rules P7.
+- docs-only => source/config/command-backed claims + O6 checks; X unrelated suite unless executable/generated content affected.
+- review|investigate|explain => read-only unless edits requested; findings R path/lines + limitations.
+- format|parser|determinism|public-API shape => applicable ADR + O3 update/create + U10 cases.
+- planning (`.scratch/`) => R `wayfinder` skill conventions; refer to tickets by title.
+
+## ASK
+
+Unclear requirement/constraint/outcome/material tradeoff or human-only input => R ask tool; first exhaust repo/docs/config/tools.
+Payload R self-contained `{objective,current_behavior/state,exact_unknown,why,distinct_options,cost/risk/compatibility/irreversibility_each}`.
+O recommendation with constraint-backed reason. Ask minimum blocker; finish independent work first.
+X ask tool-answerable facts or confirmation already determined by policy/convention.
+
+## IMPLEMENT
+
+- R existing compliant structure/naming + root-cause fix + requested scope; X parallel conventions/unrelated cleanup/error suppression/fixture special-cases/tolerance or gate weakening/speculative retry/fallback/config/abstraction.
+- Hardware constants R named + cited (`docs/` file/section or ticket); fitted values R come from `xtask fit` with provenance tag.
+- Contract cutover => O1/O2: migrate all consumers/artifacts; delete obsolete paths, subject to Q7.
+- R repo formatter; generated files => E6 owning command; X manual formatter workaround.
+- Materially different compliant accuracy/compat/performance choices => ASK.
+
+Done iff zero repository-controlled consumer needs old behavior, except Q7 deprecation.
+
+## VERIFY
+
+1. Narrow changed behavior/test/program path.
+2. All applicable fmt/clippy/build (native + wasm32)/test/coverage/tier/benchmark gates.
+3. Clean/forced execution where supported; cache-only != proof.
+4. Performance-sensitive => committed-baseline comparison.
+5. Check applicable Constitution IDs.
+
+Failure => incomplete: fix cause + rerun. External prerequisite (oracle tool, ROMs) => finish reachable work; report exact command/failure/missing prerequisite.
+
+## GIT/EXTERNAL
+
+- No remote yet: planning-only changes O commit directly to `main`; code R feature branch (G1). Once a remote exists: every change => PR to `main`, squash merge, Conventional Commit title.
+- GitHub Actions (when added): latest stable official release, immutable commit-SHA pins + matching version comments.
+- `ready-for-agent` ticket => agent O branch/commit/push feature branch/open PR without asking. Otherwise commit/push/open PR R prior explicit user approval.
+- Merge PR/release/publish/settings or external-service change R prior explicit user approval, every time.
+- X discard unrelated work/rewrite history/force-push/destructive cleanup without explicit approval.
+- Commits R Conventional Commits (G6) + trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
+- X commit ROM/tune additions without the user's request (L2); X commit `.tools/`, `.cache/`, rendered audio.
+
+## DONE
+
+R acceptance complete + applicable TDD red/green + O1/O2 agreement + applicable local/CI-equivalent gates pass or exact external blocker + no temporary/placeholder/disabled/stale/unjustified suppression/`TODO` state + Constitution compliance.
+Report R `{changed_files/behavior,exact_commands/results,docs/API/compat/performance/accuracy_impact,blockers/unverified,skills/specialized_instructions_used}`; X unobserved claims.
+
+## Agent skills
+
+### Issue tracker
+
+Local markdown under `.scratch/<feature>/`: map `map.md`, tickets `issues/NN-slug.md` with `Type:`/`Status: open|claimed|resolved`/`Blocked by:` lines and an `## Answer` section. Planning map: `.scratch/sid-emulation/`; implementation backlog: `.scratch/sidra-impl/issues/`.
+
+### Triage labels
+
+`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` (implementation backlog only; wayfinder tickets carry only their type).
+
+### Domain docs
+
+Single context: root `GLOSSARY.md` and `docs/adr/`. Hardware references: `docs/64doc.txt`, `docs/65xx_ins.txt`, `docs/65xx_ill.txt`, `docs/C64PRG10.txt`, `docs/vic-ii.txt`, `docs/SID_file_format.txt`.
+
+### Skills
+
+Planning: `wayfinder`, `grilling`, `domain-modeling`, `research`, `prototype`. Implementation: `tdd`, `arrange-act-assert`, `diagnosing-bugs`, `code-review`. Docs: `diataxis`.
