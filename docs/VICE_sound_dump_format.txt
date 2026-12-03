@@ -1,0 +1,66 @@
+Source: https://vice-emu.sourceforge.io/vice_6.html (fetched 2026-12-02; VICE 3.10 manual §6.9 "Sound settings", generated 2025-12-24). Normative for sidra.
+
+
+                    ==================================
+                    VICE SOUND DUMP FORMAT (VICE 3.10)
+                    ==================================
+
+1. MANUAL (verbatim)
+--------------------
+
+The VICE 3.10 manual, §6.9 "Sound settings", resource SoundDeviceName,
+lists the `dump` sound device as:
+
+    dump, writing all the write accesses to the registers to a file
+    (specified by SoundDeviceArg, default value is vicesnd.sid);
+
+The command-line option `-sounddev <name>` selects the device and
+`-soundarg <args>` sets SoundDeviceArg. The manual does not define the
+layout of the file. Section 2 fills that gap.
+
+
+2. OBSERVED FORMAT (vsid 3.10)
+------------------------------
+
+Not from the manual. Observed by running the pinned `vsid` 3.10 binary
+(verification/oracles.toml [vice]) on 2026-12-02; reproduce with
+scripts/t2-calibrate/oracle-probes.sh. Black-box observation of the
+binary, consistent with ADR 0001 (no VICE source was read).
+
+Command:
+
+    vsid -default -console -kernal <k> -basic <b> -chargen <c> \
+         [-tune N] [-warp] -limitcycles <cycles> \
+         -sounddev dump -soundarg <file> <tune.sid>
+
+File layout:
+
+  - Plain ASCII text, one line per SID register write, terminated by
+    LF. No header, no trailer.
+  - Each line has three decimal fields separated by one space:
+
+        <delta_cycles> <register> <value>
+
+  - delta_cycles: CPU (phi2) cycles since the previous line. Example: an
+    `LDA #imm` / `STA abs` pair right after a write gives 6 (2 + 4).
+    The origin of the first line's delta is not established.
+  - register: SID register offset 0-24 (decimal), not the bus address.
+  - value: the byte written, 0-255 (decimal).
+
+Multi-SID: writes to every SID are folded onto one register range and
+carry no chip id. A write to $D438 (second SID, register 24) appears as
+`24`, the same as a write to $D418. Example from a 3-SID PSID (init:
+$D418=15, $D438=5; play: $D401=1, $D421=2, $D441=3):
+
+    342 24 15
+    168 24 15
+    6 24 5
+    19145 1 1
+    6 1 2
+    6 1 3
+
+Further observations (Wizball.sid, tune 4, 985248 cycles = 1 s PAL):
+
+  - 1493 lines, all with three fields; no zero deltas; registers 0-24.
+  - The sum of deltas (980402) does not exceed -limitcycles.
+  - The output with and without -warp is byte-identical.

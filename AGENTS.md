@@ -89,7 +89,7 @@ Local markdown under `.scratch/<feature>/`: map `map.md`, tickets `issues/NN-slu
 
 ### Domain docs
 
-Single context: root `GLOSSARY.md` and `docs/adr/`. Hardware references: `docs/64doc.txt`, `docs/65xx_ins.txt`, `docs/65xx_ill.txt`, `docs/C64PRG10.txt`, `docs/vic-ii.txt`, `docs/SID_file_format_v5.txt` (normative; `docs/SID_file_format.txt` is the superseded v4 copy).
+Single context: root `GLOSSARY.md` and `docs/adr/`. Hardware references: `docs/64doc.txt`, `docs/65xx_ins.txt`, `docs/65xx_ill.txt`, `docs/C64PRG10.txt`, `docs/vic-ii.txt`, `docs/SID_file_format_v5.txt` (normative; `docs/SID_file_format.txt` is the superseded v4 copy). Pinned format copies (normative): `docs/Songlengths_format.txt` (HVSC #85 Songlengths.md5 format), `docs/VICE_sound_dump_format.txt` (VICE 3.10 `-sounddev dump`, manual plus observed line format).
 
 ### Skills
 

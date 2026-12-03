@@ -1,5 +1,6 @@
 //! Workspace checks run by `cargo xtask`.
 
+pub mod docs;
 pub mod oracles;
 pub mod spread;
 
