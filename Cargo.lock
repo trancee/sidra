@@ -636,5 +636,6 @@ version = "0.0.0"
 dependencies = [
  "ctrlc",
  "sha2",
+ "sidra-cpu",
  "toml",
 ]

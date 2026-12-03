@@ -158,26 +158,39 @@ fn clear_partials(dir: &Path) -> Result<(), String> {
 }
 
 /// Runs `tiers`, recording each result in `.cache/verify/<tier>.txt` (written as `.part`, then
-/// renamed). Cancelling (Q11) removes every partial result and returns `Err("cancelled")`.
+/// renamed). Cancelling (Q11) removes every partial result and returns `Err("cancelled")`; a
+/// failing tier still records every result, then the whole report is returned as the `Err`.
 pub fn run(root: &Path, tiers: &[Tier], cancel: &AtomicBool) -> Result<Vec<String>, String> {
     let dir = root.join(".cache/verify");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     clear_partials(&dir)?;
     let mut report = Vec::new();
+    let mut passed = true;
     for tier in tiers {
         if cancel.load(Ordering::SeqCst) {
             clear_partials(&dir)?;
             return Err("cancelled".into());
         }
-        let line = format!(
-            "verify {}: skipped (not implemented until {})",
-            tier.name, tier.milestone
-        );
+        let (lines, ok) = match tier.name {
+            "t1" => crate::t1::run(root)?,
+            _ => (
+                vec![format!(
+                    "verify {}: skipped (not implemented until {})",
+                    tier.name, tier.milestone
+                )],
+                true,
+            ),
+        };
         let part = dir.join(format!("{}.part", tier.name));
-        std::fs::write(&part, format!("{line}\n")).map_err(|e| e.to_string())?;
+        let body: String = lines.iter().map(|l| format!("{l}\n")).collect();
+        std::fs::write(&part, body).map_err(|e| e.to_string())?;
         std::fs::rename(&part, dir.join(format!("{}.txt", tier.name)))
             .map_err(|e| e.to_string())?;
-        report.push(line);
+        report.extend(lines);
+        passed &= ok;
     }
-    Ok(report)
+    match passed {
+        true => Ok(report),
+        false => Err(format!("a tier failed:\n{}", report.join("\n"))),
+    }
 }
