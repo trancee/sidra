@@ -414,3 +414,204 @@ fn branches_and_jumps_land_on_the_target() {
     );
     assert_eq!(r.pc, 0x5634);
 }
+
+/// Runs the immediate instruction `opcode #operand` with the given A, X and P.
+fn imm(opcode: u8, a: u8, x: u8, p: u8, operand: u8) -> Regs {
+    run(
+        &[opcode, operand],
+        0,
+        Regs {
+            a,
+            x,
+            p,
+            ..Regs::default()
+        },
+    )
+    .0
+}
+
+#[test]
+fn alr_ands_then_shifts_right() {
+    // ($FF & $03) >> 1 = $01, bit 0 to C.
+    let r = imm(0x4B, 0xFF, 0, 0, 0x03);
+    assert_eq!((r.a, r.p), (0x01, C));
+    // ($81 & $FE) >> 1 = $40, C clear.
+    let r = imm(0x4B, 0x81, 0, C, 0xFE);
+    assert_eq!((r.a, r.p), (0x40, 0));
+}
+
+#[test]
+fn anc_ands_and_copies_n_into_c() {
+    for opcode in [0x0B, 0x2B] {
+        let r = imm(opcode, 0xF0, 0, 0, 0x81);
+        assert_eq!((r.a, r.p), (0x80, N | C), "{opcode:#04x}");
+        let r = imm(opcode, 0x0F, 0, C, 0xF0);
+        assert_eq!((r.a, r.p), (0x00, Z), "{opcode:#04x}");
+    }
+}
+
+#[test]
+fn arr_in_binary_mode_takes_c_from_bit_6_and_v_from_bits_6_and_5() {
+    // (opcode operand, A, P) -> (A, P), per docs/64doc.txt "$6B ARR".
+    let cases = [
+        (0xFF, 0xFF, C, 0xFF, N | C), // $FF ror with C in = $FF: bits 6, 5 set
+        (0xC0, 0xFF, 0, 0x60, C),     // $60: bit 6 and bit 5 set, V = 0
+        (0x40, 0xFF, 0, 0x20, V),     // $20: bit 5 only
+        (0x80, 0xFF, 0, 0x40, C | V), // $40: bit 6 only
+        (0xFF, 0x00, 0, 0x00, Z),
+    ];
+    for (operand, a, p, result, flags) in cases {
+        let r = imm(0x6B, a, 0, p, operand);
+        assert_eq!(
+            (r.a, r.p),
+            (result, flags),
+            "ARR #{operand:#04x} A={a:#04x}"
+        );
+    }
+}
+
+#[test]
+fn arr_in_decimal_mode_fixes_up_each_nybble() {
+    // AND = $FF: ROR = $7F, low fixup -> $75, high fixup -> $D5 with C; N is the old C.
+    let r = imm(0x6B, 0xFF, 0, D, 0xFF);
+    assert_eq!((r.a, r.p), (0xD5, D | C));
+    // AND = $12, C in: ROR = $89, no fixups; N from the old C.
+    let r = imm(0x6B, 0x12, 0, D | C, 0xFF);
+    assert_eq!((r.a, r.p), (0x89, D | N));
+    // AND = $40: ROR = $20, bit 6 changed -> V.
+    let r = imm(0x6B, 0x40, 0, D, 0xFF);
+    assert_eq!((r.a, r.p), (0x20, D | V));
+    // AND = $05: low nybble 5 is odd, so 5 + 1 > 5 fixes $02 up to $08.
+    let r = imm(0x6B, 0x05, 0, D, 0xFF);
+    assert_eq!((r.a, r.p), (0x08, D));
+    // AND = $50: high nybble 5 is odd, so $28 + $60 = $88 with C; bit 6 changed -> V.
+    let r = imm(0x6B, 0x50, 0, D, 0xFF);
+    assert_eq!((r.a, r.p), (0x88, D | V | C));
+    // AND = $C0: ROR = $60 keeps bit 6 (only bit 5 changed), so no V; $60 + $60 = $C0 with C.
+    let r = imm(0x6B, 0xC0, 0, D, 0xFF);
+    assert_eq!((r.a, r.p), (0xC0, D | C));
+}
+
+#[test]
+fn illegal_nops_leave_registers_and_flags_alone() {
+    // A = 0 and memory = $C0: BIT would set N, V and Z.
+    let programs: [&[u8]; 6] = [
+        &[0x1A],
+        &[0x80, 0xC0],
+        &[0x04, 0x10],
+        &[0x14, 0x10],
+        &[0x0C, 0x10, 0x00],
+        &[0x1C, 0x10, 0x00],
+    ];
+    for program in programs {
+        let (r, _) = run(program, 0xC0, Regs::default());
+        assert_eq!((r.a, r.x, r.y, r.p), (0, 0, 0, 0), "{:#04x}", program[0]);
+    }
+}
+
+#[test]
+fn ane_and_lxa_or_a_with_their_magic_constants() {
+    // ANE: A = (A | $EF) & X & imm.
+    let r = imm(0x8B, 0x00, 0xFF, 0, 0xFF);
+    assert_eq!((r.a, r.p), (0xEF, N));
+    let r = imm(0x8B, 0x10, 0x7F, 0, 0xFF);
+    assert_eq!((r.a, r.p), (0x7F, 0));
+    // LXA: A = X = (A | $EE) & imm.
+    let r = imm(0xAB, 0x00, 0x00, 0, 0xFF);
+    assert_eq!((r.a, r.x, r.p), (0xEE, 0xEE, N));
+    let r = imm(0xAB, 0x11, 0x00, 0, 0x0F);
+    assert_eq!((r.a, r.x, r.p), (0x0F, 0x0F, 0));
+}
+
+#[test]
+fn sbx_subtracts_from_a_and_x_like_cmp() {
+    // ($F0 & $3C) - $10 = $20: no borrow; D and V are left alone.
+    let r = imm(0xCB, 0xF0, 0x3C, D | V, 0x10);
+    assert_eq!((r.a, r.x, r.p), (0xF0, 0x20, D | V | C));
+    // $00 - $01 = $FF with borrow, whatever the carry in.
+    let r = imm(0xCB, 0xFF, 0x00, C, 0x01);
+    assert_eq!((r.x, r.p), (0xFF, N));
+}
+
+#[test]
+fn sbc_immediate_has_an_illegal_twin() {
+    let r = imm(0xEB, 0x05, 0, C, 0x05);
+    assert_eq!((r.a, r.p), (0x00, C | Z));
+}
+
+#[test]
+fn lax_loads_a_and_x() {
+    let (r, _) = run(&[0xA7, 0x10], 0x80, Regs::default());
+    assert_eq!((r.a, r.x, r.p), (0x80, 0x80, N));
+}
+
+#[test]
+fn las_ands_memory_with_s_into_a_x_and_s() {
+    let (r, _) = run(
+        &[0xBB, 0x10, 0x00],
+        0x3F,
+        Regs {
+            s: 0xF0,
+            ..Regs::default()
+        },
+    );
+    assert_eq!((r.a, r.x, r.s, r.p), (0x30, 0x30, 0x30, 0));
+}
+
+#[test]
+fn sax_stores_a_and_x() {
+    let (_, ram) = run(
+        &[0x87, 0x10],
+        0,
+        Regs {
+            a: 0xF0,
+            x: 0x3C,
+            ..Regs::default()
+        },
+    );
+    assert_eq!(ram.0[0x10], 0x30);
+}
+
+#[test]
+fn tas_sets_s_to_a_and_x() {
+    let (r, _) = run(
+        &[0x9B, 0x10, 0x00],
+        0,
+        Regs {
+            a: 0xFF,
+            x: 0xF1,
+            ..Regs::default()
+        },
+    );
+    assert_eq!(r.s, 0xF1);
+}
+
+#[test]
+fn illegal_rmw_combines_the_memory_result_with_a() {
+    // (opcode, memory, A, P) -> (memory, A, P), all on $10.
+    let cases = [
+        (0x07, 0x81, 0x01, 0, 0x02, 0x03, C),     // SLO: ASL, then ORA
+        (0x27, 0x81, 0x03, C, 0x03, 0x03, C),     // RLA: ROL, then AND
+        (0x47, 0x81, 0xFF, 0, 0x40, 0xBF, N | C), // SRE: LSR, then EOR
+        (0x67, 0x81, 0x10, 0, 0x40, 0x51, 0),     // RRA: ROR, then ADC with the rotated-out C
+        (0x67, 0x02, 0x09, D, 0x01, 0x10, D),     // RRA in decimal: 09 + 01 = 10
+        (0xC7, 0x81, 0x80, 0, 0x80, 0x80, C | Z), // DCP: DEC, then CMP
+        (0xE7, 0xFF, 0x05, C, 0x00, 0x05, C),     // ISC: INC, then SBC
+    ];
+    for (opcode, memory, a, p, stored, result, flags) in cases {
+        let (r, ram) = run(
+            &[opcode, 0x10],
+            memory,
+            Regs {
+                a,
+                p,
+                ..Regs::default()
+            },
+        );
+        assert_eq!(
+            (ram.0[0x10], r.a, r.p),
+            (stored, result, flags),
+            "{opcode:#04x}"
+        );
+    }
+}
