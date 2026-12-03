@@ -352,7 +352,7 @@ fn python_command(interpreter: &str) -> Result<String, String> {
 
 /// Exports the pinned testprogs subset into `cache` unless it is already
 /// there, then verifies its tree hash.
-fn fetch_testprogs(testprogs: &Testprogs, cache: &Path) -> Result<(), String> {
+pub(crate) fn fetch_testprogs(testprogs: &Testprogs, cache: &Path) -> Result<(), String> {
     let name = format!("vice-testprogs-r{}", testprogs.revision);
     let dir = cache.join(&name);
     if !dir.is_dir() {
