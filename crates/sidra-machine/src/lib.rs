@@ -130,6 +130,8 @@ pub struct Lines {
     pub irq_cia1: bool,
     pub nmi_cia2: bool,
     pub restore: bool,
+    /// The CIAs' TOD pin: high in the cycle of a power-line tick (see [`Config::power_line`]).
+    pub tod: bool,
     /// The byte the VIC-II left on the data bus in φ1, which unmapped I/O reads return.
     pub phi1: u8,
 }
@@ -142,6 +144,7 @@ impl Default for Lines {
             irq_cia1: false,
             nmi_cia2: false,
             restore: false,
+            tod: false,
             phi1: 0xFF,
         }
     }
@@ -198,6 +201,30 @@ pub struct Config {
     pub ram: RamInit,
     /// Lets [`Machine::cold_boot`] boot KERNAL rev 1 or an unknown KERNAL.
     pub any_kernal: bool,
+    /// The power line clocking the CIAs' TOD pin.
+    pub power_line: PowerLine,
+}
+
+/// The power-line frequency against the system clock: the machine pulses [`Lines::tod`] `hz` times
+/// every `clock_hz` cycles, spaced as evenly as whole cycles allow. VICE adds random jitter
+/// (`ciacore_inttod`); sidra stays deterministic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PowerLine {
+    pub clock_hz: u32,
+    pub hz: u32,
+}
+
+impl PowerLine {
+    /// A PAL C64 (VICE `C64_PAL_CYCLES_PER_SEC`) on a 50 Hz power line.
+    pub const PAL: Self = Self {
+        clock_hz: 985_248,
+        hz: 50,
+    };
+    /// An NTSC C64 (VICE `C64_NTSC_CYCLES_PER_SEC`, also the old NTSC's) on a 60 Hz power line.
+    pub const NTSC: Self = Self {
+        clock_hz: 1_022_730,
+        hz: 60,
+    };
 }
 
 impl Default for Config {
@@ -208,6 +235,7 @@ impl Default for Config {
             fade_cycles: FADE_CYCLES,
             ram: RamInit::default(),
             any_kernal: false,
+            power_line: PowerLine::PAL,
         }
     }
 }
@@ -359,6 +387,9 @@ pub struct Machine<V, C1, C2, S, O = ()> {
     observer: O,
     lines: Lines,
     cycle: u64,
+    power_line: PowerLine,
+    /// Power-line phase: `hz` added per cycle, a TOD pulse each time it passes `clock_hz`.
+    power_line_phase: u32,
 }
 
 /// Everything behind the bus that is not a chip.
@@ -542,6 +573,8 @@ impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> 
             observer,
             lines: Lines::default(),
             cycle: 0,
+            power_line: config.power_line,
+            power_line_phase: 0,
         })
     }
 
@@ -669,6 +702,11 @@ impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> 
 
     fn tick(&mut self) {
         let cycle = self.cycle;
+        self.power_line_phase += self.power_line.hz;
+        self.lines.tod = self.power_line_phase >= self.power_line.clock_hz;
+        if self.lines.tod {
+            self.power_line_phase -= self.power_line.clock_hz;
+        }
         self.chips.vic.tick(cycle, &mut self.lines);
         self.chips.cia1.tick(cycle, &mut self.lines);
         self.chips.cia2.tick(cycle, &mut self.lines);

@@ -466,18 +466,16 @@ fn model_delay() {
 }
 
 /// The ports read back their output bits, every input pulled high (no key pressed); the
-/// TOD clock and serial port are not modelled, their registers reading back what was
-/// written.
+/// serial port is not modelled, its register reading back what was written.
 #[test]
 fn unmodelled_registers() {
     let mut rig = Rig::new(CiaModel::Mos6526A);
     rig.write(0xDC00, 0x28);
     rig.write(0xDC02, 0x0F);
     rig.write(0xDC01, 0x00);
-    rig.write(0xDC08, 0x12);
     rig.write(0xDC0C, 0x34);
-    let regs = [0xDC00, 0xDC01, 0xDC02, 0xDC08, 0xDC0C].map(|a| rig.read(a));
-    assert_eq!(regs, [0xF8, 0xFF, 0x0F, 0x12, 0x34]);
+    let regs = [0xDC00, 0xDC01, 0xDC02, 0xDC0C].map(|a| rig.read(a));
+    assert_eq!(regs, [0xF8, 0xFF, 0x0F, 0x34]);
 }
 
 /// S5: the ICR write races (libsidplayfp `InterruptSource::set`/`isTriggered`): a mask write

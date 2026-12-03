@@ -22,8 +22,14 @@
 //!
 //! M2's T1 testprogs (VICE `CIA/*`, Lorenz) pin these latencies. The parallel ports read
 //! back their output bits, with every input pulled high (no keys), except PB6 and PB7, which
-//! timers A and B drive when their control registers select it; the TOD clock and serial port are not modelled, their registers simply store
-//! what is written.
+//! timers A and B drive when their control registers select it. The serial port is not
+//! modelled: its register simply stores what is written.
+//!
+//! The time-of-day clock follows VICE `core/ciacore.c` (`ciacore_inttod`) and libsidplayfp
+//! `src/c64/CIA/tod.cpp`, as pinned by VICE testprogs `CIA/tod` (`readme.txt`). It counts
+//! rising edges on the TOD pin ([`Lines::tod`]): a divider steps once per power-line tick and,
+//! on the tick after it reaches 4 (50 Hz, CRA bit 7 set) or 5 (60 Hz), clears and advances
+//! the BCD tenths.
 
 use crate::{Chip, Lines};
 
@@ -148,6 +154,138 @@ impl Timer {
     }
 }
 
+/// The time-of-day clock: tenths, seconds, minutes and hours (bit 7 PM), each digit a binary
+/// counter.
+#[derive(Clone, Copy)]
+struct Tod {
+    clock: [u8; 4],
+    /// What reads return: a copy of `clock`, held from a read of hours to one of tenths.
+    latch: [u8; 4],
+    latched: bool,
+    /// Write-only; at power-up 00:00:00.0 (powerup.prg).
+    alarm: [u8; 4],
+    /// Power-line ticks since the last tenth, 0 to 5.
+    divider: u8,
+    stopped: bool,
+    /// The previous TOD pin level, to see rising edges.
+    pin: bool,
+}
+
+impl Tod {
+    const fn new() -> Self {
+        Self {
+            // VICE and libsidplayfp: 01:00:00.0, "the most common value".
+            clock: [0, 0, 0, 1],
+            latch: [0, 0, 0, 1],
+            latched: false,
+            alarm: [0; 4],
+            divider: 0,
+            stopped: true,
+            pin: false,
+        }
+    }
+
+    /// One cycle with the TOD pin at `pin` and CRA `cra`; true when the time changed to the
+    /// alarm time.
+    fn clock(&mut self, pin: bool, cra: u8) -> bool {
+        let edge = pin && !self.pin;
+        self.pin = pin;
+        if !edge || self.stopped {
+            return false;
+        }
+        let matched = self.divider == if cra & 0x80 != 0 { 4 } else { 5 };
+        if !matched {
+            self.divider = (self.divider + 1) % 6;
+            return false;
+        }
+        self.divider = 0;
+        self.advance();
+        self.clock == self.alarm
+    }
+
+    /// Adds a tenth. Each digit is a binary counter compared by value, so an invalid digit
+    /// counts on within its bits (`fix-*.prg`); hours run 1 to 12, PM flipping on reaching 12.
+    fn advance(&mut self) {
+        let [ten, sec, min, hr] = self.clock;
+        let mut ts = (ten + 1) & 0x0F;
+        let (mut sl, mut sh) = (sec & 0x0F, sec >> 4 & 0x07);
+        let (mut ml, mut mh) = (min & 0x0F, min >> 4 & 0x07);
+        let (mut hl, mut hh, mut pm) = (hr & 0x0F, hr >> 4 & 0x01, hr & 0x80);
+        if ts == 10 {
+            ts = 0;
+            sl = (sl + 1) & 0x0F;
+            if sl == 10 {
+                sl = 0;
+                sh = (sh + 1) & 0x07;
+                if sh == 6 {
+                    sh = 0;
+                    ml = (ml + 1) & 0x0F;
+                    if ml == 10 {
+                        ml = 0;
+                        mh = (mh + 1) & 0x07;
+                        if mh == 6 {
+                            mh = 0;
+                            if (hh, hl) == (1, 2) || (hh, hl) == (0, 9) {
+                                hl = hh;
+                                hh ^= 1;
+                            } else {
+                                hl = (hl + 1) & 0x0F;
+                                if (hh, hl) == (1, 2) {
+                                    pm ^= 0x80;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.clock = [ts, sl | sh << 4, ml | mh << 4, hl | hh << 4 | pm];
+    }
+
+    fn read(&mut self, reg: usize) -> u8 {
+        if !self.latched {
+            self.latch = self.clock;
+        }
+        match reg {
+            0 => self.latched = false,
+            3 => self.latched = true,
+            _ => {}
+        }
+        self.latch[reg]
+    }
+
+    /// Writes the time, or the alarm when CRB bit 7 is set in `crb`; true when the write
+    /// changed a register and the time now matches the alarm (hammerfist1.prg).
+    fn write(&mut self, reg: usize, value: u8, crb: u8) -> bool {
+        let alarm = crb & 0x80 != 0;
+        let value = match reg {
+            0 => value & 0x0F,
+            1 | 2 => value & 0x7F,
+            // Writing hour 12 as time flips PM (hour-test.prg).
+            _ if !alarm && value & 0x1F == 0x12 => (value & 0x9F) ^ 0x80,
+            _ => value & 0x9F,
+        };
+        let target = if alarm {
+            &mut self.alarm
+        } else {
+            // The clock stops on writing hours and restarts, its divider cleared, on writing
+            // tenths (write-stop.prg, hzsync0/1.prg).
+            match reg {
+                0 if self.stopped => {
+                    self.divider = 0;
+                    self.stopped = false;
+                }
+                3 => self.stopped = true,
+                _ => {}
+            }
+            &mut self.clock
+        };
+        let changed = target[reg] != value;
+        target[reg] = value;
+        changed && self.clock == self.alarm
+    }
+}
+
 /// One CIA. It implements [`Chip`]: `tick` clocks the timers and drives the interrupt line
 /// chosen by [`Output`]; `read`/`write` decode the register from the address's low nibble.
 #[derive(Clone)]
@@ -157,6 +295,7 @@ pub struct Cia {
     regs: [u8; 16],
     a: Timer,
     b: Timer,
+    tod: Tod,
     /// Interrupt data: the sources that fired, bit 7 once the output was triggered.
     idr: u8,
     /// The interrupt data an ICR read latches into `idr` two cycles later.
@@ -197,6 +336,7 @@ impl Cia {
             regs: [0; 16],
             a: Timer::new(),
             b: Timer::new(),
+            tod: Tod::new(),
             idr: 0,
             idr_next: 0,
             mask: 0,
@@ -307,11 +447,15 @@ impl Chip for Cia {
         self.now = 2 * cycle;
         let a = self.a.clock();
         let b = self.b.clock();
+        let alarm = self.tod.clock(lines.tod, self.regs[0xE]);
         if a {
             self.trigger(1);
         }
         if b {
             self.trigger(2);
+        }
+        if alarm {
+            self.trigger(4);
         }
         if a {
             // CRB mode 1x counts A's underflows (CNT, which mode 11 also needs, idles high);
@@ -350,6 +494,7 @@ impl Chip for Cia {
             0x5 => (self.a.counter >> 8) as u8,
             0x6 => self.b.counter as u8,
             0x7 => (self.b.counter >> 8) as u8,
+            0x8..=0xB => self.tod.read(reg - 0x8),
             0xD => {
                 self.now = 2 * self.cycle() + 1;
                 self.last_read = self.cycle();
@@ -390,6 +535,12 @@ impl Chip for Cia {
             }
             0x6 => self.b.latch_lo(value),
             0x7 => self.b.latch_hi(value),
+            0x8..=0xB => {
+                if self.tod.write(reg - 0x8, value, self.regs[0xF]) {
+                    self.now = 2 * self.cycle() + 1;
+                    self.trigger(4);
+                }
+            }
             0xE => self.a.control(value),
             // Input select bit 6 (A's underflows) also takes B off φ2.
             0xF => self.b.control(value | (value & 0x40) >> 1),
