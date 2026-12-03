@@ -640,5 +640,6 @@ dependencies = [
  "ctrlc",
  "sha2",
  "sidra-cpu",
+ "sidra-machine",
  "toml",
 ]

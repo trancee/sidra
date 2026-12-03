@@ -143,6 +143,82 @@ fn timer_modes() {
     }
 }
 
+/// Lorenz `cia1pb6`/`cia1pb7`: with PBON (control bit 1) set, a timer drives PB6 (A) or PB7
+/// (B) whatever the port registers say. In pulse mode the bit is high only in the cycle of
+/// an underflow; in toggle mode (bit 2) it flips on each underflow, and starting a stopped
+/// timer sets it high.
+#[test]
+fn timer_outputs_on_pb6_and_pb7() {
+    const PRB: u16 = 0xDC01;
+    let mut rig = Rig::new(CiaModel::Mos6526A);
+    rig.latch_a(5);
+    rig.write(CRA, 0x02);
+    assert_eq!(
+        rig.read(PRB),
+        0xBF,
+        "a stopped pulse output is low over the pulled-up input"
+    );
+
+    rig.write(CRA, 0x03);
+    let start = rig.cycle;
+    let mut high = Vec::new();
+    for _ in 0..20 {
+        rig.next();
+        if rig.read(PRB) & 0x40 != 0 {
+            high.push(rig.cycle - start);
+        }
+    }
+    assert_eq!(high, [7, 13, 19], "pulses in the underflow cycles");
+
+    let mut rig = Rig::new(CiaModel::Mos6526A);
+    rig.latch_a(5);
+    rig.write(CRA, 0x0E);
+    assert_eq!(rig.read(PRB) & 0x40, 0, "the toggle starts low");
+    rig.write(CRA, 0x0F);
+    assert_eq!(rig.read(PRB) & 0x40, 0x40, "starting sets it high");
+    for _ in 0..7 {
+        rig.next();
+    }
+    assert_eq!(
+        rig.read(PRB) & 0x40,
+        0,
+        "the one-shot underflow flips it low"
+    );
+    rig.write(CRA, 0x0E);
+    assert_eq!(
+        rig.read(PRB) & 0x40,
+        0,
+        "writing CRA without starting keeps it low"
+    );
+    rig.write(CRA, 0x0F);
+    assert_eq!(rig.read(PRB) & 0x40, 0x40, "starting again sets it high");
+    rig.write(CRA, 0x0B);
+    assert_eq!(rig.read(PRB) & 0x40, 0x40, "PBON off: back to the port");
+
+    let mut rig = Rig::new(CiaModel::Mos6526A);
+    rig.latch_a(5);
+    rig.write(CRA, 0x07);
+    for _ in 0..7 {
+        rig.next();
+    }
+    assert_eq!(
+        rig.read(PRB) & 0x40,
+        0,
+        "a continuous underflow flips it low"
+    );
+    rig.write(CRA, 0x07);
+    assert_eq!(
+        rig.read(PRB) & 0x40,
+        0,
+        "START written to a running timer keeps it low"
+    );
+
+    let mut rig = Rig::new(CiaModel::Mos6526A);
+    rig.write(0xDC03, 0xFF);
+    rig.write(CRB, 0x07);
+    assert_eq!(rig.read(PRB), 0x80, "timer B drives PB7 over an output bit");
+}
+
 /// S2: a latch rewritten while counting takes effect at the next reload (Wizball rewrites
 /// CIA1's timer A latch four times a frame), unless it lands in the reload cycle itself,
 /// which loads it at once; a high-byte write while stopped loads the counter a cycle later.

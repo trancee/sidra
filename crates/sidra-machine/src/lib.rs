@@ -521,6 +521,11 @@ impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> 
         self.cycle
     }
 
+    /// The KERNAL ROM shows at `$E000–$FFFF` (the `$01` port's HIRAM line is high).
+    pub fn kernal_mapped(&self) -> bool {
+        self.mem.banks.kernal
+    }
+
     /// The 64K of RAM, including what lies under ROM and I/O.
     pub fn ram(&self) -> &[u8] {
         &self.mem.ram
@@ -571,16 +576,25 @@ impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> 
             other => return Err(BootError::Kernal(other)),
         }
         self.cpu.reset();
+        match self.run_until(limit, |m| m.cpu.regs.pc == IDLE_LOOP) {
+            true => Ok(()),
+            false => Err(BootError::Timeout(limit)),
+        }
+    }
+
+    /// Runs until `stop` returns true at an instruction boundary (the machine as the next
+    /// opcode fetch sees it) or `limit` cycles have passed; true when `stop` ended the run.
+    pub fn run_until(&mut self, limit: u64, mut stop: impl FnMut(&Self) -> bool) -> bool {
         let end = self.cycle + limit;
-        while self.cycle < end {
+        let mut stopped = false;
+        while self.cycle < end && !stopped {
+            // A fetch stalled by RDY stays at the boundary; `stop` sees it once.
+            let fetching = self.cpu.at_boundary();
             self.tick();
-            if self.cpu.at_boundary() && self.cpu.regs.pc == IDLE_LOOP {
-                self.chips.sid.catch_up(self.cycle);
-                return Ok(());
-            }
+            stopped = !fetching && self.cpu.at_boundary() && stop(self);
         }
         self.chips.sid.catch_up(self.cycle);
-        Err(BootError::Timeout(limit))
+        stopped
     }
 
     /// Runs `cycles` φ2 cycles.

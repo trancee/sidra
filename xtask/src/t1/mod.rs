@@ -1,12 +1,14 @@
-//! T1: CPU suites run in-process against `sidra-cpu` (spec §4).
+//! T1: CPU suites run in-process against `sidra-cpu`, and the Lorenz suite against
+//! `sidra-machine` (spec §4).
 
 pub mod dormann;
+pub mod lorenz;
 pub mod nestest;
 
 use std::path::Path;
 
-/// Runs every in-scope Dormann suite from `verification/suites.toml` and reports one line per
-/// suite, excluded ones included. The flag is false when any suite failed.
+/// Runs every in-scope Dormann suite from `verification/suites.toml`, nestest and the Lorenz
+/// suite, and reports one line per suite or program, excluded ones included. The flag is false when any suite failed.
 pub fn run(root: &Path) -> Result<(Vec<String>, bool), String> {
     let suites = crate::read_toml(&root.join("verification/suites.toml"))?;
     let dormann = suites
@@ -60,5 +62,8 @@ pub fn run(root: &Path) -> Result<(Vec<String>, bool), String> {
         e
     });
     lines.push(format!("verify t1: nestest: {nestest}"));
-    Ok((lines, ok))
+    let (lorenz, passed) =
+        lorenz::check(root).unwrap_or_else(|e| (vec![format!("verify t1: lorenz: {e}")], false));
+    lines.extend(lorenz);
+    Ok((lines, ok && passed))
 }

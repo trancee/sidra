@@ -89,7 +89,7 @@ fn store_high_page_crossing_with_rdy_low_uses_the_unanded_value_as_high_byte() {
 }
 
 #[test]
-fn ane_uses_the_rdy_constant_when_rdy_is_low_during_the_operand_fetch() {
+fn ane_uses_the_same_constant_when_rdy_is_low_during_the_operand_fetch() {
     let regs = Regs {
         a: 0x00,
         x: 0xFF,
@@ -99,12 +99,12 @@ fn ane_uses_the_rdy_constant_when_rdy_is_low_during_the_operand_fetch() {
     let (high, _) = run(&[0x8B, 0xFF], regs, NEVER);
     let (low, _) = run(&[0x8B, 0xFF], regs, 1);
 
-    assert_eq!(high.a, 0xEF);
+    assert_eq!(high.a, 0xEE);
     assert_eq!(low.a, 0xEE);
 }
 
 #[test]
-fn lxa_uses_the_rdy_constant_when_rdy_is_low_during_the_operand_fetch() {
+fn lxa_uses_the_same_constant_when_rdy_is_low_during_the_operand_fetch() {
     let regs = Regs::default();
 
     let (high, _) = run(&[0xAB, 0xFF], regs, NEVER);

@@ -230,6 +230,73 @@ fn a_boot_that_never_reaches_the_idle_loop_times_out() {
 }
 
 #[test]
+fn run_until_sees_every_instruction_boundary_and_stops_when_asked() {
+    // LDA #$41; LDX #$07; JMP $E000
+    let program = [0xA9, 0x41, 0xA2, 0x07, 0x4C, 0x00, 0xE0];
+    let mut m = machine(kernal(0x03, &program), Config::default());
+    m.cpu.reset();
+    let mut seen = Vec::new();
+    let stopped = m.run_until(100, |m| {
+        seen.push((m.cpu.regs.pc, m.cpu.regs.a));
+        m.cpu.regs.x == 0x07
+    });
+    assert!(stopped);
+    // RESET ends at $E000 after seven cycles, then LDA and LDX take two each.
+    assert_eq!(seen, [(0xE000, 0x00), (0xE002, 0x41), (0xE004, 0x41)]);
+    assert_eq!(m.cycle(), 11);
+}
+
+#[test]
+fn run_until_shows_whether_the_kernal_is_mapped() {
+    // LDA #$35; STA $01; LDA #$2F; STA $00 (HIRAM now an output, low), then JMP $E008 from
+    // the RAM beneath.
+    let program = [0xA9, 0x35, 0x85, 0x01, 0xA9, 0x2F, 0x85, 0x00];
+    let mut m = machine(kernal(0x03, &program), Config::default());
+    m.ram_mut()[0xE008..0xE00B].copy_from_slice(&[0x4C, 0x08, 0xE0]);
+    m.cpu.reset();
+    let mut seen = Vec::new();
+    m.run_until(100, |m| {
+        seen.push((m.cpu.regs.pc, m.kernal_mapped()));
+        seen.len() == 6
+    });
+    assert_eq!(
+        seen,
+        [
+            (0xE000, true),
+            (0xE002, true),
+            (0xE004, true),
+            (0xE006, true),
+            (0xE008, false),
+            (0xE008, false),
+        ]
+    );
+}
+
+#[test]
+fn run_until_gives_up_after_the_limit() {
+    let mut m = machine(kernal(0x03, &FOREVER), Config::default());
+    m.cpu.reset();
+    assert!(!m.run_until(1000, |_| false));
+    assert_eq!(m.cycle(), 1000);
+}
+
+#[test]
+fn run_until_sees_a_boundary_once_while_badlines_stall_the_fetch() {
+    // LDA #$1B; STA $D011 (display on, so badlines stall the CPU); JMP $E005 forever.
+    let program = [0xA9, 0x1B, 0x8D, 0x11, 0xD0, 0x4C, 0x05, 0xE0];
+    let mut m = machine(kernal(0x03, &program), Config::default());
+    m.cpu.reset();
+    let mut calls = Vec::new();
+    m.run_until(30_000, |m| {
+        calls.push(m.cycle());
+        false
+    });
+
+    // No instruction takes fewer than two cycles.
+    assert!(calls.windows(2).all(|w| w[1] - w[0] >= 2), "{calls:?}");
+}
+
+#[test]
 fn the_kernal_revision_is_read_from_ff80() {
     let revision = |version| kernal(version, &[]).kernal_revision();
     assert_eq!(revision(0xAA), KernalRevision::Rev1);

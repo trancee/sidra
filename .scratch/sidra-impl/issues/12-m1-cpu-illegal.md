@@ -28,7 +28,7 @@ Build test-first with the `tdd` skill (red, then green). Each criterion below is
 ## Resolution
 
 - `decode_opcode` maps every opcode except the 12 JAMs. `tests/trace.rs` has a cycle trace for all 256 opcodes, and a guard test fails if one is missing.
-- `ANE_MAGIC` (`$EF`), `LXA_MAGIC` (`$EE`) and `RDY_MAGIC` (`$EE`) live together in `crates/sidra-cpu/src/lib.rs` with one doc block citing VICE `6510core.c` and spec §3.1. M2's T1 testprogs settle the final values.
+- (Superseded by issue 23: one `MAGIC = $EE`.) `ANE_MAGIC` (`$EF`), `LXA_MAGIC` (`$EE`) and `RDY_MAGIC` (`$EE`) lived together in `crates/sidra-cpu/src/lib.rs` with one doc block citing VICE `6510core.c` and spec §3.1. M2's T1 testprogs settle the final values.
 - `Bus::rdy()` defaults to `true` and is only sampled, with no stalls yet (issue 13 adds those). It is sampled before the operand fetch for ANE/LXA, and before the fix-up dummy read (the cycle before the write) for SHA/SHX/SHY/TAS. With RDY low the `& (H+1)` is dropped. On a page crossing, the stored value also replaces the address high byte. `tests/rdy.rs` covers this with a scripted RDY bus.
 - JAM latches `halted()`. Each later cycle re-reads the byte after the opcode, so there is still one bus access per cycle.
 - RRA, ISC and DCP reuse ADC, SBC and CMP, so they inherit NMOS decimal mode. The `64doc` oracles `droradc`, `dincsbc` and `dincsbc-deccmp` pass. `sbx` and `vsbx` are `#[ignore]` (about 22 s in release) and run in the M1 gate.
