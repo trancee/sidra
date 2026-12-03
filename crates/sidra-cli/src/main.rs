@@ -6,8 +6,12 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use sidra_cpu::{Cpu, Regs};
 use sidra_machine::cia::{Cia, CiaModel, Output};
+use sidra_machine::dump::{self, Dump};
+use sidra_machine::session::{Hardware, LoadError, Overrides, Session};
+use sidra_machine::vic::Standard;
 use sidra_machine::vic::{Revision, Vic};
 use sidra_machine::{Chips, Config, Machine, PowerLine, Roms, Sid, TestOutcome};
+use sidra_sidfile::{SidFile, SidModel};
 
 /// Enough for the KERNAL's RAM test and BASIC's banner (about 2.5M cycles on PAL).
 const BOOT_LIMIT: u64 = 5_000_000;
@@ -42,6 +46,58 @@ enum Command {
         #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
         roms: PathBuf,
     },
+    /// Write a tune's SID-write stream: `sidra-dump 1`, then `<cycle> <chip> <register>
+    /// <value>` per write, with cycles counted from the load.
+    Dump {
+        /// The PSID file.
+        tune: PathBuf,
+        /// The 1-based subtune; the tune's start song by default.
+        #[arg(short, long)]
+        song: Option<u16>,
+        /// The video standard; the tune's by default (PAL if it names none).
+        #[arg(long, value_enum)]
+        clock: Option<Standard2>,
+        /// SID #1's model, which also picks the CIA; the tune's by default (6581 if it names
+        /// none).
+        #[arg(long, value_enum)]
+        model: Option<Model>,
+        /// Seconds of emulated time.
+        #[arg(long, default_value = "60", value_parser = seconds)]
+        duration: f64,
+        /// The output file; stdout by default.
+        #[arg(short)]
+        o: Option<PathBuf>,
+        /// VICE's `-sounddev dump` format: `<delta> <register> <value>`, no chip column.
+        #[arg(long)]
+        vice_compat: bool,
+        /// The System ROM directory.
+        #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
+        roms: PathBuf,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Standard2 {
+    /// PAL-B.
+    Pal,
+    /// NTSC-M.
+    Ntsc,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Model {
+    #[value(name = "6581")]
+    Mos6581,
+    #[value(name = "8580")]
+    Mos8580,
+}
+
+/// A finite, non-negative number of seconds.
+fn seconds(text: &str) -> Result<f64, String> {
+    match text.parse::<f64>() {
+        Ok(s) if s.is_finite() && s >= 0.0 => Ok(s),
+        _ => Err(format!("`{text}` is not a non-negative number of seconds")),
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -62,7 +118,8 @@ enum Clock {
     NtscOld,
 }
 
-/// Testprogs use no SID output.
+/// Testprogs and dumps use no SID output.
+#[derive(Clone)]
 struct NoSid;
 
 impl Sid for NoSid {
@@ -82,6 +139,128 @@ fn main() -> ExitCode {
             clock,
             roms,
         } => test(&prg, limit, cia, clock, &roms),
+        Command::Dump {
+            tune,
+            song,
+            clock,
+            model,
+            duration,
+            o,
+            vice_compat,
+            roms,
+        } => {
+            let overrides = Overrides {
+                standard: clock.map(|c| match c {
+                    Standard2::Pal => Standard::Pal,
+                    Standard2::Ntsc => Standard::Ntsc,
+                }),
+                sid_model: model.map(|m| match m {
+                    Model::Mos6581 => SidModel::Mos6581,
+                    Model::Mos8580 => SidModel::Mos8580,
+                }),
+                ..Overrides::default()
+            };
+            match run_dump(&tune, song, overrides, duration, vice_compat, &roms) {
+                Ok(text) => write_out(o.as_deref(), &text),
+                Err(Failure { message, code }) => {
+                    eprintln!("sidra: {message}");
+                    ExitCode::from(code)
+                }
+            }
+        }
+    }
+}
+
+/// An error message and its exit code.
+struct Failure {
+    message: String,
+    code: u8,
+}
+
+impl Failure {
+    fn invalid(message: String) -> Self {
+        Self {
+            message,
+            code: INVALID_INPUT,
+        }
+    }
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn load_roms(dir: &Path) -> Result<Roms, String> {
+    Roms::new(
+        &read(&dir.join("basic.901226-01.bin"))?,
+        &read(&dir.join("kernal.901227-03.bin"))?,
+        &read(&dir.join("characters.901225-01.bin"))?,
+    )
+    .map_err(|e| e.to_string())
+}
+
+fn run_dump(
+    path: &Path,
+    song: Option<u16>,
+    overrides: Overrides,
+    seconds: f64,
+    vice_compat: bool,
+    roms: &Path,
+) -> Result<String, Failure> {
+    let tune = SidFile::parse(&read(path).map_err(Failure::invalid)?)
+        .map_err(|e| Failure::invalid(format!("{}: {e}", path.display())))?;
+    let roms = load_roms(roms).map_err(Failure::invalid)?;
+    let hardware = Hardware::for_tune(&tune, overrides);
+    let clock_hz = match hardware.standard {
+        Standard::Pal => PowerLine::PAL.clock_hz,
+        Standard::Ntsc => PowerLine::NTSC.clock_hz,
+    };
+    let song = song.unwrap_or(tune.start_song);
+    let config = Config::default();
+    let mut session = Session::new(roms, config, hardware, NoSid, Dump::default(), &tune, song)
+        .map_err(|e| match e {
+            LoadError::Driver(_) => Failure::invalid(format!("{}: {e}", path.display())),
+            _ => Failure {
+                message: e.to_string(),
+                code: 1,
+            },
+        })?;
+    let length = (seconds * f64::from(clock_hz)).round() as u64;
+    let start = session.machine().cycle();
+    session.machine_mut().run(length);
+    let records: Vec<_> = session
+        .machine()
+        .observer()
+        .0
+        .iter()
+        .filter(|r| r.cycle >= start)
+        .map(|r| dump::Record {
+            cycle: r.cycle - start,
+            ..*r
+        })
+        .collect();
+    let mut text = String::new();
+    let written = if vice_compat {
+        dump::write_vice(&records, &mut text)
+    } else {
+        dump::write(&records, &mut text)
+    };
+    written.expect("writing to a String cannot fail");
+    Ok(text)
+}
+
+fn write_out(path: Option<&Path>, text: &str) -> ExitCode {
+    let written = match path {
+        Some(path) => std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display())),
+        None => std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes())
+            .map_err(|e| format!("stdout: {e}")),
+    };
+    match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("sidra: {e}");
+            ExitCode::from(1)
+        }
     }
 }
 
@@ -113,14 +292,8 @@ fn run_test(
     clock: Clock,
     roms: &Path,
 ) -> Result<TestOutcome, String> {
-    let read = |path: &Path| std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
     let prg = read(prg)?;
-    let roms = Roms::new(
-        &read(&roms.join("basic.901226-01.bin"))?,
-        &read(&roms.join("kernal.901227-03.bin"))?,
-        &read(&roms.join("characters.901225-01.bin"))?,
-    )
-    .map_err(|e| e.to_string())?;
+    let roms = load_roms(roms)?;
     let model = match cia {
         CiaArg::Old => CiaModel::Mos6526,
         CiaArg::New => CiaModel::Mos6526A,
