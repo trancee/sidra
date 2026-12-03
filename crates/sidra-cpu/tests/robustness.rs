@@ -1,9 +1,11 @@
-//! S1/S3: JAM opcodes halt observably, every other opcode completes, and no input panics.
+//! S1/S3: JAM opcodes halt observably, every other opcode completes, and no input or line
+//! activity panics.
 
 use proptest::prelude::*;
 use sidra_cpu::{Bus, Cpu, Regs};
 
-struct Ram(Vec<u8>, Vec<u16>);
+/// Memory, the address of every access, and the lines: bit 0 IRQ, bit 1 NMI, bit 2 RDY low.
+struct Ram(Vec<u8>, Vec<u16>, u8);
 
 impl Bus for Ram {
     fn read(&mut self, addr: u16) -> u8 {
@@ -15,12 +17,31 @@ impl Bus for Ram {
         self.1.push(addr);
         self.0[addr as usize] = value;
     }
+
+    fn irq(&self) -> bool {
+        self.2 & 1 != 0
+    }
+
+    fn nmi(&self) -> bool {
+        self.2 & 2 != 0
+    }
+
+    fn rdy(&self) -> bool {
+        self.2 & 4 == 0
+    }
+}
+
+fn xorshift(state: &mut u64) -> u64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    *state
 }
 
 #[test]
 fn jam_halts_and_keeps_reading_the_next_address() {
     // $02 is a JAM opcode (docs/64doc.txt).
-    let mut ram = Ram(vec![0; 0x10000], Vec::new());
+    let mut ram = Ram(vec![0; 0x10000], Vec::new(), 0);
     ram.0[0x0200] = 0x02;
     let mut cpu = Cpu::new(Regs {
         pc: 0x0200,
@@ -38,7 +59,7 @@ fn jam_halts_and_keeps_reading_the_next_address() {
 
 #[test]
 fn implemented_opcode_does_not_halt() {
-    let mut ram = Ram(vec![0xEA; 0x10000], Vec::new());
+    let mut ram = Ram(vec![0xEA; 0x10000], Vec::new(), 0);
     let mut cpu = Cpu::new(Regs::default());
 
     for _ in 0..10 {
@@ -52,24 +73,20 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
     #[test]
-    fn any_memory_and_registers_step_without_panicking(
+    fn any_memory_registers_and_lines_step_without_panicking(
         seed in any::<u64>(),
         a in any::<u8>(), x in any::<u8>(), y in any::<u8>(),
         s in any::<u8>(), p in any::<u8>(), pc in any::<u16>(),
     ) {
         let mut state = seed | 1;
-        let memory = (0..0x10000)
-            .map(|_| {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                state as u8
-            })
-            .collect();
-        let mut ram = Ram(memory, Vec::new());
+        let memory = (0..0x10000).map(|_| xorshift(&mut state) as u8).collect();
+        let mut ram = Ram(memory, Vec::new(), 0);
         let mut cpu = Cpu::new(Regs { a, x, y, s, p, pc });
 
         for _ in 0..1000 {
+            // Each line is active about one cycle in eight.
+            let r = xorshift(&mut state);
+            ram.2 = u8::from(r & 7 == 0) | u8::from(r >> 3 & 7 == 0) << 1 | u8::from(r >> 6 & 7 == 0) << 2;
             cpu.step(&mut ram);
         }
 
@@ -86,7 +103,7 @@ const JAM: [u8; 12] = [
 #[test]
 fn every_opcode_but_jam_completes_without_halting() {
     for opcode in (0..=255).filter(|o| !JAM.contains(o)) {
-        let mut ram = Ram(vec![0xEA; 0x10000], Vec::new());
+        let mut ram = Ram(vec![0xEA; 0x10000], Vec::new(), 0);
         ram.0[0x0200] = opcode;
         let mut cpu = Cpu::new(Regs {
             pc: 0x0200,
