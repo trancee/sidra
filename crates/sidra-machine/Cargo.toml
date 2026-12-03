@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 sidra-cpu = { path = "../sidra-cpu" }
+sidra-sidfile = { path = "../sidra-sidfile" }
 
 [[bench]]
 name = "observer"
