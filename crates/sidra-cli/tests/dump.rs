@@ -36,7 +36,9 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 /// A two-song PSID at `$1000`. Init writes the song index to `$D418` and clears a counter;
-/// play counts it up and writes it to `$D401`. `cia` selects CIA timing for every song.
+/// play counts it up, writes it to `$D401` and takes a cycle longer on odd counts, so its
+/// interrupts meet the driver's idle loop at changing phases. `cia` selects CIA timing for
+/// every song.
 fn tune(dir: &Path, cia: bool) -> PathBuf {
     let mut b = vec![0; 0x7C];
     b[..4].copy_from_slice(b"PSID");
@@ -56,8 +58,10 @@ fn tune(dir: &Path, cia: bool) -> PathBuf {
     b.extend([0x00, 0x10]); // load address
     // init: STA $D418; LDA #0; STA $F0; RTS
     b.extend([0x8D, 0x18, 0xD4, 0xA9, 0x00, 0x85, 0xF0, 0x60, 0xEA, 0xEA]);
-    // play: INC $F0; LDA $F0; STA $D401; RTS
-    b.extend([0xE6, 0xF0, 0xA5, 0xF0, 0x8D, 0x01, 0xD4, 0x60]);
+    // play: INC $F0; LDA $F0; STA $D401; AND #1; BNE +0; RTS
+    b.extend([
+        0xE6, 0xF0, 0xA5, 0xF0, 0x8D, 0x01, 0xD4, 0x29, 0x01, 0xD0, 0x00, 0x60,
+    ]);
     let path = dir.join(if cia { "cia.sid" } else { "vbi.sid" });
     std::fs::write(&path, b).unwrap();
     path
@@ -86,12 +90,12 @@ fn stdout(output: Output) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-/// Checks `records` are init's write of `song - 1` to `$D418` within 200 cycles of the load,
-/// then plays writing 1, 2, 3… to `$D401` one `frame` apart (±3 cycles of IRQ jitter), until
-/// within a frame of `length`, and nothing after it.
+/// Checks `records` are init's write of `song - 1` to `$D418` within a frame of the load (the
+/// driver syncs to the raster first), then plays writing 1, 2, 3… to `$D401` one `frame` apart
+/// (±3 cycles of IRQ jitter), until within a frame of `length`, and nothing after it.
 fn assert_init_then_plays(records: &[Record], song: u8, frame: u64, length: u64) {
     let init = records[0];
-    assert!(init.cycle < 200, "init wrote at +{}", init.cycle);
+    assert!(init.cycle < frame, "init wrote at +{}", init.cycle);
     assert_eq!((init.chip, init.reg, init.value), (0, 24, song - 1));
     let plays = &records[1..];
     for (n, play) in plays.iter().enumerate() {

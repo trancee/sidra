@@ -182,7 +182,7 @@ fn the_dump_observer_keeps_every_sid_write_with_its_chip_and_cycle() {
     )
     .unwrap();
     let loaded = session.machine().cycle();
-    session.machine_mut().run(1_000);
+    session.machine_mut().run(40_000);
     let records = &session.machine().observer().0;
     let writes: Vec<_> = records.iter().map(|r| (r.chip, r.reg, r.value)).collect();
     assert_eq!(writes, [(0, 24, 15), (0, 4, 0x21)]);
