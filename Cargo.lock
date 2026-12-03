@@ -593,6 +593,7 @@ name = "sidra-machine"
 version = "0.0.0"
 dependencies = [
  "sidra-cpu",
+ "sidra-sidfile",
 ]
 
 [[package]]

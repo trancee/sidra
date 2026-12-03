@@ -69,6 +69,17 @@ pub enum PanMode {
     Spread,
 }
 
+/// Where a player may put its driver (`startPage`/`pageLength`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Relocation {
+    /// The tune writes nothing outside its load range, so any page around it is free (and v1).
+    Clean,
+    /// No page is free.
+    NoFreePage,
+    /// `count` free pages from page `start`, as the header gives them.
+    Pages { start: u8, count: u8 },
+}
+
 /// One SID chip the tune uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Chip {
@@ -94,6 +105,7 @@ pub struct SidFile {
     pub video_standard: VideoStandard,
     /// SID 1 at `$D400` first, then the extra SIDs.
     pub chips: Vec<Chip>,
+    pub relocation: Relocation,
     /// Standard for v1–v4.
     pub pan_layout: PanLayout,
     /// Direct for v1–v4.
@@ -268,6 +280,14 @@ impl SidFile {
             return Err(Error::BadStartSong(start_song));
         }
         let flags = if version >= 2 { word(0x76) } else { 0 };
+        let relocation = match if version >= 2 { bytes[0x78] } else { 0 } {
+            0x00 => Relocation::Clean,
+            0xFF => Relocation::NoFreePage,
+            start => Relocation::Pages {
+                start,
+                count: bytes[0x79],
+            },
+        };
         if flags & 1 != 0 {
             return Err(Error::MusData);
         }
@@ -427,6 +447,7 @@ impl SidFile {
             },
             chips,
             pan_layout,
+            relocation,
             pan_mode,
             name,
             author,

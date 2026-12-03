@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use sidra_sidfile::{
-    Chip, Error, Format, PanLayout, PanMode, SidFile, SidModel, Speed, VideoStandard, Warning,
+    Chip, Error, Format, PanLayout, PanMode, Relocation, SidFile, SidModel, Speed, VideoStandard,
+    Warning,
 };
 
 /// A valid PSID header of `version` loading 16 `RTS` bytes at `$1000`; init `$1000`, play `$1003`.
@@ -684,5 +685,35 @@ fn v5_metadata_falls_back_to_32_byte_fields_unless_all_three_strings_are_found()
     assert_eq!(
         metadata(5, &unterminated_author),
         texts("Name", &"A".repeat(32), &"A".repeat(32))
+    );
+}
+
+#[test]
+fn start_page_and_page_length_give_the_driver_relocation_range() {
+    let relocation = |version, start: u8, pages: u8| {
+        let mut b = psid(version);
+        if version > 1 {
+            b[0x78] = start;
+            b[0x79] = pages;
+        }
+        SidFile::parse(&b).unwrap().relocation
+    };
+
+    assert_eq!(relocation(1, 0, 0), Relocation::Clean);
+    assert_eq!(relocation(2, 0x00, 0), Relocation::Clean);
+    assert_eq!(relocation(2, 0xFF, 0), Relocation::NoFreePage);
+    assert_eq!(
+        relocation(4, 0x1E, 0x21),
+        Relocation::Pages {
+            start: 0x1E,
+            count: 0x21
+        }
+    );
+    assert_eq!(
+        relocation(5, 0x04, 0x00),
+        Relocation::Pages {
+            start: 0x04,
+            count: 0
+        }
     );
 }

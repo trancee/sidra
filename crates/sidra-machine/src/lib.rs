@@ -5,6 +5,7 @@
 extern crate alloc;
 
 pub mod cia;
+pub mod psid;
 pub mod vic;
 
 use core::fmt;
