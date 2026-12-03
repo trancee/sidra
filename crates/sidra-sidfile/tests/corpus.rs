@@ -1,13 +1,16 @@
 //! `SidFile::parse` against the corpus in `files/` (not committed; see `files/corpus.sha256`).
 //! Expected values come from `sidplayfp -v` (libsidplayfp 2.16.1): addresses, songs and SID
-//! addresses, and strings (`sidplayfp` prints ASCII, so accented letters come from `xxd`); the header flags (clock, models) and the start song are read with `xxd`.
+//! addresses, and strings (`sidplayfp` prints ASCII, so accented letters come from `xxd`); the
+//! header flags (clock, models) and the start song are read with `xxd`.
+//! `sidplayfp` cannot render the v5 file, so its row comes from `xxd` alone; its payload length
+//! matches its v4 original's.
 
 use std::path::PathBuf;
 
 use sidra_sidfile::Format::{Psid, Rsid};
 use sidra_sidfile::SidModel::{Mos6581, Mos8580};
 use sidra_sidfile::VideoStandard::{Pal, Unknown};
-use sidra_sidfile::{Format, SidFile, SidModel, VideoStandard};
+use sidra_sidfile::{Format, PanLayout, PanMode, SidFile, SidModel, VideoStandard};
 
 struct Row {
     path: &'static str,
@@ -427,6 +430,22 @@ const CORPUS: &[Row] = &[
         released: "1987 Ocean",
         payload: 0x2080,
     },
+    Row {
+        path: "v5/Devils_ReSIDence_3SID_v5_LCR.sid",
+        format: Psid,
+        version: 5,
+        load: 0x1000,
+        init: 0x1000,
+        play: 0x1003,
+        songs: 1,
+        start: 1,
+        video: Pal,
+        chips: &[(0xD400, Mos6581), (0xD420, Mos6581), (0xD440, Mos6581)],
+        name: "Devil's ReSIDence",
+        author: "Pigu",
+        released: "2017 Pigu",
+        payload: 0x396C,
+    },
 ];
 
 #[test]
@@ -474,4 +493,17 @@ fn every_corpus_file_parses_to_its_header_fields() {
             row.path
         );
     }
+}
+
+#[test]
+#[ignore = "needs files/"]
+fn the_v5_test_file_pans_its_three_sids_l_c_r_directly() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../files/v5/Devils_ReSIDence_3SID_v5_LCR.sid");
+    let tune = SidFile::parse(&std::fs::read(path).unwrap()).unwrap();
+
+    assert_eq!(
+        (tune.pan_layout, tune.pan_mode),
+        (PanLayout::Lcr, PanMode::Direct)
+    );
 }

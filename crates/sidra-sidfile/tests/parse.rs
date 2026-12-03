@@ -1,7 +1,11 @@
 //! `SidFile::parse` against synthetic headers, one format rule at a time
 //! (`docs/SID_file_format_v5.txt`).
 
-use sidra_sidfile::{Chip, Error, Format, SidFile, SidModel, Speed, VideoStandard};
+use std::time::Duration;
+
+use sidra_sidfile::{
+    Chip, Error, Format, PanLayout, PanMode, SidFile, SidModel, Speed, VideoStandard, Warning,
+};
 
 /// A valid PSID header of `version` loading 16 `RTS` bytes at `$1000`; init `$1000`, play `$1003`.
 fn psid(version: u16) -> Vec<u8> {
@@ -161,8 +165,8 @@ fn a_file_without_the_psid_or_rsid_magic_is_rejected() {
 }
 
 #[test]
-fn versions_outside_1_to_4_are_unsupported() {
-    for version in [0_u16, 5, 6, 0xFFFF] {
+fn versions_outside_1_to_5_are_unsupported() {
+    for version in [0_u16, 6, 0xFFFF] {
         let mut b = psid(4);
         b[0x04..0x06].copy_from_slice(&version.to_be_bytes());
 
@@ -409,9 +413,276 @@ fn errors_say_what_is_wrong() {
             Error::RsidBasicWithInit(0x0801),
             "a C64 BASIC RSID sets init address $0801 instead of 0",
         ),
+        (
+            Error::BadMultiSidConfig {
+                config: 0x72,
+                start: 0x00,
+            },
+            "invalid multi-SID configuration $72 with start $00",
+        ),
+        (
+            Error::TooManySids(7),
+            "7 SIDs do not fit the address configuration",
+        ),
+        (
+            Error::FmOpl,
+            "FM OPL (SFX Sound Expander) tunes are not supported",
+        ),
         (Error::Truncated, "truncated SID file"),
     ];
     for (error, message) in cases {
         assert_eq!(error.to_string(), message);
     }
+}
+
+fn v5_sids(multi_sid_config: u8, start: u8) -> Result<Vec<u16>, Error> {
+    let mut b = psid(5);
+    b[0x7A] = multi_sid_config;
+    b[0x7B] = start;
+    SidFile::parse(&b).map(|t| addresses(&t))
+}
+
+#[test]
+fn each_v5_address_config_steps_from_d400_and_jumps_from_d7e0_to_de00() {
+    let expected: [&[u16]; 7] = [
+        &[
+            0xD400, 0xD420, 0xD440, 0xD460, 0xD480, 0xD4A0, 0xD4C0, 0xD4E0, 0xD500, 0xD520, 0xD540,
+            0xD560, 0xD580, 0xD5A0, 0xD5C0,
+        ],
+        &[
+            0xD400, 0xD440, 0xD480, 0xD4C0, 0xD500, 0xD540, 0xD580, 0xD5C0, 0xD600, 0xD640, 0xD680,
+            0xD6C0, 0xD700, 0xD740, 0xD780,
+        ],
+        &[
+            0xD400, 0xD480, 0xD500, 0xD580, 0xD600, 0xD680, 0xD700, 0xD780, 0xDE00, 0xDE80, 0xDF00,
+            0xDF80,
+        ],
+        &[0xD400, 0xD500, 0xD600, 0xD700, 0xDE00, 0xDF00],
+        &[
+            0xD400, 0xD420, 0xD480, 0xD4A0, 0xD500, 0xD520, 0xD580, 0xD5A0, 0xD600, 0xD620, 0xD680,
+            0xD6A0, 0xD700, 0xD720, 0xD780,
+        ],
+        &[
+            0xD400, 0xD420, 0xD500, 0xD520, 0xD600, 0xD620, 0xD700, 0xD720, 0xDE00, 0xDE20, 0xDF00,
+            0xDF20,
+        ],
+        &[0xD400, 0xD500, 0xDE00, 0xDF00],
+    ];
+    for (config, sids) in (0_u8..).zip(expected) {
+        let count = sids.len() as u8;
+        assert_eq!(
+            v5_sids(config << 4 | count, 0).as_deref(),
+            Ok(sids),
+            "config {config}"
+        );
+    }
+}
+
+#[test]
+fn an_invalid_v5_multi_sid_config_is_rejected() {
+    let bad = |config, start| Err(Error::BadMultiSidConfig { config, start });
+
+    assert_eq!(v5_sids(0x00, 0x00), Ok(vec![0xD400]));
+    assert_eq!(v5_sids(0x01, 0x00), bad(0x01, 0x00));
+    assert_eq!(v5_sids(0x10, 0x00), bad(0x10, 0x00));
+    assert_eq!(v5_sids(0x00, 0x42), bad(0x00, 0x42));
+    assert_eq!(v5_sids(0x72, 0x00), bad(0x72, 0x00));
+    assert_eq!(v5_sids(0xF2, 0x00), bad(0xF2, 0x00));
+    assert_eq!(v5_sids(0x37, 0x00), Err(Error::TooManySids(7)));
+    assert_eq!(v5_sids(0x6F, 0x00), Err(Error::TooManySids(15)));
+}
+
+#[test]
+fn a_v5_start_byte_moves_sid_2_and_the_steps_continue_from_there() {
+    assert_eq!(v5_sids(0x33, 0xE0), Ok(vec![0xD400, 0xDE00, 0xDF00]));
+    assert_eq!(v5_sids(0x34, 0xE0), Err(Error::TooManySids(4)));
+    assert_eq!(
+        v5_sids(0x04, 0x60),
+        Ok(vec![0xD400, 0xD600, 0xD620, 0xD640])
+    );
+    assert_eq!(
+        v5_sids(0x44, 0x50),
+        Ok(vec![0xD400, 0xD500, 0xD520, 0xD580])
+    );
+    assert_eq!(v5_sids(0x03, 0x7E), Ok(vec![0xD400, 0xD7E0, 0xDE00]));
+    assert_eq!(v5_sids(0x03, 0x7C), Ok(vec![0xD400, 0xD7C0, 0xD7E0]));
+    assert_eq!(v5_sids(0x03, 0xFC), Ok(vec![0xD400, 0xDFC0, 0xDFE0]));
+    for invalid in [0x40, 0x43, 0x80, 0xFF] {
+        assert_eq!(
+            v5_sids(0x03, invalid),
+            Ok(vec![0xD400, 0xD420, 0xD440]),
+            "{invalid:#04X}"
+        );
+    }
+}
+
+#[test]
+fn v5_flags_bits_6_to_9_are_panning_and_bits_4_and_5_model_every_sid() {
+    let tune = |version, flags: u16| {
+        let mut b = psid(version);
+        b[0x76..0x78].copy_from_slice(&flags.to_be_bytes());
+        b[0x7A] = if version == 5 { 0x03 } else { 0x42 };
+        SidFile::parse(&b).unwrap()
+    };
+    let layouts = [
+        PanLayout::Standard,
+        PanLayout::Lcr,
+        PanLayout::CenterFirst,
+        PanLayout::FullyCentered,
+    ];
+    let modes = [
+        PanMode::Direct,
+        PanMode::Reverse,
+        PanMode::Group,
+        PanMode::Spread,
+    ];
+
+    for (bits, layout) in (0_u16..).zip(layouts) {
+        for (mode_bits, mode) in (0_u16..).zip(modes) {
+            let v5 = tune(5, mode_bits << 8 | bits << 6 | 0b10 << 4);
+            assert_eq!((v5.pan_layout, v5.pan_mode), (layout, mode));
+            assert!(v5.chips.iter().all(|c| c.model == SidModel::Mos8580));
+        }
+    }
+    let v4 = tune(4, 0b11_11 << 6);
+    assert_eq!(
+        (v4.pan_layout, v4.pan_mode),
+        (PanLayout::Standard, PanMode::Direct)
+    );
+}
+
+#[test]
+fn a_v5_tune_that_needs_an_fm_opl_chip_is_rejected() {
+    let with_bit_11 = |version| {
+        let mut b = psid(version);
+        b[0x76] = 0b1000;
+        SidFile::parse(&b).map(|t| t.version)
+    };
+
+    assert_eq!(with_bit_11(5), Err(Error::FmOpl));
+    assert_eq!(with_bit_11(4), Ok(4));
+}
+
+fn with_song_lengths(version: u16, table: &[u8]) -> SidFile {
+    let mut b = psid(version);
+    b[0x0E..0x10].copy_from_slice(&((table.len() / 4) as u16).to_be_bytes());
+    b[0x76] = 0b100;
+    b.extend(table);
+    SidFile::parse(&b).unwrap()
+}
+
+#[test]
+fn an_embedded_v5_song_length_table_is_read_and_stripped_from_the_payload() {
+    let ms = |m: u64, s: u64, ms: u64| Some(Duration::from_millis((m * 60 + s) * 1000 + ms));
+    let table = [
+        0x02, 0x44, 0x05, 0x54, 0x01, 0x16, 0x08, 0x10, 0x99, 0x59, 0x09, 0x99,
+    ];
+
+    let tune = with_song_lengths(5, &table);
+    assert_eq!(
+        tune.song_lengths,
+        Some(vec![ms(2, 44, 554), ms(1, 16, 810), ms(99, 59, 999)])
+    );
+    assert_eq!(tune.payload, [0x60; 16]);
+    assert_eq!(tune.warnings, []);
+
+    let v4 = with_song_lengths(4, &table);
+    assert_eq!((v4.song_lengths, v4.payload.len()), (None, 28));
+    let mut without_bit_10 = psid(5);
+    without_bit_10.extend(table);
+    let v5 = SidFile::parse(&without_bit_10).unwrap();
+    assert_eq!((v5.song_lengths, v5.payload.len()), (None, 28));
+}
+
+#[test]
+fn a_malformed_song_length_is_unknown_and_warned_about_but_still_stripped() {
+    let ok = [0x00, 0x30, 0x00, 0x00];
+    let mut table = Vec::new();
+    for bad in [
+        [0xA0, 0x00, 0x00, 0x00],
+        [0x0A, 0x00, 0x00, 0x00],
+        [0x00, 0x60, 0x00, 0x00],
+        [0x00, 0x0A, 0x00, 0x00],
+        [0x00, 0x00, 0x10, 0x00],
+        [0x00, 0x00, 0x0A, 0x00],
+        [0x00, 0x00, 0x00, 0xA0],
+        [0x00, 0x00, 0x00, 0x0A],
+    ] {
+        table.extend(ok);
+        table.extend(bad);
+    }
+
+    let tune = with_song_lengths(5, &table);
+
+    let lengths = tune.song_lengths.unwrap();
+    let thirty_seconds = Some(Duration::from_secs(30));
+    assert!(lengths.iter().step_by(2).all(|&l| l == thirty_seconds));
+    assert!(lengths.iter().skip(1).step_by(2).all(Option::is_none));
+    let malformed = (1..=8).map(|i| Warning::MalformedSongLength { song: 2 * i });
+    assert_eq!(tune.warnings, malformed.collect::<Vec<_>>());
+    assert_eq!(tune.payload, [0x60; 16]);
+}
+
+#[test]
+fn a_song_length_table_needs_c64_data_before_it() {
+    let tune = |payload: usize| {
+        let mut b = psid(5);
+        b.resize(0x7C + payload, 0x00);
+        b[0x0E..0x10].copy_from_slice(&5_u16.to_be_bytes());
+        b[0x76] = 0b100;
+        SidFile::parse(&b)
+    };
+
+    assert_eq!(tune(19), Err(Error::Truncated));
+    assert_eq!(tune(20), Err(Error::EmptyPayload));
+    assert_eq!(tune(21).map(|t| t.payload.len()), Ok(1));
+}
+
+fn metadata(version: u16, area: &[u8]) -> (String, String, String) {
+    let mut b = psid(version);
+    b[0x16..0x16 + area.len()].copy_from_slice(area);
+    let tune = SidFile::parse(&b).unwrap();
+    (tune.name, tune.author, tune.released)
+}
+
+fn texts(name: &str, author: &str, released: &str) -> (String, String, String) {
+    (name.into(), author.into(), released.into())
+}
+
+#[test]
+fn v5_metadata_strings_may_run_past_32_bytes_separated_by_null_padding() {
+    let packed = b"A title that is longer than 32 bytes\0Author\0\0\0Released";
+
+    assert_eq!(
+        metadata(5, packed),
+        texts("A title that is longer than 32 bytes", "Author", "Released")
+    );
+    assert_eq!(
+        metadata(4, packed),
+        texts("A title that is longer than 32 b", "ytes", "")
+    );
+    let full = [&[b'N'; 40][..], b"\0", &[b'A'; 10], b"\0", &[b'R'; 44]].concat();
+    assert_eq!(
+        metadata(5, &full),
+        texts(&"N".repeat(40), &"A".repeat(10), &"R".repeat(44))
+    );
+}
+
+#[test]
+fn v5_metadata_falls_back_to_32_byte_fields_unless_all_three_strings_are_found() {
+    let mut area = [0; 96];
+    area[..32].copy_from_slice(b"TitleThatIsExactly32OfCharacters");
+    area[32..38].copy_from_slice(b"Author");
+    area[64..72].copy_from_slice(b"Released");
+    let fixed = texts("TitleThatIsExactly32OfCharacters", "Author", "Released");
+    assert_eq!(metadata(5, &area), fixed);
+
+    let no_author = b"Name\0\0\0";
+    assert_eq!(metadata(5, no_author), texts("Name", "", ""));
+    let mut unterminated_author = [b'A'; 96];
+    unterminated_author[..5].copy_from_slice(b"Name\0");
+    assert_eq!(
+        metadata(5, &unterminated_author),
+        texts("Name", &"A".repeat(32), &"A".repeat(32))
+    );
 }

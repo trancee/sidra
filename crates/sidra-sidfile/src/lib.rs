@@ -9,6 +9,7 @@ extern crate alloc;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
+use core::time::Duration;
 
 /// Whether a tune runs in a player environment or on a fully booted C64.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +47,28 @@ pub enum Speed {
     Cia,
 }
 
+/// The v5 stereo arrangement hint (flags bits 6–7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanLayout {
+    /// Alternate L and R; one SID is centred.
+    Standard,
+    /// Alternate L, C and R; one SID is centred.
+    Lcr,
+    /// Centre the first SIDs, then alternate L and R.
+    CenterFirst,
+    /// Every SID in the centre.
+    FullyCentered,
+}
+
+/// How the v5 [`PanLayout`] is applied (flags bits 8–9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanMode {
+    Direct,
+    Reverse,
+    Group,
+    Spread,
+}
+
 /// One SID chip the tune uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Chip {
@@ -71,14 +94,30 @@ pub struct SidFile {
     pub video_standard: VideoStandard,
     /// SID 1 at `$D400` first, then the extra SIDs.
     pub chips: Vec<Chip>,
+    /// Standard for v1–v4.
+    pub pan_layout: PanLayout,
+    /// Direct for v1–v4.
+    pub pan_mode: PanMode,
     pub name: String,
     pub author: String,
     pub released: String,
-    /// The C64 data, without a load-address prefix.
+    /// The C64 data, without a load-address prefix or song-length table.
     pub payload: Vec<u8>,
+    /// The v5 embedded song lengths, one per song; `None` for a malformed entry.
+    pub song_lengths: Option<Vec<Option<Duration>>>,
+    /// Problems that did not stop the file from being accepted.
+    pub warnings: Vec<Warning>,
     speed: u32,
     /// Speed bits repeat every 32 songs instead of bit 31 covering the rest.
     speed_wraps: bool,
+}
+
+/// A problem in an accepted SID file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Warning {
+    /// The embedded length of this 1-based song is not valid BCD `MM:SS.mmm`, so it is unknown.
+    MalformedSongLength { song: u16 },
 }
 
 /// Why a SID file was rejected.
@@ -87,7 +126,7 @@ pub struct SidFile {
 pub enum Error {
     /// The file does not start with `PSID` or `RSID`.
     NotASidFile,
-    /// Only versions 1–4 are read.
+    /// Only versions 1–5 are read (2–5 for RSID).
     UnsupportedVersion(u16),
     /// The data offset is not the header size of the version (`$76` for v1, `$7C` after).
     BadDataOffset(u16),
@@ -111,6 +150,13 @@ pub enum Error {
     RsidInitInRomOrIo(u16),
     /// An RSID with the C64 BASIC flag sets an init address instead of 0.
     RsidBasicWithInit(u16),
+    /// A v5 multiSidConfig (`+7A`) or sidAddressConfigStart (`+7B`) that no configuration
+    /// allows: one SID, an address configuration above 6, or either field set for a single SID.
+    BadMultiSidConfig { config: u8, start: u8 },
+    /// The v5 address configuration runs out of addresses before this many SIDs.
+    TooManySids(u8),
+    /// A v5 tune needs an FM OPL chip (SFX Sound Expander, flags bit 11).
+    FmOpl,
     /// The file ends inside the header or before its payload.
     Truncated,
 }
@@ -140,6 +186,12 @@ impl fmt::Display for Error {
                     "a C64 BASIC RSID sets init address ${a:04X} instead of 0"
                 )
             }
+            Self::BadMultiSidConfig { config, start } => write!(
+                f,
+                "invalid multi-SID configuration ${config:02X} with start ${start:02X}"
+            ),
+            Self::TooManySids(n) => write!(f, "{n} SIDs do not fit the address configuration"),
+            Self::FmOpl => f.write_str("FM OPL (SFX Sound Expander) tunes are not supported"),
             Self::Truncated => f.write_str("truncated SID file"),
         }
     }
@@ -148,6 +200,17 @@ impl fmt::Display for Error {
 impl core::error::Error for Error {}
 
 const SID_1: u16 = 0xD400;
+
+/// The address steps of each v5 multiSidConfig address configuration, applied cyclically.
+const V5_STEPS: [&[u32]; 7] = [
+    &[0x20],
+    &[0x40],
+    &[0x80],
+    &[0x100],
+    &[0x20, 0x60],
+    &[0x20, 0xE0],
+    &[0x100, 0x300],
+];
 
 impl SidFile {
     /// The play-routine timing of 1-based `song`.
@@ -178,7 +241,7 @@ impl SidFile {
         }
         let version = word(4);
         let first = if format == Format::Rsid { 2 } else { 1 };
-        if !(first..=4).contains(&version) {
+        if !(first..=5).contains(&version) {
             return Err(Error::UnsupportedVersion(version));
         }
         let data_offset = word(6);
@@ -208,6 +271,41 @@ impl SidFile {
         if flags & 1 != 0 {
             return Err(Error::MusData);
         }
+        if version == 5 && flags & 0x0800 != 0 {
+            return Err(Error::FmOpl);
+        }
+        let (name, author, released) = (version == 5)
+            .then(|| packed_metadata(&bytes[0x16..0x76]))
+            .flatten()
+            .unwrap_or_else(|| {
+                (
+                    text(&bytes[0x16..0x36]),
+                    text(&bytes[0x36..0x56]),
+                    text(&bytes[0x56..0x76]),
+                )
+            });
+        let mut warnings = Vec::new();
+        let song_lengths = if version == 5 && flags & 0x0400 != 0 {
+            let Some(split) = data.len().checked_sub(usize::from(songs) * 4) else {
+                return Err(Error::Truncated);
+            };
+            let (c64, table) = data.split_at(split);
+            data = c64;
+            Some(
+                (1..)
+                    .zip(table.as_chunks::<4>().0)
+                    .map(|(song, entry)| {
+                        let length = song_length(entry);
+                        if length.is_none() {
+                            warnings.push(Warning::MalformedSongLength { song });
+                        }
+                        length
+                    })
+                    .collect(),
+            )
+        } else {
+            None
+        };
         if load_address == 0 {
             let prefix = data.get(..2).ok_or(Error::Truncated)?;
             load_address = u16::from_le_bytes([prefix[0], prefix[1]]);
@@ -248,22 +346,71 @@ impl SidFile {
             address: SID_1,
             model: first,
         }]);
-        let mut second = None;
-        for (at, shift, since) in [(0x7A, 6, 3), (0x7B, 8, 4)] {
-            let page = if version >= since { bytes[at] } else { 0 };
-            let valid = page % 2 == 0 && matches!(page, 0x42..=0x7E | 0xE0..=0xFE);
-            if valid && second != Some(page) {
-                second = Some(page);
-                let model = match model(flags >> shift) {
-                    SidModel::Unknown => first,
-                    model => model,
-                };
+        if version == 5 {
+            let (config, start) = (bytes[0x7A], bytes[0x7B]);
+            let count = config & 0x0F;
+            let single = count == 0 && config == 0 && start == 0;
+            let Some(steps) = V5_STEPS
+                .get(usize::from(config >> 4))
+                .filter(|_| count >= 2 || single)
+            else {
+                return Err(Error::BadMultiSidConfig { config, start });
+            };
+            let mut address = u32::from(SID_1);
+            let mut stepped = usize::from(count.saturating_sub(1));
+            if let Some(second) = sid_page(start) {
+                address = u32::from(second);
                 chips.push(Chip {
-                    address: 0xD000 | u16::from(page) << 4,
-                    model,
+                    address: second,
+                    model: first,
+                });
+                stepped -= 1;
+            }
+            for &step in steps.iter().cycle().take(stepped) {
+                address += step;
+                if address > 0xD7E0 && address < 0xDE00 {
+                    address += 0x600;
+                }
+                if address > 0xDFE0 {
+                    return Err(Error::TooManySids(count));
+                }
+                chips.push(Chip {
+                    address: address as u16,
+                    model: first,
                 });
             }
+        } else {
+            let mut second = None;
+            for (at, shift, since) in [(0x7A, 6, 3), (0x7B, 8, 4)] {
+                let page = if version >= since { bytes[at] } else { 0 };
+                if let Some(address) = sid_page(page).filter(|&a| second != Some(a)) {
+                    second = Some(address);
+                    let model = match model(flags >> shift) {
+                        SidModel::Unknown => first,
+                        model => model,
+                    };
+                    chips.push(Chip { address, model });
+                }
+            }
         }
+        let (pan_layout, pan_mode) = if version == 5 {
+            (
+                [
+                    PanLayout::Standard,
+                    PanLayout::Lcr,
+                    PanLayout::CenterFirst,
+                    PanLayout::FullyCentered,
+                ][usize::from(flags >> 6 & 3)],
+                [
+                    PanMode::Direct,
+                    PanMode::Reverse,
+                    PanMode::Group,
+                    PanMode::Spread,
+                ][usize::from(flags >> 8 & 3)],
+            )
+        } else {
+            (PanLayout::Standard, PanMode::Direct)
+        };
         Ok(Self {
             format,
             version,
@@ -279,17 +426,53 @@ impl SidFile {
                 _ => VideoStandard::Both,
             },
             chips,
-            name: text(&bytes[0x16..0x36]),
-            author: text(&bytes[0x36..0x56]),
-            released: text(&bytes[0x56..0x76]),
+            pan_layout,
+            pan_mode,
+            name,
+            author,
+            released,
             payload: data.to_vec(),
+            song_lengths,
+            warnings,
             speed,
             speed_wraps: version == 1 || flags & 0b10 != 0,
         })
     }
 }
 
-/// A 32-byte Windows-1252 field, up to its first null byte or all 32 bytes.
+/// A BCD `MM SS 0m mm` song-length entry: minutes 0–99, seconds 0–59, milliseconds 0–999.
+fn song_length(entry: &[u8; 4]) -> Option<Duration> {
+    let digits: Vec<u8> = entry.iter().flat_map(|&b| [b >> 4, b & 0x0F]).collect();
+    if digits.iter().any(|&d| d > 9) || digits[2] > 5 || digits[4] != 0 {
+        return None;
+    }
+    let number = |ds: &[u8]| ds.iter().fold(0_u64, |n, &d| n * 10 + u64::from(d));
+    let seconds = number(&digits[..2]) * 60 + number(&digits[2..4]);
+    Some(Duration::from_millis(seconds * 1000 + number(&digits[5..])))
+}
+
+/// The `$Dxx0` address of an extra-SID byte: even `$42–$7E` or `$E0–$FE`.
+fn sid_page(page: u8) -> Option<u16> {
+    (page.is_multiple_of(2) && matches!(page, 0x42..=0x7E | 0xE0..=0xFE))
+        .then(|| 0xD000 | u16::from(page) << 4)
+}
+
+/// The v5 name, author and released strings, each non-empty and separated by null padding;
+/// released may fill the area without a terminator.
+fn packed_metadata(area: &[u8]) -> Option<(String, String, String)> {
+    let mut rest = area;
+    // An unterminated name or author leaves released empty, so only released may end the area.
+    let mut field = || {
+        rest = &rest[rest.iter().take_while(|&&b| b == 0).count()..];
+        let len = rest.iter().position(|&b| b == 0).unwrap_or(rest.len());
+        let (field, after) = rest.split_at(len);
+        rest = after;
+        (len > 0).then(|| text(field))
+    };
+    Some((field()?, field()?, field()?))
+}
+
+/// A Windows-1252 field, up to its first null byte or its end.
 fn text(field: &[u8]) -> String {
     field
         .iter()
