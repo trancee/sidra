@@ -6,6 +6,7 @@ extern crate alloc;
 
 pub mod cia;
 pub mod psid;
+pub mod session;
 pub mod vic;
 
 use core::fmt;
@@ -360,6 +361,17 @@ pub enum ConfigError {
     /// Two SIDs at one address.
     DuplicateSid(u16),
 }
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SidAddress(addr) => write!(f, "a second SID cannot sit at ${addr:04X}"),
+            Self::DuplicateSid(addr) => write!(f, "two SIDs at ${addr:04X}"),
+        }
+    }
+}
+
+impl core::error::Error for ConfigError {}
 
 /// Why [`Machine::cold_boot`] failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
