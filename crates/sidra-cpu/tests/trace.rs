@@ -45,13 +45,27 @@ fn fixture() -> Vec<u8> {
 
 /// Runs the instruction at $0200 to its last cycle and returns the bus log.
 fn trace(program: &[u8], regs: Regs) -> Vec<(u16, Rw, u8)> {
+    trace_with(program, regs, &[])
+}
+
+/// Like [`trace`], with extra `(address, value)` pokes over the fixture.
+fn trace_with(program: &[u8], regs: Regs, pokes: &[(u16, u8)]) -> Vec<(u16, Rw, u8)> {
+    trace_at(0x0200, program, regs, pokes)
+}
+
+/// Like [`trace_with`], with the program at `origin`.
+fn trace_at(origin: u16, program: &[u8], regs: Regs, pokes: &[(u16, u8)]) -> Vec<(u16, Rw, u8)> {
     let mut mem = fixture();
-    mem[0x0200..0x0200 + program.len()].copy_from_slice(program);
+    for &(addr, value) in pokes {
+        mem[addr as usize] = value;
+    }
+    let origin_ix = origin as usize;
+    mem[origin_ix..origin_ix + program.len()].copy_from_slice(program);
     let mut bus = TraceBus {
         mem,
         log: Vec::new(),
     };
-    let mut cpu = Cpu::new(Regs { pc: 0x0200, ..regs });
+    let mut cpu = Cpu::new(Regs { pc: origin, ..regs });
     cpu.step(&mut bus);
     while !cpu.at_boundary() {
         cpu.step(&mut bus);
@@ -346,5 +360,219 @@ fn implied_instructions_read_the_next_byte_and_discard_it() {
             [(0x0200, Rw::R, opcode), (0x0201, Rw::R, 0x77)],
             "{opcode:#04x}"
         );
+    }
+}
+
+/// RMW opcodes by mode, with the result of applying each to $81 with carry clear.
+const RMW: &[(&str, u8, Modes)] = &[
+    (
+        "ASL",
+        0x02,
+        &[(0x06, Zp), (0x16, Zpx), (0x0E, Abs), (0x1E, Absx)],
+    ),
+    (
+        "LSR",
+        0x40,
+        &[(0x46, Zp), (0x56, Zpx), (0x4E, Abs), (0x5E, Absx)],
+    ),
+    (
+        "ROL",
+        0x02,
+        &[(0x26, Zp), (0x36, Zpx), (0x2E, Abs), (0x3E, Absx)],
+    ),
+    (
+        "ROR",
+        0x40,
+        &[(0x66, Zp), (0x76, Zpx), (0x6E, Abs), (0x7E, Absx)],
+    ),
+    (
+        "INC",
+        0x82,
+        &[(0xE6, Zp), (0xF6, Zpx), (0xEE, Abs), (0xFE, Absx)],
+    ),
+    (
+        "DEC",
+        0x80,
+        &[(0xC6, Zp), (0xD6, Zpx), (0xCE, Abs), (0xDE, Absx)],
+    ),
+];
+
+/// The address cycles before the effective address, and the effective address, for RMW
+/// (`docs/64doc.txt`): abs,X always reads the unfixed address before re-reading the fixed one.
+fn rmw_addresses(mode: M, crossing: bool) -> (Vec<u16>, u16) {
+    match (mode, crossing) {
+        (Zp, _) => (vec![0x0200, 0x0201], 0x00F0),
+        (Zpx, true) => (vec![0x0200, 0x0201, 0x00F0], 0x0010),
+        (Zpx, false) => (vec![0x0200, 0x0201, 0x00F0], 0x00F1),
+        (Abs, _) => (vec![0x0200, 0x0201, 0x0202], 0x12F0),
+        (Absx, true) => (vec![0x0200, 0x0201, 0x0202, 0x1210], 0x1310),
+        (Absx, false) => (vec![0x0200, 0x0201, 0x0202, 0x12F1], 0x12F1),
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn rmw_instructions_write_the_old_value_then_the_new_one() {
+    let mem = fixture();
+    for (name, new, opcodes) in RMW {
+        for &(opcode, mode) in *opcodes {
+            for crossing in [true, false] {
+                let prog = program(opcode, mode);
+                let (prefix, ea) = rmw_addresses(mode, crossing);
+                let mut expected: Vec<_> = prefix
+                    .into_iter()
+                    .map(|a| {
+                        let pc_byte = (a as usize).checked_sub(0x0200).and_then(|i| prog.get(i));
+                        let value = if a == ea {
+                            0x81
+                        } else {
+                            *pc_byte.unwrap_or(&mem[a as usize])
+                        };
+                        (a, Rw::R, value)
+                    })
+                    .collect();
+                expected.extend([(ea, Rw::R, 0x81), (ea, Rw::W, 0x81), (ea, Rw::W, *new)]);
+
+                let log = trace_with(
+                    &prog,
+                    regs(if crossing { 0x20 } else { 0x01 }),
+                    &[(ea, 0x81)],
+                );
+
+                assert_eq!(
+                    log, expected,
+                    "{name} {opcode:#04x} {mode:?} crossing={crossing}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn accumulator_rmw_reads_the_next_byte_and_shifts_a() {
+    // ASL A, LSR A, ROL A, ROR A are two-cycle implied instructions.
+    for opcode in [0x0A, 0x4A, 0x2A, 0x6A] {
+        let log = trace(&[opcode, 0x77], regs(0x20));
+
+        assert_eq!(
+            log,
+            [(0x0200, Rw::R, opcode), (0x0201, Rw::R, 0x77)],
+            "{opcode:#04x}"
+        );
+    }
+}
+
+/// Branches with the P value that takes them and one that does not.
+const BRANCHES: &[(&str, u8, u8, u8)] = &[
+    ("BPL", 0x10, 0x00, 0x80),
+    ("BMI", 0x30, 0x80, 0x00),
+    ("BVC", 0x50, 0x00, 0x40),
+    ("BVS", 0x70, 0x40, 0x00),
+    ("BCC", 0x90, 0x00, 0x01),
+    ("BCS", 0xB0, 0x01, 0x00),
+    ("BNE", 0xD0, 0x00, 0x02),
+    ("BEQ", 0xF0, 0x02, 0x00),
+];
+
+fn byte_at(origin: u16, prog: &[u8], addr: u16) -> u8 {
+    let mem = fixture();
+    match addr
+        .checked_sub(origin)
+        .map(usize::from)
+        .and_then(|i| prog.get(i))
+    {
+        Some(&b) => b,
+        None => mem[addr as usize],
+    }
+}
+
+#[test]
+fn branches_take_two_three_or_four_cycles() {
+    for &(name, opcode, taken, not_taken) in BRANCHES {
+        // (origin, offset, P, cycle addresses): not taken; taken within the page, forward and
+        // backward; taken across a page, forward and backward (PCH unfixed on the 4th cycle).
+        let cases: [(u16, u8, u8, &[u16]); 5] = [
+            (0x0280, 0x10, not_taken, &[0x0280, 0x0281]),
+            (0x0280, 0x10, taken, &[0x0280, 0x0281, 0x0282]),
+            (0x0280, 0xF0, taken, &[0x0280, 0x0281, 0x0282]),
+            (0x02F0, 0x20, taken, &[0x02F0, 0x02F1, 0x02F2, 0x0212]),
+            (0x0200, 0x80, taken, &[0x0200, 0x0201, 0x0202, 0x0282]),
+        ];
+        for (origin, offset, p, addrs) in cases {
+            let prog = [opcode, offset];
+            let expected: Vec<_> = addrs
+                .iter()
+                .map(|&a| (a, Rw::R, byte_at(origin, &prog, a)))
+                .collect();
+
+            let log = trace_at(
+                origin,
+                &prog,
+                Regs {
+                    p,
+                    ..Regs::default()
+                },
+                &[],
+            );
+
+            assert_eq!(
+                log, expected,
+                "{name} at {origin:#06x} offset {offset:#04x} p={p:#04x}"
+            );
+        }
+    }
+}
+
+/// Expected log: `Some(value)` is a write of `value`, `None` a read of memory (program, pokes,
+/// then fixture).
+fn expect(prog: &[u8], pokes: &[(u16, u8)], cycles: &[(u16, Option<u8>)]) -> Vec<(u16, Rw, u8)> {
+    cycles
+        .iter()
+        .map(|&(a, w)| match w {
+            Some(v) => (a, Rw::W, v),
+            None => {
+                let poked = pokes.iter().find(|p| p.0 == a).map(|p| p.1);
+                (a, Rw::R, poked.unwrap_or_else(|| byte_at(0x0200, prog, a)))
+            }
+        })
+        .collect()
+}
+
+/// Name, program, registers, pokes and expected cycles (see [`expect`]).
+type StackCase<'a> = (
+    &'a str,
+    &'a [u8],
+    Regs,
+    &'a [(u16, u8)],
+    &'a [(u16, Option<u8>)],
+);
+
+#[test]
+fn stack_and_jump_instructions_follow_the_64doc_cycle_tables() {
+    let r = regs(0x01); // A = $A5, S = $FD, P = $24
+    let rts_stack = [(0x01FE, 0x34), (0x01FF, 0x12)];
+    let rti_stack = [(0x01FD, 0xC3), (0x01FE, 0x34), (0x01FF, 0x12)];
+    #[rustfmt::skip]
+    let cases: [StackCase; 11] = [
+        ("PHA", &[0x48, 0x77], r, &[], &[(0x0200, None), (0x0201, None), (0x01FD, Some(0xA5))]),
+        // Pushed P has B and bit 5 set.
+        ("PHP", &[0x08, 0x77], Regs { p: 0x00, ..r }, &[], &[(0x0200, None), (0x0201, None), (0x01FD, Some(0x30))]),
+        ("PLA", &[0x68, 0x77], r, &rts_stack, &[(0x0200, None), (0x0201, None), (0x01FD, None), (0x01FE, None)]),
+        ("PLP", &[0x28, 0x77], r, &rts_stack, &[(0x0200, None), (0x0201, None), (0x01FD, None), (0x01FE, None)]),
+        // JSR pushes the address of its own last byte, high byte first.
+        ("JSR", &[0x20, 0xF0, 0x12], r, &[], &[(0x0200, None), (0x0201, None), (0x01FD, None), (0x01FD, Some(0x02)), (0x01FC, Some(0x02)), (0x0202, None)]),
+        ("RTS", &[0x60, 0x77], r, &rts_stack, &[(0x0200, None), (0x0201, None), (0x01FD, None), (0x01FE, None), (0x01FF, None), (0x1234, None)]),
+        ("RTI", &[0x40, 0x77], Regs { s: 0xFC, ..r }, &rti_stack, &[(0x0200, None), (0x0201, None), (0x01FC, None), (0x01FD, None), (0x01FE, None), (0x01FF, None)]),
+        // BRK skips its padding byte: it pushes $0202 and P with B and bit 5 set.
+        ("BRK", &[0x00, 0x77], Regs { p: 0x00, ..r }, &[], &[(0x0200, None), (0x0201, None), (0x01FD, Some(0x02)), (0x01FC, Some(0x02)), (0x01FB, Some(0x30)), (0xFFFE, None), (0xFFFF, None)]),
+        ("JMP abs", &[0x4C, 0x34, 0x12], r, &[], &[(0x0200, None), (0x0201, None), (0x0202, None)]),
+        ("JMP ind", &[0x6C, 0xF0, 0x12], r, &[], &[(0x0200, None), (0x0201, None), (0x0202, None), (0x12F0, None), (0x12F1, None)]),
+        // The pointer's high byte comes from the start of the same page (docs/64doc.txt).
+        ("JMP ($12FF)", &[0x6C, 0xFF, 0x12], r, &[], &[(0x0200, None), (0x0201, None), (0x0202, None), (0x12FF, None), (0x1200, None)]),
+    ];
+    for (name, prog, regs, pokes, cycles) in cases {
+        let log = trace_with(prog, regs, pokes);
+
+        assert_eq!(log, expect(prog, pokes, cycles), "{name}");
     }
 }
