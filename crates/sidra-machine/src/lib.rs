@@ -7,6 +7,8 @@ extern crate alloc;
 pub mod cia;
 pub mod vic;
 
+use core::fmt;
+
 use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -38,6 +40,50 @@ pub struct RomError {
     pub len: usize,
 }
 
+impl fmt::Display for Rom {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Rom::Basic => "BASIC",
+            Rom::Kernal => "KERNAL",
+            Rom::Chargen => "character",
+        })
+    }
+}
+
+impl fmt::Display for RomError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { rom, len } = self;
+        write!(f, "the {rom} ROM is {len} bytes, expected {}", rom.size())
+    }
+}
+
+impl core::error::Error for RomError {}
+
+/// A KERNAL release, told apart by its version byte at `$FF80`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KernalRevision {
+    /// 901227-01 (`$AA`): no PAL/NTSC detection.
+    Rev1,
+    /// 901227-02 (`$00`).
+    Rev2,
+    /// 901227-03 (`$03`), the reference.
+    Rev3,
+    Unknown(u8),
+}
+
+impl fmt::Display for KernalRevision {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Rev1 => f.write_str("KERNAL rev 1 (901227-01)"),
+            Self::Rev2 => f.write_str("KERNAL rev 2 (901227-02)"),
+            Self::Rev3 => f.write_str("KERNAL rev 3 (901227-03)"),
+            Self::Unknown(version) => {
+                write!(f, "unknown KERNAL (version byte ${version:02X} at $FF80)")
+            }
+        }
+    }
+}
+
 /// The BASIC, KERNAL and character generator ROMs, validated by size.
 #[derive(Clone)]
 pub struct Roms {
@@ -63,6 +109,15 @@ impl Roms {
             kernal: image(Rom::Kernal, kernal)?,
             chargen: image(Rom::Chargen, chargen)?,
         })
+    }
+
+    pub fn kernal_revision(&self) -> KernalRevision {
+        match self.kernal[0x1F80] {
+            0xAA => KernalRevision::Rev1,
+            0x00 => KernalRevision::Rev2,
+            0x03 => KernalRevision::Rev3,
+            other => KernalRevision::Unknown(other),
+        }
     }
 }
 
@@ -121,6 +176,7 @@ pub trait Observer {
 impl Observer for () {}
 
 /// The chips on the board, handed to [`Machine::new`].
+#[derive(Clone)]
 pub struct Chips<V, C1, C2, S> {
     pub vic: V,
     pub cia1: C1,
@@ -138,6 +194,10 @@ pub struct Config {
     pub extra_sids: Vec<u16>,
     /// Cycles a floating `$01` bit 6 or 7 keeps its charge.
     pub fade_cycles: u64,
+    /// The RAM contents at power-on.
+    pub ram: RamInit,
+    /// Lets [`Machine::cold_boot`] boot KERNAL rev 1 or an unknown KERNAL.
+    pub any_kernal: bool,
 }
 
 impl Default for Config {
@@ -146,7 +206,77 @@ impl Default for Config {
             exit_register: false,
             extra_sids: Vec::new(),
             fade_cycles: FADE_CYCLES,
+            ram: RamInit::default(),
+            any_kernal: false,
         }
+    }
+}
+
+/// The power-on RAM pattern, after VICE's `ram_init_with_pattern` (`ram.c`). The defaults are
+/// x64sc's (`testprogs/c64/raminitpattern`): `00 00 FF FF FF FF 00 00 …`, inverted every 16K.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RamInit {
+    /// The first byte of the base pattern.
+    pub start_value: u8,
+    /// The base pattern inverts every this many bytes; 0 never.
+    pub value_invert: u32,
+    /// Shifts the base pattern by this many bytes.
+    pub value_offset: u32,
+    /// The pattern is XORed with `pattern_invert_value` every other this many bytes; 0 never.
+    pub pattern_invert: u32,
+    pub pattern_invert_value: u8,
+    /// With a seed, each bit flips with probability 0.1 % (VICE's `RAMInitRandomChance` 10).
+    /// Without one, RAM is the bare pattern.
+    pub seed: Option<u64>,
+}
+
+impl Default for RamInit {
+    fn default() -> Self {
+        Self {
+            start_value: 0x00,
+            value_invert: 4,
+            value_offset: 2,
+            pattern_invert: 0x4000,
+            pattern_invert_value: 0xFF,
+            seed: None,
+        }
+    }
+}
+
+impl RamInit {
+    fn fill(&self, ram: &mut [u8]) {
+        let half = |period: u32, offset: u32| period != 0 && (offset / period) & 1 != 0;
+        let mut rng = self.seed.map(SplitMix64);
+        for (offset, byte) in (0u32..).zip(ram.iter_mut()) {
+            let mut value = self.start_value;
+            if half(self.value_invert, offset + self.value_offset) {
+                value ^= 0xFF;
+            }
+            if half(self.pattern_invert, offset) {
+                value ^= self.pattern_invert_value;
+            }
+            if let Some(rng) = &mut rng {
+                for bit in 0..8 {
+                    if rng.next() % 1000 == 0 {
+                        value ^= 1 << bit;
+                    }
+                }
+            }
+            *byte = value;
+        }
+    }
+}
+
+/// Sebastiano Vigna's SplitMix64, public domain.
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
     }
 }
 
@@ -162,8 +292,37 @@ pub enum ConfigError {
     DuplicateSid(u16),
 }
 
+/// Why [`Machine::cold_boot`] failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootError {
+    /// The KERNAL had not reached its key-wait loop after this many cycles.
+    Timeout(u64),
+    /// A KERNAL that is booted only with [`Config::any_kernal`].
+    Kernal(KernalRevision),
+}
+
+impl fmt::Display for BootError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const USE: &str = "use rev 3 (901227-03)";
+        match self {
+            Self::Timeout(cycles) => {
+                write!(f, "the KERNAL did not reach READY. within {cycles} cycles")
+            }
+            Self::Kernal(revision @ KernalRevision::Unknown(_)) => write!(f, "{revision}; {USE}"),
+            Self::Kernal(revision) => write!(f, "{revision} is not booted by default; {USE}"),
+        }
+    }
+}
+
+impl core::error::Error for BootError {}
+
+/// The first instruction of KERNAL rev 3's wait-for-key loop, where BASIC sits at `READY.`.
+pub const IDLE_LOOP: u16 = 0xE5CD;
+
 /// The C64, stepped strictly per φ2 cycle: each cycle the VIC-II, CIA1 and CIA2 tick, then the
-/// CPU makes its one bus access.
+/// CPU makes its one bus access. A clone is a snapshot: assigning it back restores the machine
+/// exactly.
+#[derive(Clone)]
 pub struct Machine<V, C1, C2, S, O = ()> {
     pub cpu: Cpu,
     mem: Memory,
@@ -174,6 +333,7 @@ pub struct Machine<V, C1, C2, S, O = ()> {
 }
 
 /// Everything behind the bus that is not a chip.
+#[derive(Clone)]
 struct Memory {
     ram: Box<[u8]>,
     roms: Roms,
@@ -184,10 +344,12 @@ struct Memory {
     sids: SidMap,
     exit_register: bool,
     exit_code: Option<u8>,
+    any_kernal: bool,
 }
 
 /// Which SID answers each 32-byte slot of `$D400–$D7FF` (slots 0–31) and `$DE00–$DFFF`
 /// (slots 32–47). Every `$D4–$D7` slot not claimed by an extra SID mirrors chip 0.
+#[derive(Clone)]
 struct SidMap([Option<u8>; 48]);
 
 impl SidMap {
@@ -223,6 +385,7 @@ impl SidMap {
 
 /// The 6510 I/O port at `$00` (direction) and `$01` (data), after VICE's `c64pla.c` and
 /// `zero_read`/`zero_store` in `c64memsc.c`, with no cassette connected.
+#[derive(Clone)]
 struct Port {
     dir: u8,
     data: u8,
@@ -331,16 +494,19 @@ impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> 
     ) -> Result<Self, ConfigError> {
         let sids = SidMap::new(&config.extra_sids)?;
         let port = Port::new(config.fade_cycles);
+        let mut ram = vec![0; 0x10000].into_boxed_slice();
+        config.ram.fill(&mut ram);
         Ok(Self {
             cpu,
             mem: Memory {
-                ram: vec![0; 0x10000].into_boxed_slice(),
+                ram,
                 roms,
                 colour: vec![0; 0x400].into_boxed_slice(),
                 banks: Banks::new(port.lhc()),
                 port,
                 sids,
                 exit_register: config.exit_register,
+                any_kernal: config.any_kernal,
                 exit_code: None,
             },
             chips,
@@ -353,6 +519,11 @@ impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> 
     /// φ2 cycles since power-on.
     pub fn cycle(&self) -> u64 {
         self.cycle
+    }
+
+    /// The 64K of RAM, including what lies under ROM and I/O.
+    pub fn ram(&self) -> &[u8] {
+        &self.mem.ram
     }
 
     /// The 64K of RAM, including what lies under ROM and I/O.
@@ -391,23 +562,48 @@ impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> 
         self.lines.restore = pressed;
     }
 
+    /// Pulls RESET and runs until the KERNAL reaches its key-wait loop at [`IDLE_LOOP`], with
+    /// BASIC showing `READY.`, or `limit` cycles have passed.
+    pub fn cold_boot(&mut self, limit: u64) -> Result<(), BootError> {
+        match self.mem.roms.kernal_revision() {
+            KernalRevision::Rev2 | KernalRevision::Rev3 => {}
+            _ if self.mem.any_kernal => {}
+            other => return Err(BootError::Kernal(other)),
+        }
+        self.cpu.reset();
+        let end = self.cycle + limit;
+        while self.cycle < end {
+            self.tick();
+            if self.cpu.at_boundary() && self.cpu.regs.pc == IDLE_LOOP {
+                self.chips.sid.catch_up(self.cycle);
+                return Ok(());
+            }
+        }
+        self.chips.sid.catch_up(self.cycle);
+        Err(BootError::Timeout(limit))
+    }
+
     /// Runs `cycles` φ2 cycles.
     pub fn run(&mut self, cycles: u64) {
         for _ in 0..cycles {
-            let cycle = self.cycle;
-            self.chips.vic.tick(cycle, &mut self.lines);
-            self.chips.cia1.tick(cycle, &mut self.lines);
-            self.chips.cia2.tick(cycle, &mut self.lines);
-            self.cpu.step(&mut Wires {
-                mem: &mut self.mem,
-                chips: &mut self.chips,
-                observer: &mut self.observer,
-                lines: self.lines,
-                cycle,
-            });
-            self.cycle += 1;
+            self.tick();
         }
         self.chips.sid.catch_up(self.cycle);
+    }
+
+    fn tick(&mut self) {
+        let cycle = self.cycle;
+        self.chips.vic.tick(cycle, &mut self.lines);
+        self.chips.cia1.tick(cycle, &mut self.lines);
+        self.chips.cia2.tick(cycle, &mut self.lines);
+        self.cpu.step(&mut Wires {
+            mem: &mut self.mem,
+            chips: &mut self.chips,
+            observer: &mut self.observer,
+            lines: self.lines,
+            cycle,
+        });
+        self.cycle += 1;
     }
 }
 

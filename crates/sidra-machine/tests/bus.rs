@@ -103,6 +103,11 @@ fn roms() -> Roms {
 }
 
 /// A machine with `program` at `START`, where the CPU begins, followed by `JMP *`.
+/// The RAM byte at `addr` before any program runs.
+fn power_on(addr: usize) -> u8 {
+    machine(Config::default(), &[]).ram_mut()[addr]
+}
+
 fn machine(config: Config, program: &[u8]) -> Probed {
     machine_with(config, Probe::default(), program)
 }
@@ -384,7 +389,11 @@ fn sids_decode_32_byte_slots_and_mirror_the_main_sid_elsewhere_in_d400_d7ff() {
         [0x50, 0x52, 0x53, 0x35, 0x35, 0x54],
         "unmapped I/O reads the open bus"
     );
-    assert_eq!(m.ram_mut()[0xDE20], 0, "nor does the RAM below");
+    assert_eq!(
+        m.ram_mut()[0xDE20],
+        power_on(0xDE20),
+        "nor does the RAM below"
+    );
 }
 
 #[test]
@@ -479,7 +488,7 @@ fn colour_ram_keeps_a_nibble_under_the_open_bus() {
     assert_eq!(&idle_bus.ram_mut()[0x10..0x12], [0xF7, 0xFC]);
     assert_eq!(&driven_bus.ram_mut()[0x10..0x12], [0x37, 0x3C]);
     assert_eq!(idle_bus.ram_mut()[0xD800], 0x55);
-    assert_eq!(idle_bus.ram_mut()[0xDBFF], 0x00);
+    assert_eq!(idle_bus.ram_mut()[0xDBFF], power_on(0xDBFF));
 }
 
 #[test]

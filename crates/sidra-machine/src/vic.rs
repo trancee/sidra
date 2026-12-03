@@ -99,6 +99,7 @@ impl Revision {
 }
 
 /// The VIC-II, clocked in φ1 of every cycle.
+#[derive(Clone)]
 pub struct Vic {
     revision: Revision,
     regs: [u8; 0x40],
@@ -264,7 +265,7 @@ impl Chip for Vic {
 }
 
 /// The sprite DMA state: which sprites fetch data this line and how far they have read.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Sprites {
     dma: u8,
     /// The Y expansion flip-flops, set while a sprite line is fetched (or always when not

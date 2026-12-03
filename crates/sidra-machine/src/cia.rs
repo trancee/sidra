@@ -133,6 +133,7 @@ impl Timer {
 
 /// One CIA. It implements [`Chip`]: `tick` clocks the timers and drives the interrupt line
 /// chosen by [`Output`]; `read`/`write` decode the register from the address's low nibble.
+#[derive(Clone)]
 pub struct Cia {
     model: CiaModel,
     output: Output,
