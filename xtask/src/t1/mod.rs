@@ -4,8 +4,59 @@
 pub mod dormann;
 pub mod lorenz;
 pub mod nestest;
+pub mod vice;
 
 use std::path::Path;
+
+use sidra_cpu::{Cpu, Regs};
+use sidra_machine::cia::{Cia, CiaModel, Output};
+use sidra_machine::vic::{Revision, Vic};
+use sidra_machine::{Chips, Config, Machine, Roms, Sid};
+
+/// The T1 programs read no SID register.
+#[derive(Clone)]
+pub struct NoSid;
+
+impl Sid for NoSid {
+    fn catch_up(&mut self, _: u64) {}
+    fn read(&mut self, _: u8, _: u8) -> u8 {
+        0
+    }
+    fn write(&mut self, _: u8, _: u8, _: u8) {}
+}
+
+pub type C64 = Machine<Vic, Cia, Cia, NoSid>;
+
+/// Enough for the KERNAL's RAM test and BASIC's banner (about 2.5M cycles on PAL).
+const BOOT_LIMIT: u64 = 5_000_000;
+
+/// A C64 with both CIAs of model `cia`, VIC-II `vic` and the `$D7FF` exit register,
+/// cold-booted to `READY.` with the ROMs in `dir`.
+pub fn boot(dir: &Path, cia: CiaModel, vic: Revision) -> Result<C64, String> {
+    let read = |name: &str| {
+        std::fs::read(dir.join(name)).map_err(|e| format!("{}: {e}", dir.join(name).display()))
+    };
+    let roms = Roms::new(
+        &read("basic.901226-01.bin")?,
+        &read("kernal.901227-03.bin")?,
+        &read("characters.901225-01.bin")?,
+    )
+    .map_err(|e| e.to_string())?;
+    let chips = Chips {
+        vic: Vic::new(vic),
+        cia1: Cia::new(cia, Output::Irq),
+        cia2: Cia::new(cia, Output::Nmi),
+        sid: NoSid,
+    };
+    let config = Config {
+        exit_register: true,
+        ..Config::default()
+    };
+    let mut c64 = Machine::new(Cpu::new(Regs::default()), roms, config, chips, ())
+        .map_err(|e| format!("{e:?}"))?;
+    c64.cold_boot(BOOT_LIMIT).map_err(|e| e.to_string())?;
+    Ok(c64)
+}
 
 /// Runs every in-scope Dormann suite from `verification/suites.toml`, nestest and the Lorenz
 /// suite, and reports one line per suite or program, excluded ones included. The flag is false when any suite failed.
@@ -65,5 +116,8 @@ pub fn run(root: &Path) -> Result<(Vec<String>, bool), String> {
     let (lorenz, passed) =
         lorenz::check(root).unwrap_or_else(|e| (vec![format!("verify t1: lorenz: {e}")], false));
     lines.extend(lorenz);
-    Ok((lines, ok && passed))
+    let (vice, vice_passed) =
+        vice::check(root).unwrap_or_else(|e| (vec![format!("verify t1: vice: {e}")], false));
+    lines.extend(vice);
+    Ok((lines, ok && passed && vice_passed))
 }
