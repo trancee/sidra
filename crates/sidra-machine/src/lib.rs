@@ -5,6 +5,7 @@
 extern crate alloc;
 
 pub mod cia;
+pub mod dump;
 pub mod psid;
 pub mod session;
 pub mod vic;
