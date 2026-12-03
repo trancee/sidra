@@ -3,6 +3,7 @@
 pub mod docs;
 pub mod oracles;
 pub mod spread;
+pub mod t1;
 pub mod verify;
 
 use std::path::Path;

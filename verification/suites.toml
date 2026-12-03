@@ -10,6 +10,10 @@ license = "GPL-3.0 (verification/suites/dormann/license.txt); test data only, no
 committed = true
 in_scope = ["6502_functional_test", "6502_decimal_test", "6502_interrupt_test"]
 excluded = { "65C02_extended_opcodes_test" = "out of scope: 65C02 only; the 6510 is NMOS" }
+# Traps the listings say "may fail on a real NMOS 6502": concurrent NMI hijacks BRK (B pushed set,
+# the BRK lost). T1 requires the unpatched run to stop at the first, and a run with all of them
+# replaced by NOPs to pass.
+nmos_traps = { "6502_interrupt_test" = [0x075C, 0x06F3] }
 gate = "M1"
 
 [lorenz]

@@ -179,17 +179,21 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 #[test]
-fn every_tier_reports_a_skip_with_the_milestone_that_fills_it_in() {
+fn every_pending_tier_reports_a_skip_with_the_milestone_that_fills_it_in() {
     let dir = scratch("tiers-all");
     let cancel = AtomicBool::new(false);
 
-    let report = verify::run(&dir, &verify::tiers("").unwrap(), &cancel).unwrap();
+    let pending: Vec<_> = verify::TIERS
+        .into_iter()
+        .filter(|t| t.name != "t1")
+        .collect();
+
+    let report = verify::run(&dir, &pending, &cancel).unwrap();
 
     assert_eq!(
         report,
         [
             "verify t0: skipped (not implemented until M3)",
-            "verify t1: skipped (not implemented until M1)",
             "verify t2: skipped (not implemented until M5)",
             "verify browser: skipped (not implemented until M9)",
         ]
@@ -199,19 +203,19 @@ fn every_tier_reports_a_skip_with_the_milestone_that_fills_it_in() {
 #[test]
 fn a_single_tier_runs_alone_and_records_its_result() {
     let dir = scratch("tiers-one");
-    write(&dir.join(".cache/verify/t2.part"), "left by a killed run");
+    write(&dir.join(".cache/verify/t0.part"), "left by a killed run");
     let cancel = AtomicBool::new(false);
 
-    let report = verify::run(&dir, &verify::tiers("t1").unwrap(), &cancel).unwrap();
+    let report = verify::run(&dir, &verify::tiers("t2").unwrap(), &cancel).unwrap();
 
-    assert_eq!(report, ["verify t1: skipped (not implemented until M1)"]);
+    assert_eq!(report, ["verify t2: skipped (not implemented until M5)"]);
     let results = dir.join(".cache/verify");
     assert_eq!(
-        std::fs::read_to_string(results.join("t1.txt")).unwrap(),
-        "verify t1: skipped (not implemented until M1)\n"
+        std::fs::read_to_string(results.join("t2.txt")).unwrap(),
+        "verify t2: skipped (not implemented until M5)\n"
     );
-    assert!(!results.join("t0.txt").exists());
-    assert!(!results.join("t2.part").exists());
+    assert!(!results.join("t1.txt").exists());
+    assert!(!results.join("t0.part").exists());
 }
 
 #[test]
@@ -252,11 +256,11 @@ fn xtask(root: &Path, args: &[&str]) -> (i32, String, String) {
 fn cli_verify_runs_preflight_then_only_the_named_tier() {
     let dir = fixture("cli-verify");
 
-    let (code, stdout, stderr) = xtask(&dir, &["verify", "t1"]);
+    let (code, stdout, stderr) = xtask(&dir, &["verify", "t2"]);
 
     assert_eq!(code, 0, "{stderr}");
     assert!(
-        stdout.contains("verify t1: skipped (not implemented until M1)"),
+        stdout.contains("verify t2: skipped (not implemented until M5)"),
         "{stdout}"
     );
     assert!(!stdout.contains("verify t0"), "{stdout}");
@@ -295,4 +299,72 @@ fn cli_fit_is_a_stub_that_verify_does_not_call() {
     assert_eq!(code, 0);
     assert_eq!(stdout, "fit: not implemented until M5\n");
     assert!(!verify_out.contains("fit"), "{verify_out}");
+}
+
+/// A workspace holding the real Dormann suites and `[dormann]` table, edited by `edit`.
+fn dormann_workspace(name: &str, edit: impl Fn(String) -> String) -> PathBuf {
+    let dir = scratch(name);
+    let suites = std::fs::read_to_string(root().join("verification/suites.toml")).unwrap();
+    write(&dir.join("verification/suites.toml"), &edit(suites));
+    let dormann = dir.join("verification/suites/dormann");
+    std::fs::create_dir_all(&dormann).unwrap();
+    for entry in std::fs::read_dir(root().join("verification/suites/dormann")).unwrap() {
+        let path = entry.unwrap().path();
+        std::fs::copy(&path, dormann.join(path.file_name().unwrap())).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn t1_reports_every_dormann_suite_and_the_excluded_one() {
+    let dir = dormann_workspace("t1-pass", |s| s);
+    let cancel = AtomicBool::new(false);
+
+    let report = verify::run(&dir, &verify::tiers("t1").unwrap(), &cancel).unwrap();
+
+    let expected = [
+        "verify t1: dormann 6502_functional_test: pass",
+        "verify t1: dormann 6502_decimal_test: pass",
+        "verify t1: dormann 6502_interrupt_test: pass (NMOS: stops at $075C; passes with $075C, $06F3 skipped)",
+        "verify t1: dormann 65C02_extended_opcodes_test: excluded (out of scope: 65C02 only; the 6510 is NMOS)",
+    ];
+    assert_eq!(report, expected);
+    assert_eq!(
+        std::fs::read_to_string(dir.join(".cache/verify/t1.txt")).unwrap(),
+        expected.join("\n") + "\n"
+    );
+}
+
+#[test]
+fn t1_fails_when_any_suite_fails_and_still_records_every_result() {
+    let dir = dormann_workspace("t1-fail", |s| {
+        s.replace(
+            "nmos_traps = { \"6502_interrupt_test\" = [0x075C, 0x06F3] }",
+            "",
+        )
+    });
+    let cancel = AtomicBool::new(false);
+
+    let err = verify::run(&dir, &verify::tiers("t1").unwrap(), &cancel).unwrap_err();
+
+    let failure = "verify t1: dormann 6502_interrupt_test: fail at $075C";
+    assert!(err.contains(failure), "{err}");
+    assert!(err.contains("6502_functional_test: pass"), "{err}");
+    let recorded = std::fs::read_to_string(dir.join(".cache/verify/t1.txt")).unwrap();
+    assert!(recorded.contains(failure), "{recorded}");
+}
+
+#[test]
+fn t1_fails_when_the_nmos_trap_is_not_hit() {
+    let dir = dormann_workspace("t1-nmos", |s| {
+        s.replace("[0x075C, 0x06F3]", "[0x06F3, 0x075C]")
+    });
+    let cancel = AtomicBool::new(false);
+
+    let err = verify::run(&dir, &verify::tiers("t1").unwrap(), &cancel).unwrap_err();
+
+    assert!(
+        err.contains("6502_interrupt_test: fail at $075C (expected the NMOS trap at $06F3)"),
+        "{err}"
+    );
 }
