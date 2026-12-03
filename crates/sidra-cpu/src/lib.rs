@@ -95,6 +95,8 @@ enum Mode {
 enum Op {
     /// A hardware IRQ or NMI: BRK's cycles without the PC increment or B.
     Int,
+    /// RESET: an interrupt sequence whose pushes are reads, through `$FFFC`.
+    Reset,
     Ora,
     And,
     Eor,
@@ -432,6 +434,16 @@ impl Cpu {
     /// Decimal arithmetic is on: D is set and the core has decimal mode.
     fn bcd(&self) -> bool {
         self.decimal && self.regs.p & flag::D != 0
+    }
+
+    /// Pulls RESET: the next seven cycles read the PC twice, read the stack three times as S
+    /// counts down, set I and load the PC from `$FFFC`. A jammed CPU restarts.
+    pub fn reset(&mut self) {
+        self.halted = None;
+        self.t = 0;
+        self.rmw = 0;
+        self.op = Op::Reset;
+        self.interrupt = true;
     }
 
     /// True when the next [`Cpu::step`] fetches an opcode.
@@ -890,7 +902,9 @@ impl Cpu {
         let t = self.t;
         if t == 0 && self.interrupt {
             bus.read(self.regs.pc);
-            self.op = Op::Int;
+            if self.op != Op::Reset {
+                self.op = Op::Int;
+            }
             self.mode = Mode::Brk;
             self.t = 1;
             return;
@@ -990,11 +1004,19 @@ impl Cpu {
                 self.regs.pc = u16::from_le_bytes([self.data, hi]);
                 self.t = 0;
             }
-            (Mode::Brk, 1) if self.op == Op::Int => {
+            (Mode::Brk, 1) if matches!(self.op, Op::Int | Op::Reset) => {
                 bus.read(self.regs.pc);
             }
             (Mode::Brk, 1) => {
                 self.fetch(bus);
+            }
+            (Mode::Brk, 2..=4) if self.op == Op::Reset => {
+                bus.read(0x0100 | u16::from(self.regs.s));
+                self.regs.s = self.regs.s.wrapping_sub(1);
+                if self.t == 4 {
+                    self.set_flag(flag::I, true);
+                    self.vector = 0xFFFC;
+                }
             }
             (Mode::Brk, 2) => self.push(bus, (self.regs.pc >> 8) as u8),
             (Mode::Brk, 3) => self.push(bus, self.regs.pc as u8),
