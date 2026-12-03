@@ -392,6 +392,8 @@ pub struct Cpu {
     vector: u16,
     /// The last step was a read cycle repeated because RDY was low.
     stalled: bool,
+    /// D selects BCD arithmetic; false models a core without decimal mode (the NES 2A03).
+    decimal: bool,
 }
 
 impl Cpu {
@@ -414,7 +416,22 @@ impl Cpu {
             nmi: false,
             vector: 0,
             stalled: false,
+            decimal: true,
         }
+    }
+
+    /// The same core without decimal mode, like the NES 2A03: D is kept in P but ADC, SBC and
+    /// their illegal relatives stay binary. Used to run `nestest`.
+    pub fn without_decimal(self) -> Self {
+        Self {
+            decimal: false,
+            ..self
+        }
+    }
+
+    /// Decimal arithmetic is on: D is set and the core has decimal mode.
+    fn bcd(&self) -> bool {
+        self.decimal && self.regs.p & flag::D != 0
     }
 
     /// True when the next [`Cpu::step`] fetches an opcode.
@@ -502,7 +519,7 @@ impl Cpu {
 
     /// ADC; in decimal mode N and V come from the half-fixed result and Z from the binary sum.
     fn adc(&mut self, value: u8) {
-        if self.regs.p & flag::D == 0 {
+        if !self.bcd() {
             return self.add(value);
         }
         let a = self.regs.a;
@@ -530,7 +547,7 @@ impl Cpu {
         let a = i16::from(self.regs.a);
         let borrow = i16::from(self.regs.p & flag::C == 0);
         self.add(!value);
-        if self.regs.p & flag::D == 0 {
+        if !self.bcd() {
             return;
         }
         let s = i16::from(value);
@@ -615,7 +632,7 @@ impl Cpu {
         let c = self.regs.p & flag::C;
         let a = t >> 1 | c << 7;
         self.set_nz(a);
-        if self.regs.p & flag::D == 0 {
+        if !self.bcd() {
             self.set_flag(flag::C, a & 0x40 != 0);
             self.set_flag(flag::V, (a ^ a << 1) & 0x40 != 0);
             self.regs.a = a;

@@ -301,8 +301,9 @@ fn cli_fit_is_a_stub_that_verify_does_not_call() {
     assert!(!verify_out.contains("fit"), "{verify_out}");
 }
 
-/// A workspace holding the real Dormann suites and `[dormann]` table, edited by `edit`.
-fn dormann_workspace(name: &str, edit: impl Fn(String) -> String) -> PathBuf {
+/// A workspace holding the real T1 suites (Dormann, verified nestest) and `suites.toml`, edited
+/// by `edit`.
+fn t1_workspace(name: &str, edit: impl Fn(String) -> String) -> PathBuf {
     let dir = scratch(name);
     let suites = std::fs::read_to_string(root().join("verification/suites.toml")).unwrap();
     write(&dir.join("verification/suites.toml"), &edit(suites));
@@ -312,12 +313,22 @@ fn dormann_workspace(name: &str, edit: impl Fn(String) -> String) -> PathBuf {
         let path = entry.unwrap().path();
         std::fs::copy(&path, dormann.join(path.file_name().unwrap())).unwrap();
     }
+    xtask::oracles::fetch_suites(&root()).unwrap();
+    let nestest = dir.join(".cache/suites/nestest");
+    std::fs::create_dir_all(&nestest).unwrap();
+    for file in ["nestest.nes", "nestest.log", "nestest.txt"] {
+        std::fs::copy(
+            root().join(".cache/suites/nestest").join(file),
+            nestest.join(file),
+        )
+        .unwrap();
+    }
     dir
 }
 
 #[test]
-fn t1_reports_every_dormann_suite_and_the_excluded_one() {
-    let dir = dormann_workspace("t1-pass", |s| s);
+fn t1_reports_every_suite_and_the_excluded_one() {
+    let dir = t1_workspace("t1-pass", |s| s);
     let cancel = AtomicBool::new(false);
 
     let report = verify::run(&dir, &verify::tiers("t1").unwrap(), &cancel).unwrap();
@@ -327,6 +338,7 @@ fn t1_reports_every_dormann_suite_and_the_excluded_one() {
         "verify t1: dormann 6502_decimal_test: pass",
         "verify t1: dormann 6502_interrupt_test: pass (NMOS: stops at $075C; passes with $075C, $06F3 skipped)",
         "verify t1: dormann 65C02_extended_opcodes_test: excluded (out of scope: 65C02 only; the 6510 is NMOS)",
+        "verify t1: nestest: pass (8991 steps)",
     ];
     assert_eq!(report, expected);
     assert_eq!(
@@ -337,7 +349,7 @@ fn t1_reports_every_dormann_suite_and_the_excluded_one() {
 
 #[test]
 fn t1_fails_when_any_suite_fails_and_still_records_every_result() {
-    let dir = dormann_workspace("t1-fail", |s| {
+    let dir = t1_workspace("t1-fail", |s| {
         s.replace(
             "nmos_traps = { \"6502_interrupt_test\" = [0x075C, 0x06F3] }",
             "",
@@ -355,8 +367,29 @@ fn t1_fails_when_any_suite_fails_and_still_records_every_result() {
 }
 
 #[test]
+fn t1_fails_when_nestest_fails() {
+    let dir = t1_workspace("t1-nestest", |s| s);
+    let log = dir.join(".cache/suites/nestest/nestest.log");
+    let text = std::fs::read_to_string(&log).unwrap();
+    std::fs::write(
+        &log,
+        text.replacen("A:00 X:00 Y:00 P:24 SP:FD", "A:01 X:00 Y:00 P:24 SP:FD", 1),
+    )
+    .unwrap();
+    let cancel = AtomicBool::new(false);
+
+    let err = verify::run(&dir, &verify::tiers("t1").unwrap(), &cancel).unwrap_err();
+
+    assert!(
+        err.contains("verify t1: nestest: nestest nestest.log: SHA-256 mismatch"),
+        "{err}"
+    );
+    assert!(err.contains("6502_functional_test: pass"), "{err}");
+}
+
+#[test]
 fn t1_fails_when_the_nmos_trap_is_not_hit() {
-    let dir = dormann_workspace("t1-nmos", |s| {
+    let dir = t1_workspace("t1-nmos", |s| {
         s.replace("[0x075C, 0x06F3]", "[0x06F3, 0x075C]")
     });
     let cancel = AtomicBool::new(false);
