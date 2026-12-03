@@ -8,7 +8,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use sidra_cpu::{Cpu, Regs};
-use sidra_machine::{Chip, Lines, Machine, Observer, Sid};
+use sidra_machine::{Chip, Chips, Config, Lines, Machine, Observer, Roms, Sid};
 
 const CYCLES: u64 = 20_000_000;
 const RUNS: usize = 5;
@@ -36,12 +36,12 @@ impl Sid for NullSid {
         black_box(cycle);
     }
 
-    fn read(&mut self, _addr: u16) -> u8 {
+    fn read(&mut self, _chip: u8, _reg: u8) -> u8 {
         0
     }
 
-    fn write(&mut self, addr: u16, value: u8) {
-        black_box((addr, value));
+    fn write(&mut self, chip: u8, reg: u8, value: u8) {
+        black_box((chip, reg, value));
     }
 }
 
@@ -49,8 +49,8 @@ impl Sid for NullSid {
 struct Count<const ALL: bool>(u64);
 
 impl<const ALL: bool> Observer for Count<ALL> {
-    fn sid_write(&mut self, cycle: u64, addr: u16, value: u8) {
-        self.0 += black_box(cycle ^ u64::from(addr) ^ u64::from(value)) & 1;
+    fn sid_write(&mut self, cycle: u64, chip: u8, reg: u8, value: u8) {
+        self.0 += black_box(cycle ^ u64::from(chip) ^ u64::from(reg) ^ u64::from(value)) & 1;
     }
 
     fn io(&mut self, cycle: u64, addr: u16, value: u8, _write: bool) {
@@ -74,7 +74,14 @@ fn rate<O: Observer>(observer: impl Fn() -> O) -> f64 {
                 pc: 0x0200,
                 ..Regs::default()
             });
-            let mut m = Machine::new(cpu, Idle, Idle, Idle, NullSid, observer());
+            let roms = Roms::new(&[0; 0x2000], &[0; 0x2000], &[0; 0x1000]).unwrap();
+            let chips = Chips {
+                vic: Idle,
+                cia1: Idle,
+                cia2: Idle,
+                sid: NullSid,
+            };
+            let mut m = Machine::new(cpu, roms, Config::default(), chips, observer()).unwrap();
             m.ram_mut()[0x0200..0x0200 + PROGRAM.len()].copy_from_slice(&PROGRAM);
             let start = Instant::now();
             m.run(CYCLES);
