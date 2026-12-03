@@ -192,22 +192,14 @@ impl Op {
     }
 }
 
-/// ANE ($8B) and LXA ($AB) OR A with an unstable, chip-dependent constant before the AND, and
-/// a different one when RDY drops during the operand fetch. The values are VICE's
-/// (`6510core.c`: `ANE_MAGIC`, `LXA_MAGIC`, `ANE_RDY_MAGIC`, `LXA_RDY_MAGIC`); spec §3.1 lets
-/// the M2 T1 testprogs decide them.
-const ANE_MAGIC: u8 = 0xEF;
-const LXA_MAGIC: u8 = 0xEE;
-const RDY_MAGIC: u8 = 0xEE;
-
-/// The magic constant ANE or LXA ORs into A; `rdy` is false when the operand fetch stalled.
-fn magic(op: Op, rdy: bool) -> u8 {
-    match (op, rdy) {
-        (_, false) => RDY_MAGIC,
-        (Op::Ane, _) => ANE_MAGIC,
-        _ => LXA_MAGIC,
-    }
-}
+/// The constant ANE ($8B) and LXA ($AB) OR into A before the AND. It is unstable and
+/// chip-dependent; `$EE` is 64doc's value (`docs/64doc.txt`, "ANE $8B":
+/// `A = (A | #$EE) & X & #byte`) and the one Wolfgang Lorenz's suite checks: `aneb.asm` and `lxab.asm` compute
+/// the expected result with `ORA #$EE`, and the `trap1`–`trap16` results recorded on his C64
+/// need bits 0 and 4 clear. VICE's x64sc uses `$EF` outside RDY stalls (`6510core.c`), which
+/// fails those trap tests; the bits a RDY stall drops (VICE testprogs `CPU/ane/readme.txt`:
+/// "bit 4 and bit 0 may drop in rdy cycle") are already clear here.
+const MAGIC: u8 = 0xEE;
 
 /// Decoded opcodes, built at compile time from [`decode_opcode`].
 #[cfg(not(coverage))]
@@ -931,7 +923,7 @@ impl Cpu {
             }
             (Mode::Imm, _) => {
                 if let Op::Ane | Op::Lxa = self.op {
-                    self.data = magic(self.op, !self.stalled);
+                    self.data = MAGIC;
                 }
                 let value = self.fetch(bus);
                 self.read_op(value);
