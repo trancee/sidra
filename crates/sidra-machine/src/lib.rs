@@ -316,6 +316,35 @@ impl fmt::Display for BootError {
 
 impl core::error::Error for BootError {}
 
+/// Why a PRG cannot be loaded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrgError {
+    /// Shorter than its two-byte load address.
+    NoLoadAddress,
+    /// It would end before this address, past `$FFFF`.
+    TooLong(usize),
+}
+
+impl fmt::Display for PrgError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoLoadAddress => f.write_str("PRG has no load address"),
+            Self::TooLong(end) => write!(f, "PRG runs past $FFFF to ${:05X}", end - 1),
+        }
+    }
+}
+
+impl core::error::Error for PrgError {}
+
+/// How a T1 testprog run ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TestOutcome {
+    /// The program wrote this code to `$D7FF`.
+    Exit(u8),
+    /// The cycle limit passed first.
+    Timeout,
+}
+
 /// The first instruction of KERNAL rev 3's wait-for-key loop, where BASIC sits at `READY.`.
 pub const IDLE_LOOP: u16 = 0xE5CD;
 
@@ -595,6 +624,39 @@ impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> 
         }
         self.chips.sid.catch_up(self.cycle);
         stopped
+    }
+
+    /// Loads `prg` at its load address and types `RUN`, leaving what VICE's autostart (inject
+    /// into RAM) leaves: BASIC's variable, array and free-space pointers (`$2D`, `$2F`, `$31`)
+    /// point past the program, and `RUN` and RETURN wait in the keyboard buffer (`$0277`,
+    /// count in `$C6`). Call it at `READY.`, after [`Machine::cold_boot`].
+    pub fn autostart(&mut self, prg: &[u8]) -> Result<(), PrgError> {
+        let [lo, hi, body @ ..] = prg else {
+            return Err(PrgError::NoLoadAddress);
+        };
+        let start = usize::from(u16::from_le_bytes([*lo, *hi]));
+        let end = start + body.len();
+        if end > 0x10000 {
+            return Err(PrgError::TooLong(end));
+        }
+        let ram = self.ram_mut();
+        ram[start..end].copy_from_slice(body);
+        // A program ending at $FFFF leaves the pointers at $0000, as the KERNAL's load does.
+        let pointer_value = (end as u16).to_le_bytes();
+        for pointer in [0x2D, 0x2F, 0x31] {
+            ram[pointer..pointer + 2].copy_from_slice(&pointer_value);
+        }
+        ram[0x0277..0x027B].copy_from_slice(b"RUN\r");
+        ram[0xC6] = 4;
+        Ok(())
+    }
+
+    /// Runs until the program writes the `$D7FF` exit register (see [`Config::exit_register`])
+    /// or `limit` cycles have passed.
+    pub fn run_test(&mut self, limit: u64) -> TestOutcome {
+        self.run_until(limit, |m| m.exit_code().is_some());
+        self.exit_code()
+            .map_or(TestOutcome::Timeout, TestOutcome::Exit)
     }
 
     /// Runs `cycles` φ2 cycles.
