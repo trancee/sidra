@@ -2,7 +2,9 @@
 //! validation and colour RAM, observed through programs the CPU runs.
 
 use sidra_cpu::{Cpu, Regs};
-use sidra_machine::{Chip, Chips, Config, ConfigError, Lines, Machine, Rom, RomError, Roms, Sid};
+use sidra_machine::{
+    Chip, Chips, Config, ConfigError, Lines, Machine, Rom, RomError, Roms, Sid, Video,
+};
 
 const BASIC: usize = 0x2000;
 const KERNAL: usize = 0x2000;
@@ -47,6 +49,8 @@ struct Probe {
     reads: Vec<(u64, u16)>,
     writes: Vec<(u16, u8)>,
 }
+
+impl Video for Probe {}
 
 impl Chip for Probe {
     fn tick(&mut self, cycle: u64, lines: &mut Lines) {

@@ -156,6 +156,46 @@ pub trait Chip {
     fn tick(&mut self, cycle: u64, lines: &mut Lines);
     fn read(&mut self, addr: u16) -> u8;
     fn write(&mut self, addr: u16, value: u8);
+
+    /// The port A pins as driven, inputs pulled high; CIA2's bits 0–1 select the VIC-II bank.
+    fn port_a(&self) -> u8 {
+        0xFF
+    }
+}
+
+/// The 16 KB the VIC-II addresses: RAM in the selected bank, with the character ROM at
+/// `$1000–$1FFF` of banks 0 and 2.
+#[derive(Clone, Copy)]
+pub struct VideoBank<'a> {
+    ram: &'a [u8],
+    chargen: &'a [u8],
+    bank: u8,
+}
+
+impl<'a> VideoBank<'a> {
+    /// Bank `bank` (0–3, from `$0000` up) of the 64 KB `ram`, with the 4 KB `chargen`.
+    pub fn new(ram: &'a [u8], chargen: &'a [u8], bank: u8) -> Self {
+        Self { ram, chargen, bank }
+    }
+
+    /// The byte at the 14-bit address `addr`.
+    pub fn read(&self, addr: u16) -> u8 {
+        let addr = usize::from(addr & 0x3FFF);
+        if self.bank & 1 == 0 && addr & 0x3000 == 0x1000 {
+            self.chargen[addr & 0x0FFF]
+        } else {
+            self.ram[usize::from(self.bank & 3) << 14 | addr]
+        }
+    }
+}
+
+/// The VIC-II's view of the board: a [`Chip`] that also fetches from video memory.
+pub trait Video: Chip {
+    /// Advances one cycle like [`Chip::tick`], fetching sprite data through `bank`.
+    fn tick_video(&mut self, cycle: u64, lines: &mut Lines, bank: VideoBank<'_>) {
+        let _ = bank;
+        self.tick(cycle, lines);
+    }
 }
 
 /// A bank of SIDs clocked lazily: [`Sid::catch_up`] brings every chip to `cycle` before any
@@ -544,7 +584,7 @@ impl Banks {
     }
 }
 
-impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> {
+impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> {
     pub fn new(
         cpu: Cpu,
         roms: Roms,
@@ -707,7 +747,12 @@ impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> 
         if self.lines.tod {
             self.power_line_phase -= self.power_line.clock_hz;
         }
-        self.chips.vic.tick(cycle, &mut self.lines);
+        let bank = VideoBank::new(
+            &self.mem.ram,
+            &self.mem.roms.chargen,
+            !self.chips.cia2.port_a() & 3,
+        );
+        self.chips.vic.tick_video(cycle, &mut self.lines, bank);
         self.chips.cia1.tick(cycle, &mut self.lines);
         self.chips.cia2.tick(cycle, &mut self.lines);
         self.cpu.step(&mut Wires {
@@ -730,7 +775,7 @@ struct Wires<'a, V, C1, C2, S, O> {
     cycle: u64,
 }
 
-impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Wires<'_, V, C1, C2, S, O> {
+impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Wires<'_, V, C1, C2, S, O> {
     fn io_read(&mut self, addr: u16) -> u8 {
         let value = match addr >> 8 {
             0xD0..=0xD3 => self.chips.vic.read(addr),
@@ -776,7 +821,7 @@ impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Wires<'_, V, C1, C2, S, O
     }
 }
 
-impl<V: Chip, C1: Chip, C2: Chip, S: Sid, O: Observer> Bus for Wires<'_, V, C1, C2, S, O> {
+impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Bus for Wires<'_, V, C1, C2, S, O> {
     fn read(&mut self, addr: u16) -> u8 {
         let mem = &*self.mem;
         let banks = mem.banks;

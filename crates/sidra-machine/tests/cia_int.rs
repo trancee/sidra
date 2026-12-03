@@ -7,10 +7,12 @@
 
 use sidra_cpu::{Cpu, Regs};
 use sidra_machine::cia::{Cia, CiaModel, Output};
-use sidra_machine::{Chip, Chips, Config, Lines, Machine, Roms, Sid};
+use sidra_machine::{Chip, Chips, Config, Lines, Machine, Roms, Sid, Video};
 
 /// A VIC-II that never takes the bus.
 struct Quiet;
+
+impl Video for Quiet {}
 
 impl Chip for Quiet {
     fn tick(&mut self, _: u64, _: &mut Lines) {}

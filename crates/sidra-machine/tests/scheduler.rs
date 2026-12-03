@@ -2,7 +2,7 @@
 //! driven through probe chips.
 
 use sidra_cpu::{Cpu, Regs};
-use sidra_machine::{Chip, Chips, Config, Lines, Machine, Observer, PowerLine, Roms, Sid};
+use sidra_machine::{Chip, Chips, Config, Lines, Machine, Observer, PowerLine, Roms, Sid, Video};
 
 const START: u16 = 0x0200;
 
@@ -29,6 +29,8 @@ impl Probe {
         Self::new(|_, _| {})
     }
 }
+
+impl Video for Probe {}
 
 impl Chip for Probe {
     fn tick(&mut self, cycle: u64, lines: &mut Lines) {

@@ -608,10 +608,14 @@ impl Chip for Cia {
         }
     }
 
+    fn port_a(&self) -> u8 {
+        self.regs[0] | !self.regs[2]
+    }
+
     fn read(&mut self, addr: u16) -> u8 {
         let reg = usize::from(addr & 0x0F);
         match reg {
-            0x0 => self.regs[0] | !self.regs[2],
+            0x0 => self.port_a(),
             0x1 => {
                 let mut pb = self.regs[1] | !self.regs[3];
                 for (timer, cr, pin) in [
