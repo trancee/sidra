@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use sidra_cpu::{Cpu, Regs};
 use sidra_machine::IDLE_LOOP;
 use sidra_machine::cia::CiaModel;
 use sidra_machine::vic::Revision;
@@ -35,9 +36,11 @@ pub enum Verdict {
     Timeout,
 }
 
-/// A PAL C64 (6569, 6526 CIAs) cold-booted to `READY.` with the ROMs in `dir`.
+/// A PAL C64 (6569, 6526 CIAs) cold-booted to `READY.` with the ROMs in `dir`. Its CPU has
+/// the ANE constant of Lorenz's own C64, which his `trap` results record.
 pub fn boot(dir: &Path) -> Result<C64, String> {
-    super::boot(dir, CiaModel::Mos6526, Revision::Mos6569)
+    let cpu = Cpu::new(Regs::default()).with_ane_magic(0xEE);
+    super::boot(dir, cpu, CiaModel::Mos6526, Revision::Mos6569)
 }
 
 /// Loads `prg` into a copy of `booted` as `LOAD"…",8` would, types `RUN`, and runs it until

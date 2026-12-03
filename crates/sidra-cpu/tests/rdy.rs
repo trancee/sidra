@@ -29,6 +29,16 @@ impl Bus for ScriptedRdy {
 
 /// Runs one instruction at $0200, with ($80) = $12F0, and RDY low in cycle `low`.
 fn run(program: &[u8], regs: Regs, low: usize) -> (Regs, Vec<(u16, u8)>) {
+    run_on(Cpu::new, program, regs, low)
+}
+
+/// [`run`] on the CPU `new` builds.
+fn run_on(
+    new: impl Fn(Regs) -> Cpu,
+    program: &[u8],
+    regs: Regs,
+    low: usize,
+) -> (Regs, Vec<(u16, u8)>) {
     let mut bus = ScriptedRdy {
         mem: vec![0; 0x10000],
         cycle: 0,
@@ -38,7 +48,7 @@ fn run(program: &[u8], regs: Regs, low: usize) -> (Regs, Vec<(u16, u8)>) {
     bus.mem[0x0200..0x0200 + program.len()].copy_from_slice(program);
     bus.mem[0x80] = 0xF0;
     bus.mem[0x81] = 0x12;
-    let mut cpu = Cpu::new(Regs { pc: 0x0200, ..regs });
+    let mut cpu = new(Regs { pc: 0x0200, ..regs });
     cpu.step(&mut bus);
     while !cpu.at_boundary() {
         cpu.step(&mut bus);
@@ -80,16 +90,22 @@ fn store_high_drops_the_and_when_rdy_is_low_in_the_cycle_before_the_write() {
     }
 }
 
+/// VICE testprogs `CPU/shxy/readme.txt`: the high byte after a page crossing is always
+/// `V & (H + 1)`, "regardless of whether the value written is V or V & (H+1)".
 #[test]
-fn store_high_page_crossing_with_rdy_low_uses_the_unanded_value_as_high_byte() {
-    // SHX $12F0,Y with Y = $20: the stored $F1 also becomes the address high byte.
-    let (_, writes) = run(&[0x9E, 0xF0, 0x12], regs(0xF1, 0x20), 3);
+fn store_high_page_crossing_keeps_the_anded_high_byte_when_rdy_drops_the_and() {
+    // SHX $12F0,Y with Y = $20 and X = $F1: $F1 & $13 = $11 replaces the high byte.
+    let (_, anded) = run(&[0x9E, 0xF0, 0x12], regs(0xF1, 0x20), NEVER);
+    let (_, dropped) = run(&[0x9E, 0xF0, 0x12], regs(0xF1, 0x20), 3);
 
-    assert_eq!(writes, [(0xF110, 0xF1)]);
+    assert_eq!(anded, [(0x1110, 0x11)]);
+    assert_eq!(dropped, [(0x1110, 0xF1)]);
 }
 
+/// VICE x64sc (`6510dtvcore.c`) and testprogs `CPU/ane`: `$EF` in regular cycles, with bit 0
+/// dropping to `$EE` when RDY stalls the operand fetch.
 #[test]
-fn ane_uses_the_same_constant_when_rdy_is_low_during_the_operand_fetch() {
+fn ane_drops_bit_0_of_the_constant_when_rdy_is_low_during_the_operand_fetch() {
     let regs = Regs {
         a: 0x00,
         x: 0xFF,
@@ -99,8 +115,26 @@ fn ane_uses_the_same_constant_when_rdy_is_low_during_the_operand_fetch() {
     let (high, _) = run(&[0x8B, 0xFF], regs, NEVER);
     let (low, _) = run(&[0x8B, 0xFF], regs, 1);
 
-    assert_eq!(high.a, 0xEE);
+    assert_eq!(high.a, 0xEF);
     assert_eq!(low.a, 0xEE);
+}
+
+/// Lorenz's C64: `trap1`–`trap17` record ANE with bits 0 and 4 of the constant clear, so
+/// `($C6 | $EE) & $B1 & $1B = 0`, stalled or not.
+#[test]
+fn ane_takes_a_chosen_constant() {
+    let lorenz = |regs| Cpu::new(regs).with_ane_magic(0xEE);
+    let regs = Regs {
+        a: 0xC6,
+        x: 0xB1,
+        ..Regs::default()
+    };
+
+    let (high, _) = run_on(lorenz, &[0x8B, 0x1B], regs, NEVER);
+    let (low, _) = run_on(lorenz, &[0x8B, 0x1B], regs, 1);
+
+    assert_eq!(high.a, 0x00);
+    assert_eq!(low.a, 0x00);
 }
 
 #[test]

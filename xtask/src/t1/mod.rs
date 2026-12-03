@@ -8,7 +8,7 @@ pub mod vice;
 
 use std::path::Path;
 
-use sidra_cpu::{Cpu, Regs};
+use sidra_cpu::Cpu;
 use sidra_machine::cia::{Cia, CiaModel, Output};
 use sidra_machine::vic::{Revision, Vic};
 use sidra_machine::{Chips, Config, Machine, PowerLine, Roms, Sid};
@@ -30,9 +30,9 @@ pub type C64 = Machine<Vic, Cia, Cia, NoSid>;
 /// Enough for the KERNAL's RAM test and BASIC's banner (about 2.5M cycles on PAL).
 const BOOT_LIMIT: u64 = 5_000_000;
 
-/// A C64 with both CIAs of model `cia`, VIC-II `vic` and the `$D7FF` exit register,
-/// cold-booted to `READY.` with the ROMs in `dir`.
-pub fn boot(dir: &Path, cia: CiaModel, vic: Revision) -> Result<C64, String> {
+/// A C64 with CPU `cpu`, both CIAs of model `cia`, VIC-II `vic` and the `$D7FF` exit
+/// register, cold-booted to `READY.` with the ROMs in `dir`.
+pub fn boot(dir: &Path, cpu: Cpu, cia: CiaModel, vic: Revision) -> Result<C64, String> {
     let read = |name: &str| {
         std::fs::read(dir.join(name)).map_err(|e| format!("{}: {e}", dir.join(name).display()))
     };
@@ -56,8 +56,7 @@ pub fn boot(dir: &Path, cia: CiaModel, vic: Revision) -> Result<C64, String> {
         },
         ..Config::default()
     };
-    let mut c64 = Machine::new(Cpu::new(Regs::default()), roms, config, chips, ())
-        .map_err(|e| format!("{e:?}"))?;
+    let mut c64 = Machine::new(cpu, roms, config, chips, ()).map_err(|e| format!("{e:?}"))?;
     c64.cold_boot(BOOT_LIMIT).map_err(|e| e.to_string())?;
     Ok(c64)
 }

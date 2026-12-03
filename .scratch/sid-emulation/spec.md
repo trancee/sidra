@@ -175,7 +175,7 @@ Sources: [Host machine timing](issues/02-host-machine-timing.md), [Emulation sch
 
 - The CPU MUST be a per-cycle state machine in which each step performs exactly one bus access. This covers dummy reads, RMW double-writes, and RDY being ignored on writes, following the per-cycle tables in `docs/64doc.txt`. Note that `65xx_ins.txt` is a CRLF duplicate of `64doc.txt`.
 - It MUST implement all illegal opcodes. ANE/LXA (magic constant) and SHA/SHX/SHY/TAS (`&(H+1)` drop-off) MUST react to VIC DMA (RDY) timing.
-- The ANE/LXA constant is whatever passes the T1 testprogs; the choice MUST be cited in code. See [Spec review gaps](issues/25-spec-review-gaps.md).
+- The ANE/LXA constant is whatever passes the T1 testprogs; the choice MUST be cited in code. See [Spec review gaps](issues/25-spec-review-gaps.md). The ANE constant differs between real chips, and the T1 suites were recorded on different ones: the default follows VICE (`$EF`, `$EE` in a RDY stall), and the CPU can be built with another constant (Lorenz's suite runs with `$EE`).
 - Interrupt timing MUST:
   - poll at the end of the penultimate cycle;
   - delay by one instruction after CLI/SEI/PLP, but not after RTI;

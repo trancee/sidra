@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+use sidra_cpu::{Cpu, Regs};
 use sidra_machine::TestOutcome;
 use sidra_machine::cia::CiaModel;
 use sidra_machine::vic::Revision;
@@ -183,7 +184,12 @@ pub fn check(root: &Path) -> Result<(Vec<String>, bool), String> {
     let mut machines: Vec<((CiaModel, Revision), C64)> = Vec::new();
     for row in &rows {
         if !machines.iter().any(|(key, _)| *key == (row.cia, row.vic)) {
-            let c64 = super::boot(&root.join("files/ROM"), row.cia, row.vic)?;
+            let c64 = super::boot(
+                &root.join("files/ROM"),
+                Cpu::new(Regs::default()),
+                row.cia,
+                row.vic,
+            )?;
             machines.push(((row.cia, row.vic), c64));
         }
     }

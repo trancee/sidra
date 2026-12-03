@@ -192,14 +192,15 @@ impl Op {
     }
 }
 
-/// The constant ANE ($8B) and LXA ($AB) OR into A before the AND. It is unstable and
-/// chip-dependent; `$EE` is 64doc's value (`docs/64doc.txt`, "ANE $8B":
-/// `A = (A | #$EE) & X & #byte`) and the one Wolfgang Lorenz's suite checks: `aneb.asm` and `lxab.asm` compute
-/// the expected result with `ORA #$EE`, and the `trap1`–`trap16` results recorded on his C64
-/// need bits 0 and 4 clear. VICE's x64sc uses `$EF` outside RDY stalls (`6510core.c`), which
-/// fails those trap tests; the bits a RDY stall drops (VICE testprogs `CPU/ane/readme.txt`:
-/// "bit 4 and bit 0 may drop in rdy cycle") are already clear here.
-const MAGIC: u8 = 0xEE;
+/// The constant LXA ($AB) ORs into A before the AND: 64doc's `$EE` (`docs/64doc.txt`), which
+/// Lorenz's `lxab.asm` and VICE testprogs `CPU/lax` check, and VICE's `LXA_MAGIC` in and out
+/// of RDY stalls.
+const LXA_MAGIC: u8 = 0xEE;
+
+/// The bits of the ANE constant that survive a RDY stall of its operand fetch (VICE
+/// testprogs `CPU/ane/readme.txt`: "bit 4 and bit 0 may drop in rdy cycle"; VICE x64sc
+/// drops bit 0).
+const ANE_RDY_MASK: u8 = 0xEE;
 
 /// Decoded opcodes, built at compile time from [`decode_opcode`].
 #[cfg(not(coverage))]
@@ -388,9 +389,16 @@ pub struct Cpu {
     stalled: bool,
     /// D selects BCD arithmetic; false models a core without decimal mode (the NES 2A03).
     decimal: bool,
+    /// The constant ANE ORs into A outside RDY stalls; see [`Cpu::with_ane_magic`].
+    ane_magic: u8,
 }
 
 impl Cpu {
+    /// The constant ANE ($8B) ORs into A before the AND outside RDY stalls: VICE x64sc's `$EF`
+    /// (`6510dtvcore.c`), which VICE testprogs `CPU/ane` and real loaders (`readme.txt`:
+    /// Spectipede, BMX Racer) need. The constant is unstable and chip-dependent.
+    pub const ANE_MAGIC: u8 = 0xEF;
+
     pub fn new(regs: Regs) -> Self {
         Self {
             regs,
@@ -411,6 +419,7 @@ impl Cpu {
             vector: 0,
             stalled: false,
             decimal: true,
+            ane_magic: Self::ANE_MAGIC,
         }
     }
 
@@ -419,6 +428,16 @@ impl Cpu {
     pub fn without_decimal(self) -> Self {
         Self {
             decimal: false,
+            ..self
+        }
+    }
+
+    /// The same core with another ANE constant outside RDY stalls; a stall still clears bit 0.
+    /// `$EE` is the chip Wolfgang Lorenz recorded his `trap1`–`trap17` results on (64doc's
+    /// value).
+    pub fn with_ane_magic(self, magic: u8) -> Self {
+        Self {
+            ane_magic: magic,
             ..self
         }
     }
@@ -787,9 +806,10 @@ impl Cpu {
         }
     }
 
-    /// Forms the SHA/SHX/SHY/TAS value from the unfixed high byte; on a page crossing that
-    /// value also replaces the high byte of the address (`docs/64doc.txt`, "SHA $93,$9F").
-    /// A RDY stall of this cycle, the one before the write, drops the `& (H + 1)`.
+    /// Forms the SHA/SHX/SHY/TAS value `V & (H + 1)` from the unfixed high byte; on a page
+    /// crossing it also replaces the high byte of the address (`docs/64doc.txt`, "SHA
+    /// $93,$9F"). A RDY stall of this cycle, the one before the write, drops the `& (H + 1)`
+    /// from the value but not from the address (VICE testprogs `CPU/shxy/readme.txt`).
     fn store_high(&mut self, rdy: bool) {
         let r = &mut self.regs;
         let register = match self.op {
@@ -802,13 +822,10 @@ impl Cpu {
             _ => r.a & r.x,
         };
         let [lo, hi] = self.addr.to_le_bytes();
-        self.data = if rdy {
-            register & hi.wrapping_add(1)
-        } else {
-            register
-        };
+        let anded = register & hi.wrapping_add(1);
+        self.data = if rdy { anded } else { register };
         if self.carry {
-            self.addr = u16::from_le_bytes([lo, self.data]);
+            self.addr = u16::from_le_bytes([lo, anded]);
         }
     }
 
@@ -922,8 +939,11 @@ impl Cpu {
                 self.t = 0;
             }
             (Mode::Imm, _) => {
-                if let Op::Ane | Op::Lxa = self.op {
-                    self.data = MAGIC;
+                match self.op {
+                    Op::Ane if self.stalled => self.data = self.ane_magic & ANE_RDY_MASK,
+                    Op::Ane => self.data = self.ane_magic,
+                    Op::Lxa => self.data = LXA_MAGIC,
+                    _ => {}
                 }
                 let value = self.fetch(bus);
                 self.read_op(value);

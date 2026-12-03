@@ -2,6 +2,7 @@
 //! under `CPU/`, `CIA/` and `interrupts/`, each on the CIA models and VIC-II it names. Tests
 //! that run programs need `files/ROM/` and the testprogs cache, so they are `#[ignore]`d.
 
+use sidra_cpu::{Cpu, Regs};
 use sidra_machine::cia::CiaModel;
 use sidra_machine::vic::Revision;
 use xtask::t1::vice::{self, Expect, Row};
@@ -127,6 +128,7 @@ fn testprogs() -> std::path::PathBuf {
 fn a_row_passes_when_the_outcome_matches_its_expectation() {
     let booted = xtask::t1::boot(
         &root().join("files/ROM"),
+        Cpu::new(Regs::default()),
         CiaModel::Mos6526,
         Revision::Mos6569,
     )
