@@ -59,14 +59,31 @@ impl Rig {
         self.next();
     }
 
-    /// The cycles, among the next `n`, in which an ICR read finds `flag` set.
+    /// Starts timers A and B in the same cycle with these latches and `mask` enabled.
+    fn timers(model: CiaModel, a: u8, b: u8, mask: u8) -> (Self, u64) {
+        let mut rig = Self::new(model);
+        rig.write(TBL, b);
+        rig.write(TBH, 0);
+        rig.latch_a(u16::from(a));
+        rig.write(ICR, 0x80 | mask);
+        rig.write(CRA, 0x01);
+        rig.write(CRB, 0x01);
+        let start = rig.cycle;
+        (rig, start)
+    }
+
+    /// The cycles, among the next `n`, in which an ICR read finds `flag` newly set (a read
+    /// in every cycle keeps the 6526A's ICR from clearing until two cycles after the first).
     fn flagged(&mut self, flag: u8, n: usize) -> Vec<u64> {
         let mut hits = Vec::new();
+        let mut was = false;
         for _ in 0..n {
             self.next();
-            if self.read(ICR) & flag != 0 {
+            let set = self.read(ICR) & flag != 0;
+            if set && !was {
                 hits.push(self.cycle);
             }
+            was = set;
         }
         hits
     }
@@ -146,6 +163,8 @@ fn latch_writes() {
         4,
         "a rewrite while counting leaves the counter alone"
     );
+    rig.next();
+    rig.next();
     let hits = rig.flagged(0x01, 24);
     assert_eq!(hits, [13, 23, 33].map(|n| start + n));
 
@@ -165,7 +184,9 @@ fn latch_writes() {
     rig.write(TAH, 1);
     assert_eq!(rig.counter_a(), 0x109);
     rig.read(ICR);
-    let hits = rig.flagged(0x01, 540);
+    rig.next();
+    rig.next();
+    let hits = rig.flagged(0x01, 538);
     assert_eq!(hits, [273, 539].map(|n| start + n));
 
     let mut rig = Rig::new(CiaModel::Mos6526A);
@@ -288,8 +309,8 @@ fn irq_until(rig: &mut Rig, start: u64, offset: u64, low: &mut Vec<u64>) {
 /// S5: the ICR mask is set (bit 7 = 1) or cleared (bit 7 = 0) bit by bit; a source flags
 /// whether or not it is masked, but only an enabled one pulls the line, at once from an
 /// underflow or in the next cycle from a mask write uncovering a pending flag. Reading the
-/// ICR returns the flags with bit 7 for a triggered output and clears them, releasing the
-/// line in the next cycle. CIA2's output is the NMI line instead.
+/// ICR returns the flags with bit 7 for a triggered output, releasing the line in the next
+/// cycle and clearing the flags in the one after (libsidplayfp `InterruptSource::clear`). CIA2's output is the NMI line instead.
 #[test]
 fn icr() {
     let mut rig = Rig::new(CiaModel::Mos6526A);
@@ -301,9 +322,13 @@ fn icr() {
     irq_until(&mut rig, start, 6, &mut low);
     assert_eq!(low, [5, 6]);
     assert_eq!(rig.read(ICR), 0x81);
-    assert_eq!(rig.read(ICR), 0x00, "the read acknowledged");
     irq_until(&mut rig, start, 7, &mut low);
     assert_eq!(low, [5, 6], "released in the next cycle");
+    assert_eq!(
+        rig.read(ICR),
+        0x81,
+        "the flags clear two cycles after the read"
+    );
 
     rig.write(ICR, 0x01);
     irq_until(&mut rig, start, 10, &mut low);
@@ -364,15 +389,147 @@ fn model_delay() {
     assert_eq!(first_low(CiaModel::Mos6526), (6, 2));
 }
 
-/// The ports, TOD clock and serial port are not modelled: the ports read as inputs pulled
-/// high (no key pressed) and the other registers read back what was written.
+/// The ports read back their output bits, every input pulled high (no key pressed); the
+/// TOD clock and serial port are not modelled, their registers reading back what was
+/// written.
 #[test]
 fn unmodelled_registers() {
     let mut rig = Rig::new(CiaModel::Mos6526A);
-    rig.write(0xDC00, 0x00);
-    rig.write(0xDC02, 0xFF);
+    rig.write(0xDC00, 0x28);
+    rig.write(0xDC02, 0x0F);
+    rig.write(0xDC01, 0x00);
     rig.write(0xDC08, 0x12);
     rig.write(0xDC0C, 0x34);
     let regs = [0xDC00, 0xDC01, 0xDC02, 0xDC08, 0xDC0C].map(|a| rig.read(a));
-    assert_eq!(regs, [0xFF, 0xFF, 0xFF, 0x12, 0x34]);
+    assert_eq!(regs, [0xF8, 0xFF, 0x0F, 0x12, 0x34]);
+}
+
+/// S5: the ICR write races (libsidplayfp `InterruptSource::set`/`isTriggered`): a mask write
+/// in the cycle after an ICR read does not trigger; one in the cycle after another ICR write
+/// that masks the pending flags off cancels the interrupt that write scheduled; and one while
+/// an interrupt is already on its way does not delay it.
+#[test]
+fn icr_write_races() {
+    let mut rig = Rig::new(CiaModel::Mos6526A);
+    rig.latch_a(3);
+    rig.write(CRA, 0x01);
+    let start = rig.cycle;
+    let mut low = Vec::new();
+    irq_until(&mut rig, start, 6, &mut low);
+    assert_eq!(rig.read(ICR), 0x01);
+    irq_until(&mut rig, start, 7, &mut low);
+    rig.write(ICR, 0x81);
+    irq_until(&mut rig, start, 9, &mut low);
+    assert_eq!(
+        low,
+        [9],
+        "ignored after a read, the mask holds for the next underflow"
+    );
+
+    let mut rig = Rig::new(CiaModel::Mos6526);
+    rig.latch_a(3);
+    rig.write(CRA, 0x01);
+    let start = rig.cycle;
+    let mut low = Vec::new();
+    irq_until(&mut rig, start, 6, &mut low);
+    rig.write(ICR, 0x81);
+    irq_until(&mut rig, start, 7, &mut low);
+    rig.write(ICR, 0x01);
+    irq_until(&mut rig, start, 10, &mut low);
+    assert!(
+        low.is_empty(),
+        "masked off again, the interrupt is cancelled"
+    );
+
+    let (mut rig, start) = Rig::timers(CiaModel::Mos6526, 3, 5, 0x00);
+    let mut low = Vec::new();
+    irq_until(&mut rig, start, 6, &mut low);
+    rig.write(ICR, 0x81);
+    irq_until(&mut rig, start, 8, &mut low);
+    assert_eq!(
+        low,
+        [8],
+        "a masked source firing after the write cancels nothing"
+    );
+
+    let mut rig = Rig::new(CiaModel::Mos6526);
+    rig.latch_a(3);
+    rig.write(ICR, 0x81);
+    rig.write(CRA, 0x01);
+    let start = rig.cycle;
+    let mut low = Vec::new();
+    irq_until(&mut rig, start, 5, &mut low);
+    rig.write(ICR, 0x82);
+    irq_until(&mut rig, start, 6, &mut low);
+    assert_eq!(low, [6], "the pending interrupt keeps its cycle");
+}
+
+/// S5: the ICR read races (libsidplayfp `InterruptSource`, cia-int's "TB bug"): a source
+/// firing while a read's clear is pending still flags, but triggers only if it is enabled
+/// itself, cannot re-trigger an output already triggered, and on the 6526A interrupts a cycle
+/// late when the read came the cycle before; the 6526's read clears the sources at once (bit
+/// 7 two cycles later, as on the 6526A), and timer B firing then interrupts but loses its
+/// flag.
+#[test]
+fn icr_read_races() {
+    let (mut rig, start) = Rig::timers(CiaModel::Mos6526A, 3, 6, 0x01);
+    let mut low = Vec::new();
+    irq_until(&mut rig, start, 6, &mut low);
+    rig.read(ICR);
+    irq_until(&mut rig, start, 9, &mut low);
+    assert_eq!(
+        low,
+        [5, 6, 9],
+        "masked B, firing as the clear lands, stays quiet"
+    );
+
+    let (mut rig, start) = Rig::timers(CiaModel::Mos6526A, 3, 4, 0x03);
+    let mut low = Vec::new();
+    irq_until(&mut rig, start, 5, &mut low);
+    assert_eq!(rig.read(ICR), 0x81);
+    irq_until(&mut rig, start, 8, &mut low);
+    assert_eq!(
+        low,
+        [5],
+        "B firing behind the read finds the output triggered"
+    );
+    assert_eq!(rig.read(ICR), 0x02, "and flags without an interrupt");
+
+    let (mut rig, start) = Rig::timers(CiaModel::Mos6526A, 3, 9, 0x01);
+    let mut low = Vec::new();
+    irq_until(&mut rig, start, 4, &mut low);
+    assert_eq!(rig.read(ICR), 0x00);
+    irq_until(&mut rig, start, 6, &mut low);
+    assert_eq!(
+        low,
+        [6],
+        "A firing right after a read interrupts a cycle late"
+    );
+    assert_eq!(rig.read(ICR), 0x81);
+
+    let (mut rig, start) = Rig::timers(CiaModel::Mos6526, 9, 3, 0x02);
+    let mut low = Vec::new();
+    irq_until(&mut rig, start, 4, &mut low);
+    rig.read(ICR);
+    irq_until(&mut rig, start, 5, &mut low);
+    assert_eq!(rig.read(ICR), 0x00, "B fired right after a read: no flag");
+
+    let (mut rig, start) = Rig::timers(CiaModel::Mos6526, 9, 3, 0x02);
+    let mut low = Vec::new();
+    irq_until(&mut rig, start, 4, &mut low);
+    rig.read(ICR);
+    irq_until(&mut rig, start, 7, &mut low);
+    assert_eq!(low, [6, 7], "yet it interrupts");
+    assert_eq!(rig.read(ICR), 0x80);
+
+    let (mut rig, start) = Rig::timers(CiaModel::Mos6526, 3, 9, 0x01);
+    let mut low = Vec::new();
+    irq_until(&mut rig, start, 6, &mut low);
+    assert_eq!(rig.read(ICR), 0x81);
+    rig.next();
+    assert_eq!(
+        rig.read(ICR),
+        0x80,
+        "the 6526's read clears the sources at once"
+    );
 }
