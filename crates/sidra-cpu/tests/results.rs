@@ -77,6 +77,33 @@ fn decimal_adc_and_sbc_work_in_bcd() {
 }
 
 #[test]
+fn without_decimal_mode_d_is_only_a_flag() {
+    // A 2A03-style core: `opcode #operand` with A and P, then (A, P).
+    let binary = |opcode: u8, a: u8, p: u8, operand: u8| {
+        let mut ram = Ram(vec![0; 0x10000]);
+        ram.0[0x0200..0x0202].copy_from_slice(&[opcode, operand]);
+        let regs = Regs {
+            a,
+            p,
+            pc: 0x0200,
+            ..Regs::default()
+        };
+        let mut cpu = Cpu::new(regs).without_decimal();
+        cpu.step(&mut ram);
+        while !cpu.at_boundary() {
+            cpu.step(&mut ram);
+        }
+        (cpu.regs.a, cpu.regs.p)
+    };
+    // nestest.log line 230: ADC #$69 with A = $01, C and D set gives $6B, not BCD $71.
+    assert_eq!(binary(0x69, 0x01, D | C, 0x69), (0x6B, D));
+    // SBC #$01 from $10 gives $0F, not BCD $09.
+    assert_eq!(binary(0xE9, 0x10, D | C, 0x01), (0x0F, D | C));
+    // ARR #$FF with A = $FF: ROR gives $7F, C from bit 6, no nybble fix-ups.
+    assert_eq!(binary(0x6B, 0xFF, D, 0xFF), (0x7F, D | C));
+}
+
+#[test]
 fn logic_operations_set_n_and_z_from_the_result() {
     assert_eq!(a_p(&[0x25, 0x10], 0xF0, 0, 0x0F), (0x00, Z)); // AND
     assert_eq!(a_p(&[0x05, 0x10], 0x80, 0, 0x01), (0x81, N)); // ORA

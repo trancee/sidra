@@ -1,6 +1,7 @@
 //! T1: CPU suites run in-process against `sidra-cpu` (spec §4).
 
 pub mod dormann;
+pub mod nestest;
 
 use std::path::Path;
 
@@ -54,5 +55,10 @@ pub fn run(root: &Path) -> Result<(Vec<String>, bool), String> {
         let reason = reason.as_str().unwrap_or_default();
         lines.push(format!("verify t1: dormann {name}: excluded ({reason})"));
     }
+    let nestest = nestest::check(root).unwrap_or_else(|e| {
+        ok = false;
+        e
+    });
+    lines.push(format!("verify t1: nestest: {nestest}"));
     Ok((lines, ok))
 }
