@@ -11,7 +11,7 @@ use std::path::Path;
 use sidra_cpu::{Cpu, Regs};
 use sidra_machine::cia::{Cia, CiaModel, Output};
 use sidra_machine::vic::{Revision, Vic};
-use sidra_machine::{Chips, Config, Machine, Mains, Roms, Sid};
+use sidra_machine::{Chips, Config, Machine, PowerLine, Roms, Sid};
 
 /// The T1 programs read no SID register.
 #[derive(Clone)]
@@ -50,9 +50,9 @@ pub fn boot(dir: &Path, cia: CiaModel, vic: Revision) -> Result<C64, String> {
     };
     let config = Config {
         exit_register: true,
-        mains: match vic {
-            Revision::Mos6569 => Mains::PAL,
-            Revision::Mos6567R8 | Revision::Mos6567R56A => Mains::NTSC,
+        power_line: match vic {
+            Revision::Mos6569 => PowerLine::PAL,
+            Revision::Mos6567R8 | Revision::Mos6567R56A => PowerLine::NTSC,
         },
         ..Config::default()
     };

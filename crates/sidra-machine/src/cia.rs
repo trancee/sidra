@@ -27,7 +27,7 @@
 //!
 //! The time-of-day clock follows VICE `core/ciacore.c` (`ciacore_inttod`) and libsidplayfp
 //! `src/c64/CIA/tod.cpp`, as pinned by VICE testprogs `CIA/tod` (`readme.txt`). It counts
-//! rising edges on the TOD pin ([`Lines::tod`]): a divider steps once per mains tick and,
+//! rising edges on the TOD pin ([`Lines::tod`]): a divider steps once per power-line tick and,
 //! on the tick after it reaches 4 (50 Hz, CRA bit 7 set) or 5 (60 Hz), clears and advances
 //! the BCD tenths.
 
@@ -164,7 +164,7 @@ struct Tod {
     latched: bool,
     /// Write-only; at power-up 00:00:00.0 (powerup.prg).
     alarm: [u8; 4],
-    /// Mains ticks since the last tenth, 0 to 5.
+    /// Power-line ticks since the last tenth, 0 to 5.
     divider: u8,
     stopped: bool,
     /// The previous TOD pin level, to see rising edges.

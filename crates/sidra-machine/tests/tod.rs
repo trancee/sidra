@@ -1,5 +1,5 @@
 //! The CIA time-of-day clock, driven through the [`Chip`] interface: the machine pulses the
-//! TOD pin with each mains tick. Behaviour after VICE testprogs `CIA/tod/readme.txt`.
+//! TOD pin with each power-line tick. Behaviour after VICE testprogs `CIA/tod/readme.txt`.
 
 use sidra_machine::cia::{Cia, CiaModel, Output};
 use sidra_machine::{Chip, Lines};
@@ -33,8 +33,8 @@ impl Rig {
         self.cia.tick(self.cycle, &mut self.lines);
     }
 
-    /// `n` mains ticks, each a one-cycle pulse on the TOD pin followed by a quiet cycle.
-    fn mains(&mut self, n: usize) {
+    /// `n` power-line ticks, each a one-cycle pulse on the TOD pin followed by a quiet cycle.
+    fn power_line(&mut self, n: usize) {
         for _ in 0..n {
             self.tick(true);
             self.tick(false);
@@ -58,19 +58,19 @@ impl Rig {
 fn the_clock_powers_up_stopped_at_one_oclock() {
     let mut rig = Rig::new();
 
-    rig.mains(100);
+    rig.power_line(100);
 
     assert_eq!(rig.time(), [0x01, 0x00, 0x00, 0x00]);
 }
 
 #[test]
-fn writing_tenths_starts_the_clock_and_every_sixth_mains_tick_counts_at_60_hz() {
+fn writing_tenths_starts_the_clock_and_every_sixth_power_line_tick_counts_at_60_hz() {
     let mut rig = Rig::new();
     rig.set([0x01, 0x00, 0x00, 0x00]);
 
-    rig.mains(5);
+    rig.power_line(5);
     let before = rig.time();
-    rig.mains(1);
+    rig.power_line(1);
 
     assert_eq!((before, rig.time()), ([1, 0, 0, 0], [1, 0, 0, 1]));
 }
@@ -81,9 +81,9 @@ fn cra_bit_7_counts_every_fifth_tick_at_50_hz() {
     rig.cia.write(CRA, 0x80);
     rig.set([0x01, 0x00, 0x00, 0x00]);
 
-    rig.mains(4);
+    rig.power_line(4);
     let before = rig.time();
-    rig.mains(1);
+    rig.power_line(1);
 
     assert_eq!((before, rig.time()), ([1, 0, 0, 0], [1, 0, 0, 1]));
 }
@@ -105,9 +105,9 @@ fn the_divider_restarts_after_each_tenth() {
     let mut rig = Rig::new();
     rig.set([0x01, 0x00, 0x00, 0x00]);
 
-    rig.mains(11);
+    rig.power_line(11);
     let before = rig.time();
-    rig.mains(1);
+    rig.power_line(1);
 
     assert_eq!((before, rig.time()), ([1, 0, 0, 1], [1, 0, 0, 2]));
 }
@@ -118,12 +118,12 @@ fn the_divider_restarts_after_each_tenth() {
 fn switching_to_50_hz_past_the_match_wraps_the_divider() {
     let mut rig = Rig::new();
     rig.set([0x01, 0x00, 0x00, 0x00]);
-    rig.mains(5);
+    rig.power_line(5);
     rig.cia.write(CRA, 0x80);
 
-    rig.mains(5);
+    rig.power_line(5);
     let before = rig.time();
-    rig.mains(1);
+    rig.power_line(1);
 
     assert_eq!((before, rig.time()), ([1, 0, 0, 0], [1, 0, 0, 1]));
 }
@@ -134,7 +134,7 @@ fn writing_hours_stops_the_clock() {
     rig.set([0x01, 0x00, 0x00, 0x00]);
 
     rig.cia.write(HR, 0x02);
-    rig.mains(12);
+    rig.power_line(12);
 
     assert_eq!(rig.time(), [2, 0, 0, 0]);
 }
@@ -143,12 +143,12 @@ fn writing_hours_stops_the_clock() {
 fn restarting_a_stopped_clock_clears_the_divider() {
     let mut rig = Rig::new();
     rig.set([0x01, 0x00, 0x00, 0x00]);
-    rig.mains(3);
+    rig.power_line(3);
 
     rig.set([0x01, 0x00, 0x00, 0x00]);
-    rig.mains(5);
+    rig.power_line(5);
     let before = rig.time();
-    rig.mains(1);
+    rig.power_line(1);
 
     assert_eq!((before, rig.time()), ([1, 0, 0, 0], [1, 0, 0, 1]));
 }
@@ -159,10 +159,10 @@ fn restarting_a_stopped_clock_clears_the_divider() {
 fn writing_tenths_while_running_keeps_the_divider_phase() {
     let mut rig = Rig::new();
     rig.set([0x01, 0x00, 0x00, 0x00]);
-    rig.mains(3);
+    rig.power_line(3);
 
     rig.cia.write(TEN, 0x05);
-    rig.mains(3);
+    rig.power_line(3);
 
     assert_eq!(rig.time(), [1, 0, 0, 6]);
 }
@@ -171,7 +171,7 @@ fn writing_tenths_while_running_keeps_the_divider_phase() {
 fn after_a_tenth(start: [u8; 4]) -> [u8; 4] {
     let mut rig = Rig::new();
     rig.set(start);
-    rig.mains(6);
+    rig.power_line(6);
     rig.time()
 }
 
@@ -264,7 +264,7 @@ fn reading_hours_latches_the_time_until_tenths_are_read() {
     rig.set([0x01, 0x00, 0x00, 0x00]);
 
     rig.cia.read(HR);
-    rig.mains(6);
+    rig.power_line(6);
     let latched = [HR, MIN, SEC, TEN].map(|r| rig.cia.read(r));
     let released = rig.cia.read(TEN);
 
@@ -277,7 +277,7 @@ fn minutes_to_tenths_read_on_the_fly_without_latching() {
     rig.set([0x01, 0x00, 0x00, 0x00]);
 
     rig.cia.read(SEC);
-    rig.mains(6);
+    rig.power_line(6);
 
     assert_eq!(rig.cia.read(TEN), 1);
 }
@@ -306,7 +306,7 @@ fn the_alarm_flags_icr_bit_2_when_the_clock_reaches_it() {
     let _ = rig.alarm();
     let early = rig.alarm();
 
-    rig.mains(6);
+    rig.power_line(6);
 
     assert_eq!((early, rig.alarm()), (false, true));
 }
@@ -316,11 +316,11 @@ fn alarm_writes_neither_stop_nor_start_the_clock() {
     // write-stop.prg
     let mut rig = Rig::new();
     rig.set_alarm([0x02, 0x00, 0x00, 0x00]);
-    rig.mains(6);
+    rig.power_line(6);
     let stopped = rig.time();
     rig.set([0x01, 0x00, 0x00, 0x00]);
     rig.set_alarm([0x02, 0x00, 0x00, 0x00]);
-    rig.mains(6);
+    rig.power_line(6);
 
     assert_eq!((stopped, rig.time()), ([1, 0, 0, 0], [1, 0, 0, 1]));
 }

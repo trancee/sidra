@@ -2,7 +2,7 @@
 //! driven through probe chips.
 
 use sidra_cpu::{Cpu, Regs};
-use sidra_machine::{Chip, Chips, Config, Lines, Machine, Mains, Observer, Roms, Sid};
+use sidra_machine::{Chip, Chips, Config, Lines, Machine, Observer, PowerLine, Roms, Sid};
 
 const START: u16 = 0x0200;
 
@@ -355,10 +355,10 @@ fn the_observer_sees_sid_writes_and_optionally_all_io() {
     );
 }
 
-/// The cycles of the TOD pulses both CIAs saw in one second of `mains`.
-fn mains_ticks(mains: Mains) -> Vec<u64> {
+/// The cycles of the TOD pulses both CIAs saw in one second of `power_line`.
+fn power_line_ticks(power_line: PowerLine) -> Vec<u64> {
     let config = Config {
-        mains,
+        power_line,
         ..Config::default()
     };
     // A `JMP` to itself keeps the CPU busy.
@@ -372,7 +372,7 @@ fn mains_ticks(mains: Mains) -> Vec<u64> {
         config,
     );
 
-    m.run(u64::from(mains.clock_hz));
+    m.run(u64::from(power_line.clock_hz));
 
     assert_eq!(m.cia1().tod, m.cia2().tod);
     m.cia1().tod.clone()
@@ -387,12 +387,12 @@ fn gaps(ticks: &[u64]) -> Vec<u64> {
 }
 
 #[test]
-fn the_tod_pin_pulses_at_the_mains_rate_evenly_spaced() {
-    // VICE c64.h: PAL 985248 Hz at 50 Hz mains, NTSC 1022730 Hz at 60 Hz.
-    let pal = mains_ticks(Mains::PAL);
-    let ntsc = mains_ticks(Mains::NTSC);
+fn the_tod_pin_pulses_at_the_power_line_rate_evenly_spaced() {
+    // VICE c64.h: PAL 985248 Hz on a 50 Hz power line, NTSC 1022730 Hz on 60 Hz.
+    let pal = power_line_ticks(PowerLine::PAL);
+    let ntsc = power_line_ticks(PowerLine::NTSC);
 
     assert_eq!((pal.len(), gaps(&pal)), (50, vec![19704, 19705]));
     assert_eq!((ntsc.len(), gaps(&ntsc)), (60, vec![17045, 17046]));
-    assert_eq!(Config::default().mains, Mains::PAL);
+    assert_eq!(Config::default().power_line, PowerLine::PAL);
 }
