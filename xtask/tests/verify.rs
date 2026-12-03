@@ -171,6 +171,49 @@ fn preflight_rejects_a_tampered_testprogs_tree() {
     assert!(err.contains("tree SHA-256 mismatch"), "{err}");
 }
 
+#[test]
+fn preflight_rejects_an_exclusion_without_scope_or_dated_approval() {
+    let exclude = |name: &str, reason: &str| {
+        let dir = fixture(name);
+        let suites = dir.join("verification/suites.toml");
+        let body = std::fs::read_to_string(&suites).unwrap().replace(
+            "committed = true\n",
+            &format!("committed = true\nexcluded = {{ \"t\" = \"{reason}\" }}\n"),
+        );
+        write(&suites, &body);
+        verify::preflight(&dir)
+    };
+    exclude("exclusion-scope", "out of scope: needs disk").unwrap();
+    exclude(
+        "exclusion-approved",
+        "exemption: corrupt (user-approved 2026-12-02)",
+    )
+    .unwrap();
+    for (name, reason) in [
+        ("exclusion-unapproved", "exemption: corrupt"),
+        ("exclusion-undated", "exemption: corrupt (user-approved)"),
+        (
+            "exclusion-month",
+            "exemption: corrupt (user-approved Dec 2026)",
+        ),
+        (
+            "exclusion-slashes",
+            "exemption: corrupt (user-approved 2026/12/02)",
+        ),
+        (
+            "exclusion-letter",
+            "exemption: corrupt (user-approved 2026-12-0x)",
+        ),
+        ("exclusion-bare", "flaky"),
+    ] {
+        let err = exclude(name, reason).unwrap_err();
+        assert!(
+            err.contains("dormann") && err.contains("\"t\""),
+            "{reason}: {err}"
+        );
+    }
+}
+
 fn scratch(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&dir);

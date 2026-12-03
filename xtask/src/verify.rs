@@ -60,6 +60,44 @@ fn check_committed_suites(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Every T1 exclusion in `suites.toml` is either out of scope, which the scope decision
+/// approves, or an exemption of an in-scope test with the user's dated approval (spec §4.1).
+fn check_exclusions(root: &Path) -> Result<(), String> {
+    let suites = crate::read_toml(&root.join("verification/suites.toml"))?;
+    for (suite, table) in &suites {
+        let excluded = table.get("excluded").and_then(|e| e.as_table());
+        for (name, reason) in excluded.into_iter().flatten() {
+            let reason = reason.as_str().unwrap_or_default();
+            if !reason.starts_with("out of scope: ") && !approved_exemption(reason) {
+                return Err(format!(
+                    "suites.toml: {suite} excludes \"{name}\" without \"out of scope: <reason>\" \
+                     or \"exemption: <reason> (user-approved YYYY-MM-DD)\": {reason}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn approved_exemption(reason: &str) -> bool {
+    let Some(date) = reason
+        .strip_prefix("exemption: ")
+        .and_then(|r| r.strip_suffix(')'))
+        .and_then(|r| r.rsplit_once(" (user-approved "))
+        .map(|(_, date)| date.as_bytes())
+    else {
+        return false;
+    };
+    date.len() == 10
+        && date.iter().enumerate().all(|(i, &b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        })
+}
+
 /// Checks every oracle and suite against `oracles.toml` and `suites.toml`. Fetches missing
 /// testprogs and suite files, but never builds a tool.
 pub fn preflight(root: &Path) -> Result<(), String> {
@@ -79,6 +117,7 @@ pub fn preflight(root: &Path) -> Result<(), String> {
     oracles::fetch_testprogs(&pins.testprogs, &cache)?;
     oracles::fetch_suites(root)?;
     check_committed_suites(root)?;
+    check_exclusions(root)?;
 
     let sidplayfp = tools.join(format!(
         "sidplayfp-{}/bin/sidplayfp",
