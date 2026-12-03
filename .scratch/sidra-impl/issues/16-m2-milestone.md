@@ -4,7 +4,7 @@ Type: milestone
 Status: open
 Label: ready-for-agent
 Milestone: M2
-Blocked by: [17-m2-machine-scheduler.md](17-m2-machine-scheduler.md), [18-m2-bus-pla.md](18-m2-bus-pla.md), [19-m2-cia-timers.md](19-m2-cia-timers.md), [20-m2-cia-races.md](20-m2-cia-races.md), [21-m2-vic-timing.md](21-m2-vic-timing.md), [22-m2-cold-boot.md](22-m2-cold-boot.md), [23-m2-lorenz.md](23-m2-lorenz.md), [24-m2-vice-testprogs.md](24-m2-vice-testprogs.md), [25-m2-approve-exemptions.md](25-m2-approve-exemptions.md)
+Blocked by: [17-m2-machine-scheduler.md](17-m2-machine-scheduler.md), [18-m2-bus-pla.md](18-m2-bus-pla.md), [19-m2-cia-timers.md](19-m2-cia-timers.md), [20-m2-cia-races.md](20-m2-cia-races.md), [21-m2-vic-timing.md](21-m2-vic-timing.md), [22-m2-cold-boot.md](22-m2-cold-boot.md), [23-m2-lorenz.md](23-m2-lorenz.md), [24-m2-vice-testprogs.md](24-m2-vice-testprogs.md), [81-m2-cia-tod.md](81-m2-cia-tod.md), [82-m2-cia-serial-port.md](82-m2-cia-serial-port.md), [83-m2-unstable-stores.md](83-m2-unstable-stores.md), [84-m2-testprog-stragglers.md](84-m2-testprog-stragglers.md), [25-m2-approve-exemptions.md](25-m2-approve-exemptions.md)
 
 ## What
 

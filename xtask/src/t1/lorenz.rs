@@ -4,30 +4,14 @@
 
 use std::path::Path;
 
-use sidra_cpu::{Cpu, Regs};
-use sidra_machine::cia::{Cia, CiaModel, Output};
-use sidra_machine::vic::{Revision, Vic};
-use sidra_machine::{Chips, Config, IDLE_LOOP, Machine, Roms, Sid};
+use sidra_machine::IDLE_LOOP;
+use sidra_machine::cia::CiaModel;
+use sidra_machine::vic::Revision;
 
-/// The suite reads no SID register.
-#[derive(Clone)]
-pub struct NoSid;
-
-impl Sid for NoSid {
-    fn catch_up(&mut self, _: u64) {}
-    fn read(&mut self, _: u8, _: u8) -> u8 {
-        0
-    }
-    fn write(&mut self, _: u8, _: u8, _: u8) {}
-}
-
-pub type C64 = Machine<Vic, Cia, Cia, NoSid>;
+pub use super::{C64, NoSid};
 
 /// Cycles a single program may take: the slowest run about a minute on a PAL C64 (≈ 60M).
 pub const LIMIT: u64 = 200_000_000;
-
-/// Enough for the KERNAL's RAM test and BASIC's banner (about 2.5M cycles on PAL).
-const BOOT_LIMIT: u64 = 5_000_000;
 
 /// The KERNAL `LOAD` vector a passing test jumps to for the next one.
 const LOAD: u16 = 0xFFD5;
@@ -53,39 +37,16 @@ pub enum Verdict {
 
 /// A PAL C64 (6569, 6526 CIAs) cold-booted to `READY.` with the ROMs in `dir`.
 pub fn boot(dir: &Path) -> Result<C64, String> {
-    let read = |name: &str| {
-        std::fs::read(dir.join(name)).map_err(|e| format!("{}: {e}", dir.join(name).display()))
-    };
-    let roms = Roms::new(
-        &read("basic.901226-01.bin")?,
-        &read("kernal.901227-03.bin")?,
-        &read("characters.901225-01.bin")?,
-    )
-    .map_err(|e| e.to_string())?;
-    let chips = Chips {
-        vic: Vic::new(Revision::Mos6569),
-        cia1: Cia::new(CiaModel::Mos6526, Output::Irq),
-        cia2: Cia::new(CiaModel::Mos6526, Output::Nmi),
-        sid: NoSid,
-    };
-    let mut c64 = Machine::new(
-        Cpu::new(Regs::default()),
-        roms,
-        Config::default(),
-        chips,
-        (),
-    )
-    .map_err(|e| format!("{e:?}"))?;
-    c64.cold_boot(BOOT_LIMIT).map_err(|e| e.to_string())?;
-    Ok(c64)
+    super::boot(dir, CiaModel::Mos6526, Revision::Mos6569)
 }
 
 /// Loads `prg` into a copy of `booted` as `LOAD"…",8` would, types `RUN`, and runs it until
 /// it reaches a trap or `limit` cycles have passed.
 pub fn run(booted: &C64, prg: &[u8], limit: u64) -> Verdict {
     let mut c64 = booted.clone();
-    load(c64.ram_mut(), prg);
-    type_keys(c64.ram_mut(), b"RUN\r");
+    if let Err(e) = c64.autostart(prg) {
+        return Verdict::Fail(e.to_string());
+    }
     let mut printed = String::new();
     let mut end = None;
     let mut started = false;
@@ -119,25 +80,6 @@ fn ascii(petscii: u8) -> Option<char> {
         0xC1..=0xDA => Some(char::from(petscii - 0x80)),
         _ => None,
     }
-}
-
-/// Copies `prg` to its load address and points BASIC's variable, array and free-space
-/// pointers past it, as the KERNAL load and BASIC's relink do.
-fn load(ram: &mut [u8], prg: &[u8]) {
-    let start = usize::from(u16::from_le_bytes([prg[0], prg[1]]));
-    let body = &prg[2..];
-    ram[start..start + body.len()].copy_from_slice(body);
-    let [lo, hi] = ((start + body.len()) as u16).to_le_bytes();
-    for pointer in [0x2D, 0x2F, 0x31] {
-        ram[pointer] = lo;
-        ram[pointer + 1] = hi;
-    }
-}
-
-/// Puts `keys` (PETSCII, at most 10) into the KERNAL keyboard buffer.
-fn type_keys(ram: &mut [u8], keys: &[u8]) {
-    ram[0x0277..0x0277 + keys.len()].copy_from_slice(keys);
-    ram[0xC6] = keys.len() as u8;
 }
 
 /// Runs every program in the `[lorenz]` suite of `verification/suites.toml` with the ROMs in

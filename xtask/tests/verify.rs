@@ -302,15 +302,20 @@ fn cli_fit_is_a_stub_that_verify_does_not_call() {
 }
 
 /// A workspace holding the real T1 suites (Dormann, verified nestest) and `suites.toml`, edited
-/// by `edit`. It has no ROMs, so `suites.toml` drops the Lorenz suite (see `tests/lorenz.rs`).
+/// by `edit`. It has no ROMs or testprogs, so `suites.toml` drops the Lorenz and VICE suites
+/// (see `tests/lorenz.rs` and `tests/vice.rs`).
 fn t1_workspace(name: &str, edit: impl Fn(String) -> String) -> PathBuf {
     let dir = scratch(name);
-    let suites = std::fs::read_to_string(root().join("verification/suites.toml")).unwrap();
-    let lorenz = suites.find("[lorenz]").unwrap();
-    let after = suites[lorenz + 1..]
-        .find("\n[")
-        .map_or(suites.len(), |i| lorenz + 2 + i);
-    let suites = format!("{}{}", &suites[..lorenz], &suites[after..]);
+    let mut suites = std::fs::read_to_string(root().join("verification/suites.toml")).unwrap();
+    for section in ["lorenz", "vice-testprogs"] {
+        let start = suites.find(&format!("[{section}]")).unwrap();
+        // The section ends at the next header that is not one of its subtables.
+        let end = suites[start..]
+            .match_indices("\n[")
+            .find(|(i, _)| !suites[start + i + 2..].starts_with(&format!("{section}.")))
+            .map_or(suites.len(), |(i, _)| start + i + 1);
+        suites.replace_range(start..end, "");
+    }
     write(&dir.join("verification/suites.toml"), &edit(suites));
     let dormann = dir.join("verification/suites/dormann");
     std::fs::create_dir_all(&dormann).unwrap();
