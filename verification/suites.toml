@@ -2,6 +2,8 @@
 # Committed suites are pinned by git content; fetched suites by SHA-256 into .cache/suites/.
 # This file is the single T1 exclusion record. Each `excluded` entry needs a reason:
 # out-of-scope tests are approved by the scope decision; exemptions of in-scope tests need explicit user approval.
+# `verify` preflight enforces the form: "out of scope: <reason>" or
+# "exemption: <reason> (user-approved YYYY-MM-DD)".
 
 [dormann]
 path = "verification/suites/dormann"
