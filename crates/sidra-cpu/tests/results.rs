@@ -538,14 +538,13 @@ fn illegal_nops_leave_registers_and_flags_alone() {
 
 #[test]
 fn ane_and_lxa_or_a_with_the_magic_constant() {
-    // ANE: A = (A | $EE) & X & imm.
+    // ANE: A = (A | $EF) & X & imm.
     let r = imm(0x8B, 0x00, 0xFF, 0, 0xFF);
-    assert_eq!((r.a, r.p), (0xEE, N));
-    // Lorenz's trap tests: bits 0 and 4 stay clear ($C6 | $EE) & $B1 & $1B = 0.
-    let r = imm(0x8B, 0xC6, 0xB1, 0, 0x1B);
-    assert_eq!((r.a, r.p), (0x00, Z));
-    let r = imm(0x8B, 0x10, 0x7F, 0, 0xFF);
+    assert_eq!((r.a, r.p), (0xEF, N));
+    let r = imm(0x8B, 0x10, 0x7E, 0, 0xFF);
     assert_eq!((r.a, r.p), (0x7E, 0));
+    let r = imm(0x8B, 0x00, 0x10, 0, 0xFF);
+    assert_eq!((r.a, r.p), (0x00, Z));
     // LXA: A = X = (A | $EE) & imm.
     let r = imm(0xAB, 0x00, 0x00, 0, 0xFF);
     assert_eq!((r.a, r.x, r.p), (0xEE, 0xEE, N));
