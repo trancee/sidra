@@ -1,5 +1,5 @@
 //! S1/S3: JAM opcodes halt observably, every other opcode completes, and no input or line
-//! activity panics.
+//! activity (RESET included) panics.
 
 use proptest::prelude::*;
 use sidra_cpu::{Bus, Cpu, Regs};
@@ -58,6 +58,28 @@ fn jam_halts_and_keeps_reading_the_next_address() {
 }
 
 #[test]
+fn reset_restarts_a_jammed_cpu() {
+    let mut ram = Ram(vec![0xEA; 0x10000], Vec::new(), 0);
+    ram.0[0x0200] = 0x02;
+    ram.0[0xFFFC..0xFFFE].copy_from_slice(&[0x00, 0x03]);
+    let mut cpu = Cpu::new(Regs {
+        pc: 0x0200,
+        ..Regs::default()
+    });
+    for _ in 0..4 {
+        cpu.step(&mut ram);
+    }
+
+    cpu.reset();
+    for _ in 0..8 {
+        cpu.step(&mut ram);
+    }
+
+    assert_eq!(cpu.halted(), None);
+    assert_eq!(cpu.regs.pc, 0x0301);
+}
+
+#[test]
 fn implemented_opcode_does_not_halt() {
     let mut ram = Ram(vec![0xEA; 0x10000], Vec::new(), 0);
     let mut cpu = Cpu::new(Regs::default());
@@ -87,6 +109,10 @@ proptest! {
             // Each line is active about one cycle in eight.
             let r = xorshift(&mut state);
             ram.2 = u8::from(r & 7 == 0) | u8::from(r >> 3 & 7 == 0) << 1 | u8::from(r >> 6 & 7 == 0) << 2;
+            // RESET about one cycle in 64.
+            if r >> 9 & 63 == 0 {
+                cpu.reset();
+            }
             cpu.step(&mut ram);
         }
 

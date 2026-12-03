@@ -324,3 +324,23 @@ fn a_stalled_plp_clears_i_only_once_it_completes() {
     let (_, log) = Scripted::new(&[0x28]).rdy_low(3..6).irq(0..30).run(I, 20);
     assert_eq!(first_sequence(&log), Some((9, 0xFFFE)));
 }
+
+#[test]
+fn reset_reads_the_stack_instead_of_pushing_and_jumps_through_fffc() {
+    let mut bus = Scripted::new(&[]);
+    bus.mem[0xFFFC..0xFFFE].copy_from_slice(&0x0400u16.to_le_bytes());
+    let mut cpu = Cpu::new(Regs {
+        pc: 0x0200,
+        ..Regs::default()
+    });
+    cpu.reset();
+    for _ in 0..8 {
+        cpu.step(&mut bus);
+        bus.now += 1;
+    }
+    let sequence = [
+        0x0200, 0x0200, 0x0100, 0x01FF, 0x01FE, 0xFFFC, 0xFFFD, 0x0400,
+    ];
+    assert_eq!(bus.log, sequence.map(R));
+    assert_eq!((cpu.regs.s, cpu.regs.pc, cpu.regs.p & I), (0xFD, 0x0401, I));
+}
