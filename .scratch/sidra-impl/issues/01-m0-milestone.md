@@ -30,7 +30,7 @@ Closed by its gate (spec §5). Gate:
 
 ## Resolution
 
-The gate passed on `main` at `53ae7e4` (2026-12-03). All slices 02–08 are resolved.
+The gate passed on `main` at `f4f0e20` (2026-12-03). All slices 02–08 are resolved.
 
 - **Builds:** `cargo build --workspace` passes natively and for `wasm32-unknown-unknown` (excluding `xtask` and `sidra-cli`). `cargo xtask check` passes, which includes building the core crates for wasm32 and thumbv7em.
 - **Quality:** `cargo xtask quality` passes: fmt, clippy `-D warnings`, and 100 % line and region coverage on the core crates.
