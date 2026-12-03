@@ -11,9 +11,39 @@ pub trait Bus {
     fn write(&mut self, addr: u16, value: u8);
 
     /// The RDY line in the current cycle, sampled before that cycle's access. Low means a
-    /// DMA (VIC-II bad line or sprite fetch) has claimed the bus.
+    /// DMA (VIC-II bad line or sprite fetch) has claimed the bus: a read cycle is repeated at
+    /// the same address, a write cycle goes ahead.
     fn rdy(&self) -> bool {
         true
+    }
+
+    /// The wired-OR IRQ line in the current cycle, sampled after that cycle's access. True
+    /// means asserted (low on the pin).
+    fn irq(&self) -> bool {
+        false
+    }
+
+    /// The NMI line in the current cycle, sampled after that cycle's access. True means
+    /// asserted; the CPU reacts to its edge, not its level.
+    fn nmi(&self) -> bool {
+        false
+    }
+}
+
+/// Forwards to the bus, noting whether the cycle wrote.
+struct Probe<'a, B> {
+    bus: &'a mut B,
+    wrote: bool,
+}
+
+impl<B: Bus> Bus for Probe<'_, B> {
+    fn read(&mut self, addr: u16) -> u8 {
+        self.bus.read(addr)
+    }
+
+    fn write(&mut self, addr: u16, value: u8) {
+        self.wrote = true;
+        self.bus.write(addr, value);
     }
 }
 
@@ -63,6 +93,8 @@ enum Mode {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Op {
+    /// A hardware IRQ or NMI: BRK's cycles without the PC increment or B.
+    Int,
     Ora,
     And,
     Eor,
@@ -166,7 +198,7 @@ const ANE_MAGIC: u8 = 0xEF;
 const LXA_MAGIC: u8 = 0xEE;
 const RDY_MAGIC: u8 = 0xEE;
 
-/// The magic constant ANE or LXA ORs into A, given RDY in the operand fetch.
+/// The magic constant ANE or LXA ORs into A; `rdy` is false when the operand fetch stalled.
 fn magic(op: Op, rdy: bool) -> u8 {
     match (op, rdy) {
         (_, false) => RDY_MAGIC,
@@ -328,6 +360,7 @@ const fn decode_opcode(opcode: u8) -> Option<(Op, Mode)> {
     })
 }
 
+#[derive(Clone, Copy)]
 pub struct Cpu {
     pub regs: Regs,
     /// Cycle within the current instruction; 0 means the next step fetches an opcode.
@@ -345,6 +378,20 @@ pub struct Cpu {
     /// RMW write cycles still to run after the read: 2, then 1.
     rmw: u8,
     halted: Option<u8>,
+    /// Interrupt wanted (NMI latched, or IRQ with I clear) as sampled one and two cycles ago.
+    poll: [bool; 2],
+    /// Starts an interrupt sequence instead of the next opcode fetch.
+    interrupt: bool,
+    /// A taken branch skips the poll in its operand-fetch cycle.
+    hold_poll: bool,
+    /// The NMI line last cycle, for edge detection.
+    nmi_line: bool,
+    /// An NMI edge seen and not yet serviced.
+    nmi: bool,
+    /// The vector an interrupt sequence (BRK included) reads, chosen when it pushes P.
+    vector: u16,
+    /// The last step was a read cycle repeated because RDY was low.
+    stalled: bool,
 }
 
 impl Cpu {
@@ -360,6 +407,13 @@ impl Cpu {
             data: 0,
             rmw: 0,
             halted: None,
+            poll: [false; 2],
+            interrupt: false,
+            hold_poll: false,
+            nmi_line: false,
+            nmi: false,
+            vector: 0,
+            stalled: false,
         }
     }
 
@@ -702,7 +756,7 @@ impl Cpu {
         if !self.carry && !self.op.is_write() && !self.op.is_rmw() {
             return self.access(bus);
         }
-        let rdy = bus.rdy();
+        let rdy = !self.stalled;
         bus.read(self.addr);
         if self.op.is_store_high() {
             return self.store_high(rdy);
@@ -714,7 +768,7 @@ impl Cpu {
 
     /// Forms the SHA/SHX/SHY/TAS value from the unfixed high byte; on a page crossing that
     /// value also replaces the high byte of the address (`docs/64doc.txt`, "SHA $93,$9F").
-    /// RDY low in this cycle, the one before the write, drops the `& (H + 1)`.
+    /// A RDY stall of this cycle, the one before the write, drops the `& (H + 1)`.
     fn store_high(&mut self, rdy: bool) {
         let r = &mut self.regs;
         let register = match self.op {
@@ -743,8 +797,40 @@ impl Cpu {
         self.carry = carry;
     }
 
-    /// Runs one φ2 cycle: exactly one bus access.
+    /// Runs one φ2 cycle: exactly one bus access. With RDY low a read cycle is repeated: the read
+    /// happens, then the CPU state is put back. The interrupt lines are sampled after the access;
+    /// an instruction ends in an interrupt sequence if one was wanted in its penultimate cycle.
     pub fn step(&mut self, bus: &mut impl Bus) {
+        let saved = (!bus.rdy()).then_some(*self);
+        let mut probe = Probe { bus, wrote: false };
+        self.cycle(&mut probe);
+        let stalled = match saved {
+            Some(saved) if !probe.wrote => {
+                *self = saved;
+                true
+            }
+            _ => false,
+        };
+        self.stalled = stalled;
+        let nmi = bus.nmi();
+        self.nmi |= nmi && !self.nmi_line;
+        self.nmi_line = nmi;
+        if stalled {
+            return;
+        }
+        if self.hold_poll {
+            self.hold_poll = false;
+        } else {
+            let want = self.nmi || bus.irq() && self.regs.p & flag::I == 0;
+            self.poll = [self.poll[1], want];
+        }
+        // An interrupt sequence (BRK included) doesn't poll: one handler instruction always runs.
+        if self.t == 0 && self.rmw == 0 {
+            self.interrupt = self.poll[0] && self.mode != Mode::Brk;
+        }
+    }
+
+    fn cycle(&mut self, bus: &mut impl Bus) {
         if self.halted.is_some() {
             bus.read(self.regs.pc);
             return;
@@ -765,6 +851,13 @@ impl Cpu {
             _ => {}
         }
         let t = self.t;
+        if t == 0 && self.interrupt {
+            bus.read(self.regs.pc);
+            self.op = Op::Int;
+            self.mode = Mode::Brk;
+            self.t = 1;
+            return;
+        }
         if t == 0 {
             let opcode = self.fetch(bus);
             match decode(opcode) {
@@ -787,7 +880,7 @@ impl Cpu {
             }
             (Mode::Imm, _) => {
                 if let Op::Ane | Op::Lxa = self.op {
-                    self.data = magic(self.op, bus.rdy());
+                    self.data = magic(self.op, !self.stalled);
                 }
                 let value = self.fetch(bus);
                 self.read_op(value);
@@ -860,18 +953,25 @@ impl Cpu {
                 self.regs.pc = u16::from_le_bytes([self.data, hi]);
                 self.t = 0;
             }
+            (Mode::Brk, 1) if self.op == Op::Int => {
+                bus.read(self.regs.pc);
+            }
             (Mode::Brk, 1) => {
                 self.fetch(bus);
             }
             (Mode::Brk, 2) => self.push(bus, (self.regs.pc >> 8) as u8),
             (Mode::Brk, 3) => self.push(bus, self.regs.pc as u8),
             (Mode::Brk, 4) => {
-                self.push(bus, self.pushed_p());
+                let b = if self.op == Op::Int { 0x10 } else { 0 };
+                self.push(bus, self.pushed_p() & !b);
                 self.set_flag(flag::I, true);
+                // An NMI seen by now hijacks the sequence, even a BRK's.
+                self.vector = if self.nmi { 0xFFFA } else { 0xFFFE };
+                self.nmi = false;
             }
-            (Mode::Brk, 5) => self.addr = u16::from(bus.read(0xFFFE)),
+            (Mode::Brk, 5) => self.addr = u16::from(bus.read(self.vector)),
             (Mode::Brk, _) => {
-                let hi = bus.read(0xFFFF);
+                let hi = bus.read(self.vector + 1);
                 self.set_pc_hi(hi);
                 self.t = 0;
             }
@@ -881,6 +981,8 @@ impl Cpu {
                     && !self.taken(opcode)
                 {
                     self.t = 0;
+                } else {
+                    self.hold_poll = true;
                 }
             }
             (Mode::Rel, 2) => {
