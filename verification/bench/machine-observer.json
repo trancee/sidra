@@ -1,0 +1,13 @@
+{
+  "schema": "sidra-bench/1",
+  "bench": "machine-observer",
+  "unit": "phi2 cycles per second (best of 5 runs of 20000000 cycles)",
+  "results": { "observer_off": 184497661, "sid_writes": 217302928, "all_io": 200813546 },
+  "environment": {
+    "cpu": "Apple M4 Max",
+    "os": "macos",
+    "arch": "aarch64",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "commit": "be99150"
+  }
+}
