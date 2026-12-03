@@ -228,7 +228,7 @@ fn every_pending_tier_reports_a_skip_with_the_milestone_that_fills_it_in() {
 
     let pending: Vec<_> = verify::TIERS
         .into_iter()
-        .filter(|t| t.name != "t1")
+        .filter(|t| !["t0", "t1"].contains(&t.name))
         .collect();
 
     let report = verify::run(&dir, &pending, &cancel).unwrap();
@@ -236,7 +236,6 @@ fn every_pending_tier_reports_a_skip_with_the_milestone_that_fills_it_in() {
     assert_eq!(
         report,
         [
-            "verify t0: skipped (not implemented until M3)",
             "verify t2: skipped (not implemented until M5)",
             "verify browser: skipped (not implemented until M9)",
         ]
@@ -452,5 +451,21 @@ fn t1_fails_when_the_nmos_trap_is_not_hit() {
     assert!(
         err.contains("6502_interrupt_test: fail at $075C (expected the NMOS trap at $06F3)"),
         "{err}"
+    );
+}
+
+#[test]
+#[ignore = "needs files/ROM and vsid; builds the release CLI and runs vsid for minutes"]
+fn t0_passes_on_every_single_sid_psid_of_the_corpus() {
+    let cancel = AtomicBool::new(false);
+
+    let report = verify::run(&root(), &verify::tiers("t0").unwrap(), &cancel);
+
+    let report = report.unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        report
+            .iter()
+            .any(|l| l.starts_with("verify t0: Ikari_Union.sid #1: ok")),
+        "{report:#?}"
     );
 }

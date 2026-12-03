@@ -211,6 +211,7 @@ pub fn run(root: &Path, tiers: &[Tier], cancel: &AtomicBool) -> Result<Vec<Strin
             return Err("cancelled".into());
         }
         let (lines, ok) = match tier.name {
+            "t0" => crate::t0::run(root, &crate::t0::build_sidra(root)?)?,
             "t1" => crate::t1::run(root)?,
             _ => (
                 vec![format!(
