@@ -2,7 +2,7 @@
 //! the cycle diagrams in `docs/vic-ii.txt` (Bauer, cycles numbered from 1 there; 0-based here).
 
 use sidra_machine::vic::{Revision, Standard, Vic};
-use sidra_machine::{Chip, Lines};
+use sidra_machine::{Chip, Lines, Video, VideoBank};
 
 #[test]
 fn geometry_matches_the_spec_table() {
@@ -510,4 +510,408 @@ fn writing_the_compare_line_rechecks_it_in_the_next_cycle() {
         compare_writes(&[(0x12, 0x40), (0x11, 0x80), (0x11, 0x00)]),
         [true, false, true]
     );
+}
+
+/// A VIC fetching from 64 KB of RAM in bank 0 with the video matrix at `$0000`; sprite `n`
+/// points at `$0D + n`, reading its data from `$0340 + 64n`.
+struct Screen {
+    revision: Revision,
+    vic: Vic,
+    ram: Vec<u8>,
+    lines: Lines,
+    ticks: u64,
+}
+
+impl Screen {
+    fn new(revision: Revision, sprites: &[&[u8]], regs: &[(u16, u8)]) -> Self {
+        let mut ram = vec![0; 0x10000];
+        for (n, data) in sprites.iter().enumerate() {
+            ram[0x3F8 + n] = 0x0D + n as u8;
+            ram[0x340 + 64 * n..][..data.len()].copy_from_slice(data);
+        }
+        let mut vic = Vic::new(revision);
+        for &(reg, value) in regs {
+            vic.write(reg, value);
+        }
+        Self {
+            revision,
+            vic,
+            ram,
+            lines: Lines::default(),
+            ticks: 0,
+        }
+    }
+
+    fn tick(&mut self) {
+        let chargen = [0; 0x1000];
+        let bank = VideoBank::new(&self.ram, &chargen, 0);
+        self.vic.tick_video(self.ticks, &mut self.lines, bank);
+        self.ticks += 1;
+    }
+
+    /// Ticks until IRQ is asserted (within two frames), returning the raster line and the cycle within it.
+    fn until_irq(&mut self) -> (u16, u64) {
+        while !self.lines.irq_vic {
+            assert!(
+                self.ticks < 2 * u64::from(self.revision.cycles_per_frame()),
+                "no IRQ"
+            );
+            self.tick();
+        }
+        let raster =
+            u16::from(self.vic.read(0xD011) & 0x80) << 1 | u16::from(self.vic.read(0xD012));
+        let cycle = (self.ticks - 1) % u64::from(self.revision.cycles_per_line());
+        (raster, cycle)
+    }
+
+    /// Ticks until the raster line and cycle reach `to`, returning where IRQ was asserted; each
+    /// IRQ is acknowledged at once.
+    fn irqs_until(&mut self, to: (u16, u64)) -> Vec<(u16, u64)> {
+        let mut irqs = Vec::new();
+        loop {
+            self.tick();
+            let raster =
+                u16::from(self.vic.read(0xD011) & 0x80) << 1 | u16::from(self.vic.read(0xD012));
+            let at = (
+                raster,
+                (self.ticks - 1) % u64::from(self.revision.cycles_per_line()),
+            );
+            if self.lines.irq_vic {
+                irqs.push(at);
+                self.vic.write(0xD019, 0x0F);
+            }
+            if at == to {
+                return irqs;
+            }
+        }
+    }
+}
+
+#[test]
+fn overlapping_sprites_collide_on_their_first_shared_pixel() {
+    // Both sprites start DMA on line $40 and draw from line $41; X $20 is the first pixel
+    // drawn in cycle 18, one cycle after the cycle whose φ1 X it is (VICE x64sc).
+    let mut screen = Screen::new(
+        Revision::Mos6569,
+        &[&[0x80], &[0x80]],
+        &[
+            (0xD000, 0x20),
+            (0xD001, 0x40),
+            (0xD002, 0x20),
+            (0xD003, 0x40),
+            (0xD015, 0x03),
+            (0xD01A, 0x04),
+        ],
+    );
+    assert_eq!(screen.until_irq(), (0x41, 18));
+    // The raster latch is set too: the compare line 0 passed unmasked.
+    assert_eq!(screen.vic.read(0xD019), 0xF5);
+    assert_eq!(screen.vic.read(0xD01E), 0x03);
+}
+
+#[test]
+fn collisions_interrupt_only_when_d01e_was_empty() {
+    let mut screen = Screen::new(
+        Revision::Mos6569,
+        &[&[0x80, 0, 0].repeat(21), &[0x80, 0, 0].repeat(21)],
+        &[
+            (0xD000, 0x20),
+            (0xD001, 0x40),
+            (0xD002, 0x20),
+            (0xD003, 0x40),
+            (0xD015, 0x03),
+            (0xD01A, 0x04),
+        ],
+    );
+    // Line $42 collides again, but $D01E still holds the first collision.
+    assert_eq!(screen.irqs_until((0x42, 40)), [(0x41, 18)]);
+    assert_eq!(screen.vic.read(0xD01E), 0x03);
+    // The read cleared it, so line $43 interrupts; a read just before the colliding pixel
+    // clears after that cycle's pixels are drawn, losing line $44's collision.
+    assert_eq!(screen.irqs_until((0x44, 17)), [(0x43, 18)]);
+    screen.vic.read(0xD01E);
+    assert_eq!(screen.irqs_until((0x45, 20)), [(0x45, 18)]);
+    assert_eq!(screen.vic.read(0xD01E), 0x03);
+}
+
+/// Where sprites 0 and 1, on line $40 with `regs` written over that, first collide.
+fn first_collision(sprites: [&[u8]; 2], regs: &[(u16, u8)]) -> Option<(u16, u64)> {
+    first_collision_on(Revision::Mos6569, sprites, regs)
+}
+
+fn first_collision_on(
+    revision: Revision,
+    sprites: [&[u8]; 2],
+    regs: &[(u16, u8)],
+) -> Option<(u16, u64)> {
+    let mut all = vec![
+        (0xD001, 0x40),
+        (0xD003, 0x40),
+        (0xD015, 0x03),
+        (0xD01A, 0x04),
+    ];
+    all.extend_from_slice(regs);
+    let mut screen = Screen::new(revision, &sprites, &all);
+    screen.irqs_until((0x43, 0)).first().copied()
+}
+
+#[test]
+fn bit_n_of_d010_is_bit_8_of_sprite_n_x() {
+    // X $108 is the first pixel drawn in cycle 47; without bit 8 they would meet at $08.
+    let regs = [(0xD000, 0x08), (0xD002, 0x08), (0xD010, 0x03)];
+    assert_eq!(first_collision([&[0x80], &[0x80]], &regs), Some((0x41, 47)));
+}
+
+#[test]
+fn an_x_expanded_pixel_is_two_wide() {
+    // Sprite 0's pixel at $27 also covers $28, the first pixel drawn in cycle 19.
+    let regs = [(0xD000, 0x27), (0xD002, 0x28), (0xD01D, 0x01)];
+    assert_eq!(first_collision([&[0x80], &[0x80]], &regs), Some((0x41, 19)));
+    assert_eq!(first_collision([&[0x80], &[0x80]], &regs[..2]), None);
+}
+
+#[test]
+fn a_multicolour_pixel_pair_is_two_wide() {
+    // Bits 5–4 = %10 colour $25 + 2 and + 3 in multicolour, only + 2 in hires; the %00 pair
+    // before them is transparent.
+    let mc = |x1: u8, d01c: u8| {
+        let regs = [(0xD000, 0x25), (0xD002, x1), (0xD01C, d01c)];
+        first_collision([&[0x20], &[0x80]], &regs)
+    };
+    assert_eq!(mc(0x28, 0x01), Some((0x41, 19)));
+    assert_eq!(mc(0x28, 0x00), None);
+    assert_eq!(mc(0x25, 0x01), None);
+    assert_eq!(mc(0x26, 0x01), None);
+}
+
+#[test]
+fn multicolour_pairs_keep_their_phase_from_the_sprite_x() {
+    // Sprite 0 shows %10 in bits 5–4 as the pair at X + 2 and + 3; sprite 1, already shifting
+    // from X $20, probes a single pixel without triggering anything nearby.
+    let probe = |x0: u8, pixel: u8| {
+        let regs = [(0xD000, x0), (0xD002, 0x20), (0xD01C, 0x01)];
+        first_collision([&[0x20], &[0x80 >> (pixel - 0x20)]], &regs)
+    };
+    assert_eq!(probe(0x25, 0x26), None);
+    assert_eq!(probe(0x25, 0x27), Some((0x41, 18)));
+    // From $24 the pair spans the cycle's last pixel, $27, without restarting there.
+    assert_eq!(probe(0x24, 0x27), Some((0x41, 18)));
+    assert_eq!(probe(0x24, 0x25), None);
+}
+
+#[test]
+fn a_sprite_cannot_start_during_its_own_fetches() {
+    // Sprite 1's pointer fetch (cycle 59, drawing X $170–$177) halts it from the 4th pixel,
+    // X $173, until the last pixel of its data cycle, X $17F; sprite 0's fetches are earlier.
+    // Both are displayed from line $40's display check: before its first data is in, sprite 1
+    // shifts out the idle data loaded on line $3F.
+    let both_at = |x: u8| {
+        let regs = [(0xD000, x), (0xD002, x), (0xD010, 0x03)];
+        first_collision([&[0x80], &[0x80]], &regs)
+    };
+    assert_eq!(both_at(0x72), Some((0x40, 60)));
+    assert_eq!(both_at(0x73), None);
+    assert_eq!(both_at(0x7E), None);
+    assert_eq!(both_at(0x7F), Some((0x40, 61)));
+}
+
+#[test]
+fn a_sprite_still_shifting_at_its_data_fetch_is_cut_off() {
+    // Sprite 0 from X $158 is halted at $163 by its pointer fetch, holding its pixel, and
+    // stops at the 3rd pixel of its data cycle, X $16A.
+    let full = [0xFF; 63];
+    let at = |x1: u8| {
+        let regs = [(0xD000, 0x58), (0xD002, x1), (0xD010, 0x03)];
+        first_collision([&full, &full], &regs)
+    };
+    assert_eq!(at(0x69), Some((0x41, 59)));
+    assert_eq!(at(0x6A), None);
+}
+
+#[test]
+fn a_sprite_running_out_leaves_the_others_shifting() {
+    let mut screen = Screen::new(
+        Revision::Mos6569,
+        &[&[0x80], &[0, 0, 0x01], &[0x80]],
+        &[
+            (0xD000, 0x20),
+            (0xD001, 0x40),
+            (0xD002, 0x20),
+            (0xD003, 0x40),
+            (0xD004, 0x37),
+            (0xD005, 0x40),
+            (0xD015, 0x07),
+            (0xD01A, 0x04),
+        ],
+    );
+    assert_eq!(screen.until_irq(), (0x41, 20));
+    assert_eq!(screen.vic.read(0xD01E), 0x06);
+}
+
+#[test]
+fn the_character_rom_shows_through_banks_0_and_2() {
+    // Every RAM byte holds the top nibble of its address; the ROM reads $CC.
+    let ram: Vec<u8> = (0..0x10000).map(|addr: usize| (addr >> 12) as u8).collect();
+    let chargen = [0xCC; 0x1000];
+    let reads: Vec<[u8; 3]> = (0..4)
+        .map(|n| {
+            let bank = VideoBank::new(&ram, &chargen, n);
+            [bank.read(0x0FFF), bank.read(0x1FFF), bank.read(0x2000)]
+        })
+        .collect();
+    assert_eq!(
+        reads,
+        [
+            [0x0, 0xCC, 0x2],
+            [0x4, 0x5, 0x6],
+            [0x8, 0xCC, 0xA],
+            [0xC, 0xD, 0xE]
+        ]
+    );
+}
+
+#[test]
+fn each_revision_starts_its_line_in_the_right_border() {
+    // VICE x64sc cycle tables: cycle 0 draws from X $190 (6569) or $198 (6567), cycle 13 from
+    // X 0; the 6567R8 draws $180–$187 twice, in cycles 61 and 62. Drawing lags a cycle.
+    let cases = [
+        (Revision::Mos6569, 0x1A0, (0x41, 3)),
+        (Revision::Mos6567R8, 0x1A0, (0x41, 2)),
+        (Revision::Mos6567R56A, 0x1A0, (0x41, 2)),
+        (Revision::Mos6569, 0x18C, (0x41, 0)),
+        (Revision::Mos6567R8, 0x18C, (0x40, 64)),
+        (Revision::Mos6567R56A, 0x18C, (0x40, 63)),
+    ];
+    for (revision, x, at) in cases {
+        let regs = [(0xD000, x as u8), (0xD002, x as u8), (0xD010, 0x03)];
+        let collision = first_collision_on(revision, [&[0x80], &[0x80]], &regs);
+        assert_eq!(collision, Some(at), "{revision:?} X ${x:03X}");
+    }
+}
+
+#[test]
+fn a_sprite_shows_all_24_pixels_from_its_x() {
+    let regs = [(0xD000, 0x20), (0xD002, 0x37)];
+    assert_eq!(
+        first_collision([&[0, 0, 0x01], &[0x80]], &regs),
+        Some((0x41, 20))
+    );
+}
+
+#[test]
+fn sprite_pointers_are_read_from_the_video_matrix_every_line() {
+    // Sprite 0 points at an empty block from $03F8, at a full one from $07F8.
+    let full = [0x80, 0, 0].repeat(21);
+    let mut screen = Screen::new(
+        Revision::Mos6569,
+        &[&[], &full, &full],
+        &[
+            (0xD000, 0x20),
+            (0xD001, 0x40),
+            (0xD002, 0x20),
+            (0xD003, 0x40),
+            (0xD015, 0x03),
+            (0xD01A, 0x04),
+        ],
+    );
+    screen.ram[0x7F8..0x7FA].copy_from_slice(&[0x0F, 0x0E]);
+    assert_eq!(screen.irqs_until((0x41, 40)), []);
+    screen.vic.write(0xD018, 0x10);
+    assert_eq!(screen.irqs_until((0x42, 40)), [(0x42, 18)]);
+}
+
+#[test]
+fn a_sprite_is_21_lines_tall() {
+    let full = [0x80, 0, 0].repeat(21);
+    let mut screen = Screen::new(
+        Revision::Mos6569,
+        &[&full, &full],
+        &[
+            (0xD000, 0x20),
+            (0xD001, 0x40),
+            (0xD002, 0x20),
+            (0xD003, 0x40),
+            (0xD015, 0x03),
+        ],
+    );
+    let colliding: Vec<u16> = (0x40..0x5A)
+        .filter(|&line| {
+            screen.irqs_until((line, 40));
+            screen.vic.read(0xD01E) != 0
+        })
+        .collect();
+    assert_eq!(colliding, (0x41..=0x55).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_sprite_displays_only_if_y_still_matches_in_the_display_check() {
+    // Bauer 3.8.1: DMA starts in cycle 55 (0-based 54), but the display turns on in cycle 58
+    // (57) only if Y still matches; moving sprite 0 away in between leaves it fetching unseen.
+    let full = [0x80, 0, 0].repeat(21);
+    let mut screen = Screen::new(
+        Revision::Mos6569,
+        &[&full, &full],
+        &[
+            (0xD000, 0x20),
+            (0xD001, 0x40),
+            (0xD002, 0x20),
+            (0xD003, 0x40),
+            (0xD015, 0x03),
+            (0xD01A, 0x04),
+        ],
+    );
+    screen.irqs_until((0x40, 55));
+    screen.vic.write(0xD001, 0x80);
+    assert_eq!(screen.irqs_until((0x50, 0)), []);
+}
+
+#[test]
+fn a_sprite_displays_only_if_still_enabled_in_the_display_check() {
+    // VICE x64sc also requires the enable bit then (Bauer's rule 4 omits it).
+    let full = [0x80, 0, 0].repeat(21);
+    let mut screen = Screen::new(
+        Revision::Mos6569,
+        &[&full, &full],
+        &[
+            (0xD000, 0x20),
+            (0xD001, 0x40),
+            (0xD002, 0x20),
+            (0xD003, 0x40),
+            (0xD015, 0x03),
+            (0xD01A, 0x04),
+        ],
+    );
+    screen.irqs_until((0x40, 55));
+    // Sprite 2 stays out of range; only sprite 0's own bit counts.
+    screen.vic.write(0xD015, 0x06);
+    screen.irqs_until((0x40, 58));
+    screen.vic.write(0xD015, 0x03);
+    assert_eq!(screen.irqs_until((0x50, 0)), []);
+}
+
+#[test]
+fn a_sprite_displayed_before_its_first_fetch_shows_idle_data() {
+    // Displayed from X $164 on line $40 (the display check's 5th pixel), sprites 1 and 2 shift
+    // out the idle data loaded on line $3F: $FF, the byte at $3FFF and $FF. Sprite 1's middle
+    // byte starts at X $16C, so bit 5 is at $16E, where sprite 2 begins.
+    let first = |idle: u8| {
+        let mut screen = Screen::new(
+            Revision::Mos6569,
+            &[&[], &[], &[]],
+            &[
+                (0xD002, 0x64),
+                (0xD003, 0x40),
+                (0xD004, 0x6E),
+                (0xD005, 0x40),
+                (0xD010, 0x06),
+                (0xD015, 0x06),
+                (0xD01A, 0x04),
+            ],
+        );
+        screen.ram[0x3FFF] = idle;
+        screen.irqs_until((0x42, 0)).first().copied()
+    };
+    assert_eq!(first(0x20), Some((0x40, 59)));
+    // Bits 7–6 come before sprite 2; the halt at $173 holds bit 1, so bit 0 never shows.
+    assert_eq!(first(0xC1), None);
 }

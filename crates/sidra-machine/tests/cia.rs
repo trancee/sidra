@@ -607,3 +607,28 @@ fn icr_read_races() {
         "the 6526's read clears the sources at once"
     );
 }
+
+/// S5: on the 6526 a read clears the sources at once and only bit 7 later (VICE `ciacore.c`
+/// `read_icr`, `cia_run_ifr_cycle`), so back-to-back reads (`inc $dd0d,x`) do not wipe a
+/// source firing right after the second one, nor its interrupt (VICE testprog
+/// `CIA/dd0dtest` test 10).
+#[test]
+fn back_to_back_reads_keep_a_later_flag() {
+    let mut rig = Rig::new(CiaModel::Mos6526);
+    rig.latch_a(9);
+    rig.write(ICR, 0x81);
+    rig.write(CRA, 0x01);
+    let start = rig.cycle;
+    let mut low = Vec::new();
+    irq_until(&mut rig, start, 9, &mut low);
+    rig.read(ICR);
+    irq_until(&mut rig, start, 10, &mut low);
+    rig.read(ICR);
+    irq_until(&mut rig, start, 14, &mut low);
+    assert_eq!(
+        low,
+        [12, 13, 14],
+        "the flag right after the reads interrupts"
+    );
+    assert_eq!(rig.read(ICR), 0x81, "and both its bits stay set");
+}

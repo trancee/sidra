@@ -8,12 +8,14 @@ use std::process::Command;
 use std::time::Instant;
 
 use sidra_cpu::{Cpu, Regs};
-use sidra_machine::{Chip, Chips, Config, Lines, Machine, Observer, Roms, Sid};
+use sidra_machine::{Chip, Chips, Config, Lines, Machine, Observer, Roms, Sid, Video};
 
 const CYCLES: u64 = 20_000_000;
 const RUNS: usize = 5;
 
 struct Idle;
+
+impl Video for Idle {}
 
 impl Chip for Idle {
     fn tick(&mut self, cycle: u64, lines: &mut Lines) {

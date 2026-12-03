@@ -472,17 +472,27 @@ impl Cia {
             Event::Interrupt => {
                 if self.idr & 0x80 == 0 {
                     self.idr |= 0x80;
-                    if self.model == CiaModel::Mos6526A {
-                        self.idr_next |= 0x80;
-                        if self.ack0() {
-                            self.schedule(Event::SetIrq, 1);
+                    match self.model {
+                        CiaModel::Mos6526A => {
+                            self.idr_next |= 0x80;
+                            if self.ack0() {
+                                self.schedule(Event::SetIrq, 1);
+                            }
                         }
+                        CiaModel::Mos6526 if !self.ack0() => self.idr_next |= 0x80,
+                        CiaModel::Mos6526 => {}
                     }
                     self.fire(Event::SetIrq);
                 }
             }
             Event::UpdateIdr => {
-                self.idr = self.idr_next;
+                // The 6526's read already cleared the sources; its delayed clear only takes
+                // bit 7, and a bit 7 set in this cycle wins (VICE `ciacore.c`
+                // `cia_run_ifr_cycle`: ACK0 before D7SET0).
+                self.idr = match self.model {
+                    CiaModel::Mos6526A => self.idr_next,
+                    CiaModel::Mos6526 => self.idr & 0x7F | self.idr_next & 0x80,
+                };
                 if self.ack0() {
                     self.schedule(Event::UpdateIdr, 1);
                     self.idr_next = 0;
@@ -598,10 +608,14 @@ impl Chip for Cia {
         }
     }
 
+    fn port_a(&self) -> u8 {
+        self.regs[0] | !self.regs[2]
+    }
+
     fn read(&mut self, addr: u16) -> u8 {
         let reg = usize::from(addr & 0x0F);
         match reg {
-            0x0 => self.regs[0] | !self.regs[2],
+            0x0 => self.port_a(),
             0x1 => {
                 let mut pb = self.regs[1] | !self.regs[3];
                 for (timer, cr, pin) in [
