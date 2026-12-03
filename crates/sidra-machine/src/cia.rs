@@ -22,8 +22,16 @@
 //!
 //! M2's T1 testprogs (VICE `CIA/*`, Lorenz) pin these latencies. The parallel ports read
 //! back their output bits, with every input pulled high (no keys), except PB6 and PB7, which
-//! timers A and B drive when their control registers select it. The serial port is not
-//! modelled: its register simply stores what is written.
+//! timers A and B drive when their control registers select it.
+//!
+//! The serial port follows libsidplayfp `src/c64/CIA/SerialPort.cpp` in output mode, as pinned
+//! by VICE testprogs `CIA/shiftregister`: timer A's underflows toggle CNT two cycles later
+//! (an underflow while a toggle is still pending is lost), the fifteenth toggle interrupts
+//! two cycles on, and a switch to input cuts the byte short, finishing it when output resumes
+//! if CNT was low within the last two cycles or about to toggle. `cia-sdr-icr-test2` adds
+//! what neither reference models: a byte cut once under way also interrupts at once. Input
+//! mode is not modelled, since CNT and SP idle high with the user port unconnected; SDR
+//! reads back what was written.
 //!
 //! The time-of-day clock follows VICE `core/ciacore.c` (`ciacore_inttod`) and libsidplayfp
 //! `src/c64/CIA/tod.cpp`, as pinned by VICE testprogs `CIA/tod` (`readme.txt`). It counts
@@ -286,6 +294,36 @@ impl Tod {
     }
 }
 
+/// The serial port in output mode: timer A's underflows toggle CNT two cycles later, sixteen
+/// toggles shifting out a byte.
+#[derive(Clone)]
+struct Serial {
+    /// CNT toggles left in the byte being shifted out.
+    count: u8,
+    /// A byte waits in the shift register, and another behind it.
+    loaded: bool,
+    pending: bool,
+    /// The CNT line, and its level in past cycles (bit `n` is `n + 1` cycles ago, as of
+    /// the latest tick).
+    cnt: bool,
+    history: u8,
+    /// The byte cut short by a switch to input interrupts when output resumes.
+    force_finish: bool,
+}
+
+impl Serial {
+    const fn new() -> Self {
+        Self {
+            count: 0,
+            loaded: false,
+            pending: false,
+            cnt: true,
+            history: 0,
+            force_finish: false,
+        }
+    }
+}
+
 /// One CIA. It implements [`Chip`]: `tick` clocks the timers and drives the interrupt line
 /// chosen by [`Output`]; `read`/`write` decode the register from the address's low nibble.
 #[derive(Clone)]
@@ -296,6 +334,7 @@ pub struct Cia {
     a: Timer,
     b: Timer,
     tod: Tod,
+    serial: Serial,
     /// Interrupt data: the sources that fired, bit 7 once the output was triggered.
     idr: u8,
     /// The interrupt data an ICR read latches into `idr` two cycles later.
@@ -304,7 +343,7 @@ pub struct Cia {
     mask: u8,
     /// Pending interrupt-logic events by kind: the half cycle due (φ1 of cycle `n` is
     /// `2n`, its φ2 `2n + 1`) and a sequence number keeping same-time events in order.
-    events: [Option<(u64, u64)>; 4],
+    events: [Option<(u64, u64)>; 8],
     seq: u64,
     /// The output is low.
     asserted: bool,
@@ -325,6 +364,14 @@ enum Event {
     SetIrq,
     /// The output goes high.
     ClearIrq,
+    /// An SDR write reaches the shift register.
+    StartSdr,
+    /// CNT toggles.
+    FlipCnt,
+    /// An underflow too soon after the last does nothing.
+    FlipFake,
+    /// The serial port interrupts.
+    SpInterrupt,
 }
 
 impl Cia {
@@ -337,10 +384,11 @@ impl Cia {
             a: Timer::new(),
             b: Timer::new(),
             tod: Tod::new(),
+            serial: Serial::new(),
             idr: 0,
             idr_next: 0,
             mask: 0,
-            events: [None; 4],
+            events: [None; 8],
             seq: 0,
             asserted: false,
             last_read: 0,
@@ -382,6 +430,10 @@ impl Cia {
             Event::UpdateIdr,
             Event::SetIrq,
             Event::ClearIrq,
+            Event::StartSdr,
+            Event::FlipCnt,
+            Event::FlipFake,
+            Event::SpInterrupt,
         ]
         .into_iter()
         .filter_map(|e| self.events[e as usize].map(|slot| (slot, e)))
@@ -438,6 +490,72 @@ impl Cia {
             }
             Event::SetIrq => self.asserted |= !self.ack0(),
             Event::ClearIrq => self.asserted = false,
+            Event::StartSdr => {
+                let serial = &mut self.serial;
+                if serial.loaded {
+                    serial.pending = true;
+                } else {
+                    serial.loaded = true;
+                }
+            }
+            Event::FlipCnt => {
+                self.serial.cnt ^= true;
+                self.serial.count -= 1;
+                if self.serial.count == 1 {
+                    self.schedule(Event::SpInterrupt, 2);
+                    self.serial.loaded = self.serial.pending;
+                    self.serial.pending = false;
+                }
+            }
+            Event::FlipFake => {}
+            Event::SpInterrupt => self.trigger(8),
+        }
+    }
+
+    /// CRA switched the serial port to input (`true`) or output, abandoning the byte.
+    fn switch_direction(&mut self, input: bool) {
+        let serial = &mut self.serial;
+        if input {
+            // CNT low in either cycle before this one, or a flip due in the next, cuts the
+            // byte short: it finishes when output resumes.
+            let history = serial.history << 1 | u8::from(serial.cnt);
+            let flip_next =
+                self.events[Event::FlipCnt as usize].is_some_and(|(at, _)| at == self.now + 2);
+            serial.force_finish = history & 6 != 6 || serial.count != 2 && flip_next;
+            // Beyond libsidplayfp and VICE: a byte under way (CNT low three cycles since the
+            // first flip, or stalled by back-to-back underflows) also interrupts at once, as
+            // VICE testprog `cia-sdr-icr-test2` (`generate-test2.c`) records.
+            let under_way = (2..=14).contains(&serial.count)
+                || serial.count == 15 && history & 7 == 0
+                || self.pending(Event::FlipFake);
+            if under_way {
+                self.now = 2 * self.cycle() + 1;
+                self.trigger(8);
+            }
+        } else if serial.force_finish {
+            serial.force_finish = false;
+            self.schedule(Event::SpInterrupt, 2);
+        }
+        let serial = &mut self.serial;
+        serial.cnt = true;
+        serial.count = 0;
+        serial.loaded = false;
+        serial.pending = false;
+        self.events[Event::FlipCnt as usize] = None;
+        self.events[Event::FlipFake as usize] = None;
+    }
+
+    /// Timer A underflowed with the serial port in output mode.
+    fn shift(&mut self) {
+        if self.serial.loaded && self.serial.count == 0 {
+            self.serial.count = 16;
+        }
+        if self.serial.count != 0 {
+            if self.pending(Event::FlipCnt) || self.pending(Event::FlipFake) {
+                self.schedule(Event::FlipFake, 2);
+            } else {
+                self.schedule(Event::FlipCnt, 2);
+            }
         }
     }
 }
@@ -445,6 +563,7 @@ impl Cia {
 impl Chip for Cia {
     fn tick(&mut self, cycle: u64, lines: &mut Lines) {
         self.now = 2 * cycle;
+        self.serial.history = self.serial.history << 1 | u8::from(self.serial.cnt);
         let a = self.a.clock();
         let b = self.b.clock();
         let alarm = self.tod.clock(lines.tod, self.regs[0xE]);
@@ -467,6 +586,11 @@ impl Chip for Cia {
         while let Some(event) = self.due() {
             self.events[event as usize] = None;
             self.fire(event);
+        }
+        // libsidplayfp's serial-port events were queued before timer A's clock event, so a
+        // flip due now lands before this underflow's.
+        if a && self.regs[0xE] & 0x40 != 0 {
+            self.shift();
         }
         match self.output {
             Output::Irq => lines.irq_cia1 = self.asserted,
@@ -517,6 +641,7 @@ impl Chip for Cia {
 
     fn write(&mut self, addr: u16, value: u8) {
         let reg = usize::from(addr & 0x0F);
+        let old = self.regs[reg];
         self.regs[reg] = value;
         match reg {
             0x4 => self.a.latch_lo(value),
@@ -535,13 +660,25 @@ impl Chip for Cia {
             }
             0x6 => self.b.latch_lo(value),
             0x7 => self.b.latch_hi(value),
+            0xC => {
+                // The byte reaches the shift register at φ2, after the next cycle's
+                // underflow.
+                self.schedule(Event::StartSdr, 1);
+                let start = &mut self.events[Event::StartSdr as usize];
+                *start = start.map(|(at, seq)| (at + 1, seq));
+            }
             0x8..=0xB => {
                 if self.tod.write(reg - 0x8, value, self.regs[0xF]) {
                     self.now = 2 * self.cycle() + 1;
                     self.trigger(4);
                 }
             }
-            0xE => self.a.control(value),
+            0xE => {
+                self.a.control(value);
+                if (old ^ value) & 0x40 != 0 {
+                    self.switch_direction(value & 0x40 == 0);
+                }
+            }
             // Input select bit 6 (A's underflows) also takes B off φ2.
             0xF => self.b.control(value | (value & 0x40) >> 1),
             _ => {}
