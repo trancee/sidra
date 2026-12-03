@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use sidra_cpu::{Cpu, Regs};
 use sidra_machine::cia::{Cia, CiaModel, Output};
 use sidra_machine::vic::{Revision, Vic};
-use sidra_machine::{Chips, Config, Machine, Roms, Sid, TestOutcome};
+use sidra_machine::{Chips, Config, Machine, Mains, Roms, Sid, TestOutcome};
 
 /// Enough for the KERNAL's RAM test and BASIC's banner (about 2.5M cycles on PAL).
 const BOOT_LIMIT: u64 = 5_000_000;
@@ -125,10 +125,10 @@ fn run_test(
         CiaArg::Old => CiaModel::Mos6526,
         CiaArg::New => CiaModel::Mos6526A,
     };
-    let revision = match clock {
-        Clock::Pal => Revision::Mos6569,
-        Clock::Ntsc => Revision::Mos6567R8,
-        Clock::NtscOld => Revision::Mos6567R56A,
+    let (revision, mains) = match clock {
+        Clock::Pal => (Revision::Mos6569, Mains::PAL),
+        Clock::Ntsc => (Revision::Mos6567R8, Mains::NTSC),
+        Clock::NtscOld => (Revision::Mos6567R56A, Mains::NTSC),
     };
     let chips = Chips {
         vic: Vic::new(revision),
@@ -138,6 +138,7 @@ fn run_test(
     };
     let config = Config {
         exit_register: true,
+        mains,
         ..Config::default()
     };
     let mut c64 = Machine::new(Cpu::new(Regs::default()), roms, config, chips, ())

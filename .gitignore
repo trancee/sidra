@@ -10,3 +10,4 @@ files/ROM/*.bin
 /target/
 xtask/tests/fixtures/**/Cargo.lock
 xtask/tests/fixtures/**/target/
+/mutants.out*/

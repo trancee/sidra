@@ -2,13 +2,15 @@
 //! driven through probe chips.
 
 use sidra_cpu::{Cpu, Regs};
-use sidra_machine::{Chip, Chips, Config, Lines, Machine, Observer, Roms, Sid};
+use sidra_machine::{Chip, Chips, Config, Lines, Machine, Mains, Observer, Roms, Sid};
 
 const START: u16 = 0x0200;
 
 /// A chip that records the cycle of every tick and drives lines from a per-cycle script.
 struct Probe {
     ticks: Vec<u64>,
+    /// The cycles the TOD pin was high.
+    tod: Vec<u64>,
     drive: fn(u64, &mut Lines),
     accesses: Vec<(u16, Option<u8>)>,
 }
@@ -17,6 +19,7 @@ impl Probe {
     fn new(drive: fn(u64, &mut Lines)) -> Self {
         Self {
             ticks: Vec::new(),
+            tod: Vec::new(),
             drive,
             accesses: Vec::new(),
         }
@@ -30,6 +33,9 @@ impl Probe {
 impl Chip for Probe {
     fn tick(&mut self, cycle: u64, lines: &mut Lines) {
         self.ticks.push(cycle);
+        if lines.tod {
+            self.tod.push(cycle);
+        }
         (self.drive)(cycle, lines);
     }
 
@@ -87,6 +93,17 @@ fn machine<O: Observer>(
     cia2: Probe,
     observer: O,
 ) -> Probed<O> {
+    machine_with(program, vic, cia1, cia2, observer, Config::default())
+}
+
+fn machine_with<O: Observer>(
+    program: &[u8],
+    vic: Probe,
+    cia1: Probe,
+    cia2: Probe,
+    observer: O,
+    config: Config,
+) -> Probed<O> {
     let cpu = Cpu::new(Regs {
         pc: START,
         s: 0xFF,
@@ -99,7 +116,7 @@ fn machine<O: Observer>(
         cia2,
         sid: SidProbe::default(),
     };
-    let mut m = Machine::new(cpu, roms(), Config::default(), chips, observer).unwrap();
+    let mut m = Machine::new(cpu, roms(), config, chips, observer).unwrap();
     let at = START as usize;
     m.ram_mut()[at..at + program.len()].copy_from_slice(program);
     m
@@ -336,4 +353,46 @@ fn the_observer_sees_sid_writes_and_optionally_all_io() {
             (37, 0xDD0D, 0x0D, false),
         ]
     );
+}
+
+/// The cycles of the TOD pulses both CIAs saw in one second of `mains`.
+fn mains_ticks(mains: Mains) -> Vec<u64> {
+    let config = Config {
+        mains,
+        ..Config::default()
+    };
+    // A `JMP` to itself keeps the CPU busy.
+    let program = [JMP, START as u8, (START >> 8) as u8];
+    let mut m = machine_with(
+        &program,
+        Probe::idle(),
+        Probe::idle(),
+        Probe::idle(),
+        (),
+        config,
+    );
+
+    m.run(u64::from(mains.clock_hz));
+
+    assert_eq!(m.cia1().tod, m.cia2().tod);
+    m.cia1().tod.clone()
+}
+
+/// The distinct gaps between consecutive pulses.
+fn gaps(ticks: &[u64]) -> Vec<u64> {
+    let mut gaps: Vec<u64> = ticks.windows(2).map(|w| w[1] - w[0]).collect();
+    gaps.sort_unstable();
+    gaps.dedup();
+    gaps
+}
+
+#[test]
+fn the_tod_pin_pulses_at_the_mains_rate_evenly_spaced() {
+    // VICE c64.h: PAL 985248 Hz at 50 Hz mains, NTSC 1022730 Hz at 60 Hz.
+    let pal = mains_ticks(Mains::PAL);
+    let ntsc = mains_ticks(Mains::NTSC);
+
+    assert_eq!((pal.len(), gaps(&pal)), (50, vec![19704, 19705]));
+    assert_eq!((ntsc.len(), gaps(&ntsc)), (60, vec![17045, 17046]));
+    assert_eq!(Config::default().mains, Mains::PAL);
 }
