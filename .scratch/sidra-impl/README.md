@@ -68,6 +68,10 @@ These follow from the spec but cut across the stated ordering:
 | [22-m2-cold-boot](issues/22-m2-cold-boot.md) | Add the power-on state, KERNAL cold boot and post-boot snapshot | slice | ready-for-agent |
 | [23-m2-lorenz](issues/23-m2-lorenz.md) | Run the Lorenz suite with LOAD and GETIN traps | slice | ready-for-agent |
 | [24-m2-vice-testprogs](issues/24-m2-vice-testprogs.md) | Add the VICE testprog runner and sidra test | slice | ready-for-agent |
+| [81-m2-cia-tod](issues/81-m2-cia-tod.md) | Model the CIA time-of-day clock | slice | ready-for-agent |
+| [82-m2-cia-serial-port](issues/82-m2-cia-serial-port.md) | Model the CIA serial shift register | slice | ready-for-agent |
+| [83-m2-unstable-stores](issues/83-m2-unstable-stores.md) | Model SHA/SHS/SHX/SHY and ANE under DMA | slice | ready-for-agent |
+| [84-m2-testprog-stragglers](issues/84-m2-testprog-stragglers.md) | Fix the remaining CIA and interrupt testprogs | slice | ready-for-agent |
 | [25-m2-approve-exemptions](issues/25-m2-approve-exemptions.md) | Approve any in-scope T1 exemptions found in M2 | slice | ready-for-human |
 
 ### M3: PSID driver and sidra dump
