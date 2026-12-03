@@ -302,10 +302,15 @@ fn cli_fit_is_a_stub_that_verify_does_not_call() {
 }
 
 /// A workspace holding the real T1 suites (Dormann, verified nestest) and `suites.toml`, edited
-/// by `edit`.
+/// by `edit`. It has no ROMs, so `suites.toml` drops the Lorenz suite (see `tests/lorenz.rs`).
 fn t1_workspace(name: &str, edit: impl Fn(String) -> String) -> PathBuf {
     let dir = scratch(name);
     let suites = std::fs::read_to_string(root().join("verification/suites.toml")).unwrap();
+    let lorenz = suites.find("[lorenz]").unwrap();
+    let after = suites[lorenz + 1..]
+        .find("\n[")
+        .map_or(suites.len(), |i| lorenz + 2 + i);
+    let suites = format!("{}{}", &suites[..lorenz], &suites[after..]);
     write(&dir.join("verification/suites.toml"), &edit(suites));
     let dormann = dir.join("verification/suites/dormann");
     std::fs::create_dir_all(&dormann).unwrap();
