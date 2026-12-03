@@ -817,10 +817,22 @@ impl Cpu {
     /// Runs one φ2 cycle: exactly one bus access. With RDY low a read cycle is repeated: the read
     /// happens, then the CPU state is put back. The interrupt lines are sampled after the access;
     /// an instruction ends in an interrupt sequence if one was wanted in its penultimate cycle.
+    /// A stalled cycle renews the sample but doesn't age it, so an interrupt arriving in a stall
+    /// is taken after the stalled cycle completes.
     pub fn step(&mut self, bus: &mut impl Bus) {
         let saved = (!bus.rdy()).then_some(*self);
         let mut probe = Probe { bus, wrote: false };
         self.cycle(&mut probe);
+        // CLI and SEI act even in a stalled last cycle; other changes to I (PLP, RTI) wait.
+        let finishing = self.t == 0;
+        let (cli, sei) = (
+            finishing && self.op == Op::Cli,
+            finishing && self.op == Op::Sei,
+        );
+        // A taken branch that stays in its page delays an interrupt first seen in its last
+        // cycle past the next instruction, stalled or not.
+        let delayed =
+            self.mode == Mode::Rel && self.t == 0 && saved.is_some_and(|saved| saved.t == 2);
         let stalled = match saved {
             Some(saved) if !probe.wrote => {
                 *self = saved;
@@ -832,13 +844,21 @@ impl Cpu {
         let nmi = bus.nmi();
         self.nmi |= nmi && !self.nmi_line;
         self.nmi_line = nmi;
+        let want = self.nmi || bus.irq() && (cli || self.regs.p & flag::I == 0);
+        // A stall only renews the latest sample: it can supply the first cycle of interrupt
+        // latency, never the second. A stalled SEI keeps an interrupt already seen but admits
+        // no new IRQ.
         if stalled {
+            if sei {
+                self.poll[1] |= self.nmi;
+            } else if !delayed {
+                self.poll[1] = want;
+            }
             return;
         }
         if self.hold_poll {
             self.hold_poll = false;
         } else {
-            let want = self.nmi || bus.irq() && self.regs.p & flag::I == 0;
             self.poll = [self.poll[1], want];
         }
         // An interrupt sequence (BRK included) doesn't poll: one handler instruction always runs.

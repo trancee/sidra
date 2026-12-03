@@ -5,6 +5,7 @@
 extern crate alloc;
 
 pub mod cia;
+pub mod vic;
 
 use alloc::boxed::Box;
 use alloc::vec;

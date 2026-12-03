@@ -263,3 +263,64 @@ fn an_nmi_edge_during_a_rdy_stall_is_still_latched() {
     let (_, log) = Scripted::new(&[]).rdy_low(0..5).nmi(1..3).run(0, 20);
     assert_eq!(first_sequence(&log), Some((7, 0xFFFA)));
 }
+
+#[test]
+fn irq_is_sampled_during_a_rdy_stall() {
+    // NOP stalled on its last cycle (1) for cycles 1-4, IRQ from cycle 2: the stalled cycles
+    // sample IRQ, so the poll before the released cycle 5 sees it and the NOP ends in the
+    // sequence (irqdma test1 measured on a C64).
+    let (_, log) = Scripted::new(&[]).rdy_low(1..5).irq(2..30).run(0, 20);
+    assert_eq!(first_sequence(&log), Some((6, 0xFFFE)));
+}
+
+#[test]
+fn a_stalled_operand_fetch_of_a_taken_branch_does_not_delay_the_irq() {
+    // BEQ +0 taken (Z set), operand fetch stalled for cycles 1-3, IRQ from cycle 2: the IRQ is
+    // taken after the branch (irqdma test5).
+    let (_, log) = Scripted::new(&[0xF0, 0x00])
+        .rdy_low(1..4)
+        .irq(2..30)
+        .run(Z, 20);
+    assert_eq!(first_sequence(&log), Some((6, 0xFFFE)));
+}
+
+#[test]
+fn a_stalled_last_cycle_of_a_taken_branch_still_delays_the_irq() {
+    // BEQ +0 taken, its third cycle stalled for cycles 2-4, IRQ from cycle 3: one more
+    // instruction (NOP) runs first, as without a stall.
+    let (_, log) = Scripted::new(&[0xF0, 0x00])
+        .rdy_low(2..5)
+        .irq(3..30)
+        .run(Z, 20);
+    assert_eq!(first_sequence(&log), Some((8, 0xFFFE)));
+}
+
+#[test]
+fn a_stalled_cli_lets_a_waiting_irq_in_straight_after_it() {
+    // CLI with IRQ held, its last cycle stalled for cycles 1-3: no extra instruction runs
+    // (irqdma test6/test7).
+    let (_, log) = Scripted::new(&[0x58]).rdy_low(1..4).irq(0..30).run(I, 20);
+    assert_eq!(first_sequence(&log), Some((5, 0xFFFE)));
+}
+
+#[test]
+fn a_stalled_sei_keeps_an_irq_already_seen() {
+    let (_, log) = Scripted::new(&[0x78]).rdy_low(1..4).irq(0..30).run(0, 20);
+    assert_eq!(first_sequence(&log), Some((5, 0xFFFE)));
+}
+
+#[test]
+fn a_stalled_sei_admits_no_new_irq_but_still_an_nmi() {
+    let (_, log) = Scripted::new(&[0x78]).rdy_low(1..4).irq(2..30).run(0, 20);
+    assert_eq!(first_sequence(&log), None);
+    let (_, log) = Scripted::new(&[0x78]).rdy_low(1..4).nmi(2..3).run(0, 20);
+    assert_eq!(first_sequence(&log), Some((5, 0xFFFA)));
+}
+
+#[test]
+fn a_stalled_plp_clears_i_only_once_it_completes() {
+    // PLP pulls $EA (I clear), its last cycle stalled for cycles 3-5: the usual one-instruction
+    // latency follows.
+    let (_, log) = Scripted::new(&[0x28]).rdy_low(3..6).irq(0..30).run(I, 20);
+    assert_eq!(first_sequence(&log), Some((9, 0xFFFE)));
+}
