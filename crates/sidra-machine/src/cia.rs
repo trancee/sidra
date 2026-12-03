@@ -13,9 +13,17 @@
 //! - a force-load (or a latch high-byte write while stopped) loads the counter two cycles
 //!   (`LOAD1`, then `LOAD`) after the write.
 //!
-//! M2's T1 testprogs (VICE `CIA/*`, Lorenz) pin these latencies. The parallel ports, TOD
-//! clock and serial port are not modelled: ports read as inputs pulled high and the other
-//! registers simply store what is written.
+//! The interrupt logic rebuilds libsidplayfp's `InterruptSource` (`interrupt.cpp`,
+//! `mos652x.cpp`) as a few events queued in half cycles: an ICR read releases the output at
+//! the next φ1 but clears the flags only two cycles later (the 6526 drops the sources at
+//! once), and a source or mask write racing a read in the cycle after it is delayed,
+//! suppressed or loses its flag per model. VICE testprog `interrupts/cia-int` (hardware
+//! tables for both models, IRQ and NMI) is the arbiter.
+//!
+//! M2's T1 testprogs (VICE `CIA/*`, Lorenz) pin these latencies. The parallel ports read
+//! back their output bits, with every input pulled high (no keys, no PB6/PB7 timer
+//! outputs); the TOD clock and serial port are not modelled, their registers simply store
+//! what is written.
 
 use crate::{Chip, Lines};
 
@@ -133,14 +141,33 @@ pub struct Cia {
     b: Timer,
     /// Interrupt data: the sources that fired, bit 7 once the output was triggered.
     idr: u8,
+    /// The interrupt data an ICR read latches into `idr` two cycles later.
+    idr_next: u8,
     /// The sources enabled to trigger the output.
     mask: u8,
-    /// The cycle in which a triggered output goes low.
-    due: Option<u64>,
+    /// Pending interrupt-logic events by kind: the half cycle due (φ1 of cycle `n` is
+    /// `2n`, its φ2 `2n + 1`) and a sequence number keeping same-time events in order.
+    events: [Option<(u64, u64)>; 4],
+    seq: u64,
     /// The output is low.
     asserted: bool,
-    /// The cycle of the latest tick, in which register accesses land.
-    cycle: u64,
+    /// The cycles of the latest ICR read and write.
+    last_read: u64,
+    last_write: u64,
+    /// The current half cycle.
+    now: u64,
+}
+
+#[derive(Clone, Copy)]
+enum Event {
+    /// The triggered output goes low unless already triggered.
+    Interrupt,
+    /// An ICR read's clear takes effect.
+    UpdateIdr,
+    /// The output goes low.
+    SetIrq,
+    /// The output goes high.
+    ClearIrq,
 }
 
 impl Cia {
@@ -153,33 +180,121 @@ impl Cia {
             a: Timer::new(),
             b: Timer::new(),
             idr: 0,
+            idr_next: 0,
             mask: 0,
-            due: None,
+            events: [None; 4],
+            seq: 0,
             asserted: false,
-            cycle: 0,
+            last_read: 0,
+            last_write: 0,
+            now: 0,
         }
     }
 
-    /// Flags `sources` and triggers the output if an enabled source is set, `from` being
-    /// the first cycle it can go low in.
-    fn trigger(&mut self, sources: u8, from: u64) {
+    const fn cycle(&self) -> u64 {
+        self.now >> 1
+    }
+
+    /// The ICR was read in the previous cycle.
+    const fn ack0(&self) -> bool {
+        self.cycle() == self.last_read + 1
+    }
+
+    /// The ICR was written in the previous cycle.
+    const fn write0(&self) -> bool {
+        self.cycle() == self.last_write + 1
+    }
+
+    /// Queues `event` for the φ1 `cycles` cycles after the next one available, after any
+    /// event already due then.
+    fn schedule(&mut self, event: Event, cycles: u64) {
+        let at = ((self.now + 1) & !1) + 2 * cycles;
+        self.seq += 1;
+        self.events[event as usize] = Some((at, self.seq));
+    }
+
+    const fn pending(&self, event: Event) -> bool {
+        self.events[event as usize].is_some()
+    }
+
+    /// The earliest event due by now.
+    fn due(&self) -> Option<Event> {
+        [
+            Event::Interrupt,
+            Event::UpdateIdr,
+            Event::SetIrq,
+            Event::ClearIrq,
+        ]
+        .into_iter()
+        .filter_map(|e| self.events[e as usize].map(|slot| (slot, e)))
+        .filter(|&((at, _), _)| at <= self.now)
+        .min_by_key(|&(slot, _)| slot)
+        .map(|(_, e)| e)
+    }
+
+    /// Flags `sources` and triggers the output if an enabled source is set; a mask-only
+    /// trigger right after an ICR write cancels a pending one.
+    fn trigger(&mut self, sources: u8) {
         self.idr |= sources;
-        if self.idr & self.mask != 0 && self.due.is_none() {
-            let delay = match self.model {
-                CiaModel::Mos6526 => 1,
-                CiaModel::Mos6526A => 0,
-            };
-            self.due = Some(from + delay);
+        self.idr_next |= sources;
+        let enabled = if sources == 0 { self.idr } else { sources } & self.mask != 0;
+        if enabled {
+            if !self.pending(Event::Interrupt) {
+                let delay = match self.model {
+                    CiaModel::Mos6526 => 1,
+                    CiaModel::Mos6526A => 0,
+                };
+                self.schedule(Event::Interrupt, delay);
+            }
+        } else if sources == 0 && self.write0() {
+            self.events[Event::Interrupt as usize] = None;
+        }
+        // An old CIA's timer B running out in the cycle after an ICR read still interrupts
+        // but loses its flag.
+        if self.model == CiaModel::Mos6526 && sources == 2 && self.ack0() {
+            self.idr &= !2;
+            self.idr_next &= !2;
+        }
+    }
+
+    fn fire(&mut self, event: Event) {
+        match event {
+            Event::Interrupt => {
+                if self.idr & 0x80 == 0 {
+                    self.idr |= 0x80;
+                    if self.model == CiaModel::Mos6526A {
+                        self.idr_next |= 0x80;
+                        if self.ack0() {
+                            self.schedule(Event::SetIrq, 1);
+                        }
+                    }
+                    self.fire(Event::SetIrq);
+                }
+            }
+            Event::UpdateIdr => {
+                self.idr = self.idr_next;
+                if self.ack0() {
+                    self.schedule(Event::UpdateIdr, 1);
+                    self.idr_next = 0;
+                }
+            }
+            Event::SetIrq => self.asserted |= !self.ack0(),
+            Event::ClearIrq => self.asserted = false,
         }
     }
 }
 
 impl Chip for Cia {
     fn tick(&mut self, cycle: u64, lines: &mut Lines) {
-        self.cycle = cycle;
+        self.now = 2 * cycle;
         let a = self.a.clock();
         let b = self.b.clock();
-        self.trigger(u8::from(a) | u8::from(b) << 1, cycle);
+        if a {
+            self.trigger(1);
+        }
+        if b {
+            self.trigger(2);
+        }
         if a {
             // CRB mode 1x counts A's underflows (CNT, which mode 11 also needs, idles high);
             // the step lands after B's own clock, as a φ2 event would.
@@ -187,10 +302,9 @@ impl Chip for Cia {
                 self.b.state |= bit::STEP;
             }
         }
-        if self.due.is_some_and(|due| due <= cycle) {
-            self.due = None;
-            self.idr |= 0x80;
-            self.asserted = true;
+        while let Some(event) = self.due() {
+            self.events[event as usize] = None;
+            self.fire(event);
         }
         match self.output {
             Output::Irq => lines.irq_cia1 = self.asserted,
@@ -201,14 +315,24 @@ impl Chip for Cia {
     fn read(&mut self, addr: u16) -> u8 {
         let reg = usize::from(addr & 0x0F);
         match reg {
-            0x0 | 0x1 => 0xFF,
+            0x0 | 0x1 => self.regs[reg] | !self.regs[reg + 2],
             0x4 => self.a.counter as u8,
             0x5 => (self.a.counter >> 8) as u8,
             0x6 => self.b.counter as u8,
             0x7 => (self.b.counter >> 8) as u8,
             0xD => {
-                self.asserted = false;
-                core::mem::take(&mut self.idr)
+                self.now = 2 * self.cycle() + 1;
+                self.last_read = self.cycle();
+                self.schedule(Event::ClearIrq, 0);
+                if !self.pending(Event::UpdateIdr) {
+                    self.schedule(Event::UpdateIdr, 1);
+                    self.idr_next = 0;
+                }
+                let idr = self.idr;
+                if self.model == CiaModel::Mos6526 {
+                    self.idr &= 0x80;
+                }
+                idr
             }
             0xE => self.regs[reg] & 0xEE | self.a.started() as u8,
             0xF => self.regs[reg] & 0xEE | self.b.started() as u8,
@@ -228,7 +352,11 @@ impl Chip for Cia {
                 } else {
                     self.mask &= !value;
                 }
-                self.trigger(0, self.cycle + 1);
+                self.now = 2 * self.cycle() + 1;
+                if !self.ack0() {
+                    self.trigger(0);
+                }
+                self.last_write = self.cycle();
             }
             0x6 => self.b.latch_lo(value),
             0x7 => self.b.latch_hi(value),
