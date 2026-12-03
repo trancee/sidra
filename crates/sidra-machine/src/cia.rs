@@ -21,8 +21,8 @@
 //! tables for both models, IRQ and NMI) is the arbiter.
 //!
 //! M2's T1 testprogs (VICE `CIA/*`, Lorenz) pin these latencies. The parallel ports read
-//! back their output bits, with every input pulled high (no keys, no PB6/PB7 timer
-//! outputs); the TOD clock and serial port are not modelled, their registers simply store
+//! back their output bits, with every input pulled high (no keys), except PB6 and PB7, which
+//! timers A and B drive when their control registers select it; the TOD clock and serial port are not modelled, their registers simply store
 //! what is written.
 
 use crate::{Chip, Lines};
@@ -65,6 +65,10 @@ struct Timer {
     counter: u16,
     latch: u16,
     state: u32,
+    /// The toggle-mode output: set when the timer starts, flipped by each underflow.
+    toggle: bool,
+    /// The pulse-mode output: high in the cycle of an underflow.
+    pulse: bool,
 }
 
 impl Timer {
@@ -73,10 +77,13 @@ impl Timer {
             counter: 0xFFFF,
             latch: 0xFFFF,
             state: 0,
+            toggle: false,
+            pulse: false,
         }
     }
 
     fn control(&mut self, cr: u8) {
+        self.toggle |= cr & 0x01 != 0 && !self.started();
         self.state = self.state & !bit::CR | (u32::from(cr) & bit::CR) ^ bit::PHI2;
     }
 
@@ -101,6 +108,8 @@ impl Timer {
         self.state = next;
 
         let underflow = self.counter == 0 && next & bit::COUNT3 != 0;
+        self.pulse = underflow;
+        self.toggle ^= underflow;
         if underflow {
             self.state |= bit::LOAD;
             if self.state & (bit::ONESHOT1 | bit::ONESHOT0) != 0 {
@@ -112,6 +121,14 @@ impl Timer {
             self.state &= !bit::COUNT3;
         }
         underflow
+    }
+
+    /// The PB6/PB7 output for control register `cr`: bit 2 selects toggle over pulse mode.
+    fn output(&self, cr: u8) -> bool {
+        match cr & 0x04 {
+            0 => self.pulse,
+            _ => self.toggle,
+        }
     }
 
     fn latch_lo(&mut self, value: u8) {
@@ -316,7 +333,19 @@ impl Chip for Cia {
     fn read(&mut self, addr: u16) -> u8 {
         let reg = usize::from(addr & 0x0F);
         match reg {
-            0x0 | 0x1 => self.regs[reg] | !self.regs[reg + 2],
+            0x0 => self.regs[0] | !self.regs[2],
+            0x1 => {
+                let mut pb = self.regs[1] | !self.regs[3];
+                for (timer, cr, pin) in [
+                    (&self.a, self.regs[0xE], 0x40),
+                    (&self.b, self.regs[0xF], 0x80),
+                ] {
+                    if cr & 0x02 != 0 {
+                        pb = pb & !pin | if timer.output(cr) { pin } else { 0 };
+                    }
+                }
+                pb
+            }
             0x4 => self.a.counter as u8,
             0x5 => (self.a.counter >> 8) as u8,
             0x6 => self.b.counter as u8,
