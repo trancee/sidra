@@ -9,6 +9,12 @@
 pub trait Bus {
     fn read(&mut self, addr: u16) -> u8;
     fn write(&mut self, addr: u16, value: u8);
+
+    /// The RDY line in the current cycle, sampled before that cycle's access. Low means a
+    /// DMA (VIC-II bad line or sprite fetch) has claimed the bus.
+    fn rdy(&self) -> bool {
+        true
+    }
 }
 
 /// The programmer-visible registers.
@@ -102,18 +108,70 @@ enum Op {
     Php,
     Pla,
     Plp,
+    Sax,
+    Lax,
+    Las,
+    Anc,
+    Alr,
+    Arr,
+    Ane,
+    Lxa,
+    Sbx,
+    Slo,
+    Rla,
+    Sre,
+    Rra,
+    Dcp,
+    Isc,
+    Sha,
+    Shx,
+    Shy,
+    Tas,
 }
 
 impl Op {
     fn is_write(self) -> bool {
-        matches!(self, Op::Sta | Op::Stx | Op::Sty)
+        matches!(self, Op::Sta | Op::Stx | Op::Sty | Op::Sax) || self.is_store_high()
+    }
+
+    /// SHA, SHX, SHY and TAS: indexed stores that AND the value with the address high byte + 1.
+    fn is_store_high(self) -> bool {
+        matches!(self, Op::Sha | Op::Shx | Op::Shy | Op::Tas)
     }
 
     fn is_rmw(self) -> bool {
         matches!(
             self,
-            Op::Asl | Op::Lsr | Op::Rol | Op::Ror | Op::Inc | Op::Dec
+            Op::Asl
+                | Op::Lsr
+                | Op::Rol
+                | Op::Ror
+                | Op::Inc
+                | Op::Dec
+                | Op::Slo
+                | Op::Rla
+                | Op::Sre
+                | Op::Rra
+                | Op::Dcp
+                | Op::Isc
         )
+    }
+}
+
+/// ANE ($8B) and LXA ($AB) OR A with an unstable, chip-dependent constant before the AND, and
+/// a different one when RDY drops during the operand fetch. The values are VICE's
+/// (`6510core.c`: `ANE_MAGIC`, `LXA_MAGIC`, `ANE_RDY_MAGIC`, `LXA_RDY_MAGIC`); spec §3.1 lets
+/// the M2 T1 testprogs decide them.
+const ANE_MAGIC: u8 = 0xEF;
+const LXA_MAGIC: u8 = 0xEE;
+const RDY_MAGIC: u8 = 0xEE;
+
+/// The magic constant ANE or LXA ORs into A, given RDY in the operand fetch.
+fn magic(op: Op, rdy: bool) -> u8 {
+    match (op, rdy) {
+        (_, false) => RDY_MAGIC,
+        (Op::Ane, _) => ANE_MAGIC,
+        _ => LXA_MAGIC,
     }
 }
 
@@ -141,7 +199,7 @@ fn decode(opcode: u8) -> Option<(Op, Mode)> {
     decode_opcode(opcode)
 }
 
-/// Decodes the opcodes implemented so far (`docs/64doc.txt` opcode matrix).
+/// Decodes an opcode (`docs/64doc.txt` opcode matrix); `None` is one of the twelve JAMs.
 const fn decode_opcode(opcode: u8) -> Option<(Op, Mode)> {
     use Mode::*;
     use Op::*;
@@ -149,6 +207,29 @@ const fn decode_opcode(opcode: u8) -> Option<(Op, Mode)> {
     if opcode & 0x03 == 0x01 && opcode != 0x89 {
         let op = [Ora, And, Eor, Adc, Sta, Lda, Cmp, Sbc][(opcode >> 5) as usize];
         let mode = [Izx, Zp, Imm, Abs, Izy, Zpx, Absy, Absx][((opcode >> 2) & 7) as usize];
+        return Some((op, mode));
+    }
+    // The `cc = 11` column: the illegal combinations of the `cc = 01` and `cc = 10` columns.
+    if opcode & 0x03 == 0x03 {
+        let row = (opcode >> 5) as usize;
+        let col = ((opcode >> 2) & 7) as usize;
+        if col == 2 {
+            return Some(([Anc, Anc, Alr, Arr, Ane, Lxa, Sbx, Sbc][row], Imm));
+        }
+        let mode = match (row, col) {
+            // The store and load rows index zp and abs by Y, like STX and LDX.
+            (4 | 5, 5) => Zpy,
+            (4 | 5, 7) => Absy,
+            _ => [Izx, Zp, Imm, Abs, Izy, Zpx, Absy, Absx][col],
+        };
+        let op = match (row, col) {
+            (4, 4 | 7) => Sha,
+            (4, 6) => Tas,
+            (4, _) => Sax,
+            (5, 6) => Las,
+            (5, _) => Lax,
+            _ => [Slo, Rla, Sre, Rra, Nop, Nop, Dcp, Isc][row],
+        };
         return Some((op, mode));
     }
     if opcode & 0x1F == 0x10 {
@@ -235,6 +316,14 @@ const fn decode_opcode(opcode: u8) -> Option<(Op, Mode)> {
         0xD6 => (Dec, Zpx),
         0xCE => (Dec, Abs),
         0xDE => (Dec, Absx),
+        0x9E => (Shx, Absy),
+        0x9C => (Shy, Absx),
+        0x1A | 0x3A | 0x5A | 0x7A | 0xDA | 0xFA => (Nop, Imp),
+        0x80 | 0x82 | 0x89 | 0xC2 | 0xE2 => (Nop, Imm),
+        0x04 | 0x44 | 0x64 => (Nop, Zp),
+        0x14 | 0x34 | 0x54 | 0x74 | 0xD4 | 0xF4 => (Nop, Zpx),
+        0x0C => (Nop, Abs),
+        0x1C | 0x3C | 0x5C | 0x7C | 0xDC | 0xFC => (Nop, Absx),
         _ => return None,
     })
 }
@@ -279,8 +368,8 @@ impl Cpu {
         self.t == 0
     }
 
-    /// The opcode that halted the CPU, if any. A halted CPU keeps reading the address after it
-    /// and never executes another instruction.
+    /// The JAM opcode that halted the CPU, if any. A jammed CPU keeps reading the address after
+    /// it and never executes another instruction.
     pub fn halted(&self) -> Option<u8> {
         self.halted
     }
@@ -417,6 +506,38 @@ impl Cpu {
             Op::Cmp => return self.compare(self.regs.a, value),
             Op::Cpx => return self.compare(self.regs.x, value),
             Op::Cpy => return self.compare(self.regs.y, value),
+            Op::Nop => return,
+            Op::Lax => {
+                r.a = value;
+                r.x = value;
+            }
+            Op::Las => {
+                r.s &= value;
+                r.a = r.s;
+                r.x = r.s;
+            }
+            Op::Anc => {
+                r.a &= value;
+                self.set_flag(flag::C, self.regs.a & 0x80 != 0);
+            }
+            Op::Alr => {
+                let t = r.a & value;
+                r.a = t >> 1;
+                self.set_flag(flag::C, t & 1 != 0);
+            }
+            Op::Arr => return self.arr(value),
+            // `data` holds the magic constant chosen in the operand fetch.
+            Op::Ane => r.a = (r.a | self.data) & r.x & value,
+            Op::Lxa => {
+                r.a = (r.a | self.data) & value;
+                r.x = r.a;
+            }
+            Op::Sbx => {
+                let ax = r.a & r.x;
+                self.compare(ax, value);
+                self.regs.x = ax.wrapping_sub(value);
+                return;
+            }
             _ => {
                 // BIT
                 self.regs.p =
@@ -433,26 +554,72 @@ impl Cpu {
         self.set_nz(value);
     }
 
-    /// Shifts, rotates, increments or decrements `value`, setting the flags.
+    /// ARR: AND, then ROR with ADC-like C and V, and a BCD fix-up in decimal mode
+    /// (`docs/64doc.txt`, "$6B ARR").
+    fn arr(&mut self, value: u8) {
+        let t = self.regs.a & value;
+        let c = self.regs.p & flag::C;
+        let a = t >> 1 | c << 7;
+        self.set_nz(a);
+        if self.regs.p & flag::D == 0 {
+            self.set_flag(flag::C, a & 0x40 != 0);
+            self.set_flag(flag::V, (a ^ a << 1) & 0x40 != 0);
+            self.regs.a = a;
+            return;
+        }
+        // N is the old C, which the ROR already put in bit 7.
+        self.set_flag(flag::V, (t ^ a) & 0x40 != 0);
+        let (lo, hi) = (t & 0x0F, t >> 4);
+        let mut a = a;
+        if lo + (lo & 1) > 5 {
+            a = (a & 0xF0) | (a.wrapping_add(6) & 0x0F);
+        }
+        let carry = hi + (hi & 1) > 5;
+        if carry {
+            a = a.wrapping_add(0x60);
+        }
+        self.set_flag(flag::C, carry);
+        self.regs.a = a;
+    }
+
+    /// Shifts, rotates, increments or decrements `value`, setting the flags. The illegal
+    /// combinations then apply the result to A as ORA, AND, EOR, ADC, CMP or SBC.
     fn modify(&mut self, value: u8) -> u8 {
         let c = self.regs.p & flag::C;
         let (result, carry) = match self.op {
-            Op::Asl => (value << 1, value >> 7),
-            Op::Lsr => (value >> 1, value & 1),
-            Op::Rol => (value << 1 | c, value >> 7),
-            Op::Ror => (value >> 1 | c << 7, value & 1),
-            Op::Inc => (value.wrapping_add(1), c),
+            Op::Asl | Op::Slo => (value << 1, value >> 7),
+            Op::Lsr | Op::Sre => (value >> 1, value & 1),
+            Op::Rol | Op::Rla => (value << 1 | c, value >> 7),
+            Op::Ror | Op::Rra => (value >> 1 | c << 7, value & 1),
+            Op::Inc | Op::Isc => (value.wrapping_add(1), c),
             _ => (value.wrapping_sub(1), c),
         };
         self.set_flag(flag::C, carry != 0);
         self.set_nz(result);
+        let a = self.regs.a;
+        match self.op {
+            Op::Slo => self.set_a(a | result),
+            Op::Rla => self.set_a(a & result),
+            Op::Sre => self.set_a(a ^ result),
+            Op::Rra => self.adc(result),
+            Op::Dcp => self.compare(a, result),
+            Op::Isc => self.sbc(result),
+            _ => {}
+        }
         result
+    }
+
+    fn set_a(&mut self, value: u8) {
+        self.regs.a = value;
+        self.set_nz(value);
     }
 
     fn write_value(&self) -> u8 {
         match self.op {
             Op::Stx => self.regs.x,
             Op::Sty => self.regs.y,
+            Op::Sax => self.regs.a & self.regs.x,
+            Op::Sha | Op::Shx | Op::Shy | Op::Tas => self.data,
             _ => self.regs.a,
         }
     }
@@ -535,9 +702,38 @@ impl Cpu {
         if !self.carry && !self.op.is_write() && !self.op.is_rmw() {
             return self.access(bus);
         }
+        let rdy = bus.rdy();
         bus.read(self.addr);
+        if self.op.is_store_high() {
+            return self.store_high(rdy);
+        }
         if self.carry {
             self.addr = self.addr.wrapping_add(0x100);
+        }
+    }
+
+    /// Forms the SHA/SHX/SHY/TAS value from the unfixed high byte; on a page crossing that
+    /// value also replaces the high byte of the address (`docs/64doc.txt`, "SHA $93,$9F").
+    /// RDY low in this cycle, the one before the write, drops the `& (H + 1)`.
+    fn store_high(&mut self, rdy: bool) {
+        let r = &mut self.regs;
+        let register = match self.op {
+            Op::Shx => r.x,
+            Op::Shy => r.y,
+            Op::Tas => {
+                r.s = r.a & r.x;
+                r.s
+            }
+            _ => r.a & r.x,
+        };
+        let [lo, hi] = self.addr.to_le_bytes();
+        self.data = if rdy {
+            register & hi.wrapping_add(1)
+        } else {
+            register
+        };
+        if self.carry {
+            self.addr = u16::from_le_bytes([lo, self.data]);
         }
     }
 
@@ -590,6 +786,9 @@ impl Cpu {
                 self.t = 0;
             }
             (Mode::Imm, _) => {
+                if let Op::Ane | Op::Lxa = self.op {
+                    self.data = magic(self.op, bus.rdy());
+                }
                 let value = self.fetch(bus);
                 self.read_op(value);
                 self.t = 0;

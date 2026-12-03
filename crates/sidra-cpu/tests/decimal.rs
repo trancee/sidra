@@ -1,4 +1,5 @@
-//! S4: NMOS decimal mode against the test programs embedded in `docs/64doc.txt`.
+//! S4: NMOS decimal mode and the illegal opcodes built on ADC, SBC and CMP, against the test
+//! programs embedded in `docs/64doc.txt`.
 //!
 //! Each program tests every A/operand/carry combination, ends with RTS on success and stops with
 //! BRK on the first mismatch. They are decoded from the document at test time.
@@ -55,6 +56,11 @@ const FAILURE: u16 = 0xFF00;
 /// Loads the PRG, calls its machine code (BASIC `SYS PEEK(43)+256*PEEK(44)+26`) as a
 /// subroutine and returns the address it stopped at.
 fn run(name: &str) -> u16 {
+    run_for(name, 100_000_000)
+}
+
+/// Like [`run`], with a cycle budget.
+fn run_for(name: &str, cycles: u64) -> u16 {
     let prg = program(name);
     let load = u16::from_le_bytes([prg[0], prg[1]]);
     assert_eq!(load, 0x0801, "{name} load address");
@@ -65,13 +71,15 @@ fn run(name: &str) -> u16 {
     let ret = SUCCESS - 1;
     ram.0[0x01FE..0x0200].copy_from_slice(&ret.to_le_bytes());
     ram.0[0xFFFE..].copy_from_slice(&FAILURE.to_le_bytes());
+    // The SBX tests print progress dots through the KERNAL's CHROUT; return straight away.
+    ram.0[0xFFD2] = 0x60;
     let mut cpu = Cpu::new(Regs {
         s: 0xFD,
         p: 0x24,
         pc: 0x0801 + 26,
         ..Regs::default()
     });
-    for _ in 0..100_000_000u32 {
+    for _ in 0..cycles {
         cpu.step(&mut ram);
         if cpu.at_boundary() && matches!(cpu.regs.pc, SUCCESS | FAILURE) {
             break;
@@ -94,4 +102,33 @@ fn decimal_sbc_matches_every_nmos_combination() {
 #[test]
 fn sbc_and_cmp_flags_ignore_the_decimal_flag() {
     assert_eq!(run("dsbc-cmp-flags"), SUCCESS);
+}
+
+#[test]
+fn rra_inherits_decimal_adc() {
+    assert_eq!(run("droradc"), SUCCESS);
+}
+
+#[test]
+fn isc_inherits_decimal_sbc() {
+    assert_eq!(run("dincsbc"), SUCCESS);
+}
+
+#[test]
+fn isc_and_dcp_flags_ignore_the_decimal_flag() {
+    assert_eq!(run("dincsbc-deccmp"), SUCCESS);
+}
+
+/// 33554432 SBX combinations; slow, so it runs in the M1 gate (`--ignored`).
+#[test]
+#[ignore = "slow: about 10^9 cycles; run in the M1 gate"]
+fn sbx_leaves_v_alone() {
+    assert_eq!(run_for("vsbx", 20_000_000_000), SUCCESS);
+}
+
+/// 67108864 SBX combinations over every D and C; slow, so it runs in the M1 gate.
+#[test]
+#[ignore = "slow: about 10^9 cycles; run in the M1 gate"]
+fn sbx_subtracts_from_a_and_x_ignoring_c_and_d() {
+    assert_eq!(run_for("sbx", 20_000_000_000), SUCCESS);
 }
