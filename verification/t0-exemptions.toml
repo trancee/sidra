@@ -196,11 +196,6 @@ subtune = 5
 issue = "85-m3-t0-residuals.md"
 
 [[known]]
-tune = "Last_Ninja_3.sid"
-subtune = 10
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
 tune = "Miami_Vice.sid"
 subtune = 1
 issue = "85-m3-t0-residuals.md"
@@ -218,36 +213,6 @@ issue = "85-m3-t0-residuals.md"
 [[known]]
 tune = "Ocean_Loader_2.sid"
 subtune = 1
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 1
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 2
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 3
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 4
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 5
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 6
 issue = "85-m3-t0-residuals.md"
 
 [[known]]
@@ -368,11 +333,6 @@ issue = "85-m3-t0-residuals.md"
 [[known]]
 tune = "Sanxion.sid"
 subtune = 2
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Supremacy.sid"
-subtune = 3
 issue = "85-m3-t0-residuals.md"
 
 [[known]]

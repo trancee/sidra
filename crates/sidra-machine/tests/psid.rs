@@ -154,6 +154,37 @@ fn init_finds_the_other_timers_stopped_at_ffff_and_02a6_set_from_the_clock() {
 }
 
 #[test]
+fn init_finds_ram_as_vsid_leaves_it_rather_than_as_the_boot_left_it() {
+    // Measured with VICE 3.10's vsid: zeros below `$0800`, then `$FF` in the low half of every
+    // page and `$00` in the high half, with no 16K inversion.
+    let expected = [
+        (0x0002, 0x00),
+        (0x002B, 0x00),
+        (0x0300, 0x00),
+        (0x0400, 0x00),
+        (0x07FF, 0x00),
+        (0x0800, 0xFF),
+        (0x087F, 0xFF),
+        (0x0880, 0x00),
+        (0x4000, 0xFF),
+        (0x40FF, 0x00),
+        (0x9F0F, 0xFF),
+    ];
+    let watched: Vec<u16> = expected.iter().map(|&(addr, _)| addr).collect();
+    let file = SidFile::parse(&tune(0x1000, 0x1000, 0x1080, 1, &recorder(&watched))).unwrap();
+    let mut m = booted(Standard::Pal);
+    m.ram_mut()[0x0002..0x1000].fill(0xAA);
+    m.ram_mut()[0x1100..0xA000].fill(0xAA);
+
+    m.start_psid(&file, 1, Standard::Pal).unwrap();
+    m.run(40_000);
+
+    let seen = &m.ram()[0xF0..0xF0 + watched.len()];
+    let want: Vec<u8> = expected.iter().map(|&(_, value)| value).collect();
+    assert_eq!(seen, want);
+}
+
+#[test]
 fn play_survives_restore_whether_or_not_the_kernal_is_mapped() {
     for load in [0x1000, 0xE000] {
         let file = SidFile::parse(&tune(load, load, load + 1, 1, &RECORD_RASTER)).unwrap();

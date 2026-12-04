@@ -309,6 +309,19 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         if !(1..=tune.songs).contains(&song) {
             return Err(DriverError::NoSuchSong(song));
         }
+        // RAM as vsid leaves it for init: zeros below `$0800`, then `$FF` in the low half of
+        // every page and `$00` in the high half, whatever the boot wrote. The KERNAL's IRQ,
+        // BRK and NMI vectors stay, for a tune without play.
+        for (addr, byte) in (0..).zip(self.mem.ram.iter_mut()) {
+            if addr < 2 || (0x0314..0x031A).contains(&addr) {
+                continue;
+            }
+            *byte = if addr < 0x0800 || addr & 0x80 != 0 {
+                0x00
+            } else {
+                0xFF
+            };
+        }
         let load = usize::from(tune.load_address);
         self.mem.ram[load..load + tune.payload.len()].copy_from_slice(&tune.payload);
         let (page, warnings) = place(tune);

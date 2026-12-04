@@ -240,7 +240,7 @@ Sources: [Emulation scheduling architecture](issues/06-emulation-scheduling-arch
 
 - The **Power-on state** defaults MUST mirror VICE x64sc, as documented: RAM init pattern, `$01` bit 6–7 fade timing, and CIA/VIC reset state. They MUST be overridable parameters.
 - RAM MUST be randomized only when an explicit seed is given.
-- Every Tune, PSID or RSID, MUST get one real KERNAL rev 3 cold boot to the BASIC idle loop (`READY.`) when it loads. Only then is the tune loaded and handed to the PSID driver or the RSID entry point.
+- Every Tune, PSID or RSID, MUST get one real KERNAL rev 3 cold boot to the BASIC idle loop (`READY.`) when it loads. Only then is the tune loaded and handed to the PSID driver or the RSID entry point. The PSID driver then resets RAM as `vsid` leaves it (§3.7, RAM).
 - KERNAL rev 1 MUST NOT be the default: it differs (TA `$411B`, no PAL/NTSC detection).
 - A **Subtune** change or a seek back MUST restore the snapshot taken after that tune's boot. This overrides "no snapshots" in [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md). A test MUST check that the restore is bit-identical to a fresh cold boot. See [PSID driver timing contract](issues/14-psid-driver-timing-contract.md) and [Spec review gaps](issues/25-spec-review-gaps.md).
 
@@ -276,6 +276,7 @@ Sources: [PSID driver timing contract](issues/14-psid-driver-timing-contract.md)
 - **Vectors:**
   - Both `$0314/5` and RAM `$FFFE/F` MUST point to the driver's IRQ handler.
   - The NMI vectors `$0318` and `$FFFA` MUST point to an RTI.
+- **RAM:** after the cold boot and before the image is loaded, RAM MUST be set as `vsid` (VICE 3.10) leaves it for init, measured black-box (ADR 0001, [T0 residuals](issues/85-m3-t0-residuals.md)): `$00` below `$0800`, then `$FF` in the low half (`$xx00–$xx7F`) of every page and `$00` in the high half. Only `$0000/1` and the KERNAL's `$0314–$0319` vectors keep their boot values. Tunes that read uninitialised RAM (Platoon) depend on it. This amends §3.5 for PSIDs only.
 - **IRQ handler**, in this order (HVSC v5):
   1. save A, X and Y (the RAM `$FFFE` entry does what the KERNAL's `$FF48` does, including its `TSX`, so play sees X = `$F9` from the idle stack);
   2. save `$01`;
