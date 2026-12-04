@@ -81,6 +81,22 @@ const COMBINED_AND_ONLY: Combined = Combined {
     pulse_saw_tri: AND_ONLY,
 };
 
+/// An R/2R resistor ladder DAC. `two_r` includes the bit driver's output resistance; an
+/// unterminated ladder has no 2R leg to ground at its LSB end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ladder {
+    pub r: f64,
+    pub two_r: f64,
+    pub terminated: bool,
+}
+
+/// The waveform (12-bit) and envelope (8-bit) DACs of a voice.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dac {
+    pub wave: Param<Ladder>,
+    pub env: Param<Ladder>,
+}
+
 /// The digital-part parameters of one SID model.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Params {
@@ -93,6 +109,9 @@ pub struct Params {
     /// φ2 cycles from a prescaler match to the attack step it triggers.
     pub attack_step_delay: Param<u8>,
     pub combined: Combined,
+    pub dac: Dac,
+    /// The waveform DAC input code whose level a voice at envelope 0 outputs.
+    pub voice_dc: Param<u16>,
 }
 
 /// ~3 s at the PAL φ2 rate (985,248 Hz); the README doesn't name the model.
@@ -123,6 +142,33 @@ pub const MOS6581: Params = Params {
     },
     attack_step_delay: ATTACK_STEP_DELAY,
     combined: COMBINED_AND_ONLY,
+    dac: Dac {
+        // kΩ; 2R = leg + mean driver resistance (205.8 Ω high, 227.4 Ω low).
+        wave: Param {
+            value: Ladder {
+                r: 14.844,
+                two_r: 29.772 + 0.2166,
+                terminated: false,
+            },
+            provenance: Provenance::Die,
+            source: "SID_schematics wiki, 6581 analog schematic (6581R2 die): R/2.02R, LSB end open",
+        },
+        // kΩ; 2R = leg + mean driver resistance (282.98 Ω wave, 308.28 Ω zero).
+        env: Param {
+            value: Ladder {
+                r: 18.82,
+                two_r: 37.73 + 0.29563,
+                terminated: false,
+            },
+            provenance: Provenance::Die,
+            source: "SID_schematics wiki, 6581 analog schematic (6581R2 die): R/2.02R, LSB end open",
+        },
+    },
+    voice_dc: Param {
+        value: 0x380,
+        provenance: Provenance::Documented,
+        source: "VICE testprogs SID/zerolevel README: \"zero\" level 0x380 on a 6581R4AR",
+    },
 };
 
 pub const MOS8580: Params = Params {
@@ -139,6 +185,31 @@ pub const MOS8580: Params = Params {
     },
     attack_step_delay: ATTACK_STEP_DELAY,
     combined: COMBINED_AND_ONLY,
+    dac: Dac {
+        wave: Param {
+            value: Ladder {
+                r: 1.0,
+                two_r: 1.986,
+                terminated: true,
+            },
+            provenance: Provenance::Placeholder,
+            source: "SID_schematics wiki, 8580 DACs: R/1.986R; termination assumed until M7",
+        },
+        env: Param {
+            value: Ladder {
+                r: 1.0,
+                two_r: 1.979,
+                terminated: true,
+            },
+            provenance: Provenance::Placeholder,
+            source: "SID_schematics wiki, 8580 DACs: R/1.979R; 105.36k to 4.759 V not yet modelled (M7)",
+        },
+    },
+    voice_dc: Param {
+        value: 0x800,
+        provenance: Provenance::Placeholder,
+        source: "the ideal mid-scale zero until the 8580 is measured or fitted (M7)",
+    },
 };
 
 impl Params {
@@ -151,7 +222,7 @@ impl Params {
     }
 
     /// Every value of the set, by field name.
-    pub const fn entries(&self) -> [Entry; 8] {
+    pub const fn entries(&self) -> [Entry; 11] {
         [
             self.noise_settle.entry("noise_settle"),
             self.waveform0_fade.entry("waveform0_fade"),
@@ -161,6 +232,9 @@ impl Params {
             self.combined.pulse_tri.entry("combined.pulse_tri"),
             self.combined.pulse_saw.entry("combined.pulse_saw"),
             self.combined.pulse_saw_tri.entry("combined.pulse_saw_tri"),
+            self.dac.wave.entry("dac.wave"),
+            self.dac.env.entry("dac.env"),
+            self.voice_dc.entry("voice_dc"),
         ]
     }
 }
