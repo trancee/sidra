@@ -4,6 +4,11 @@
 
 extern crate alloc;
 
+pub mod registry;
+
+use alloc::vec::Vec;
+use registry::{Params, Pulldown};
+
 /// The SID revision; they differ in filter, waveform and DAC behavior.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
@@ -13,6 +18,8 @@ pub enum Model {
 
 /// Accumulator MSB, the sync and ring source bit.
 const MSB: u32 = 0x80_0000;
+/// Accumulator bit 19, whose rising edge clocks the noise LFSR.
+const BIT19: u32 = 0x08_0000;
 
 /// Control register bits.
 const SYNC: u8 = 0x02;
@@ -21,10 +28,15 @@ const TEST: u8 = 0x08;
 const TRI: u8 = 0x10;
 const SAW: u8 = 0x20;
 const PULSE: u8 = 0x40;
-/// The waveform selectors implemented so far: triangle, saw and pulse.
-const WAVEFORMS: u8 = 0x70;
+const NOISE: u8 = 0x80;
+const WAVEFORMS: u8 = 0xF0;
+/// The selectors whose lines interconnect in combination: triangle, saw and pulse.
+const TSP: u8 = 0x70;
 
-#[derive(Clone, Copy, Debug, Default)]
+/// The noise LFSR's power-on state: its cells float high.
+const LFSR_ONES: u32 = 0x7F_FFFF;
+
+#[derive(Clone, Copy, Debug)]
 struct Voice {
     /// The frequency, low byte first.
     freq: [u8; 2],
@@ -35,14 +47,85 @@ struct Voice {
     pulse: bool,
     /// The 24-bit phase accumulator.
     acc: u32,
+    /// The 23-bit noise LFSR.
+    lfsr: u32,
+    /// The shifted LFSR, latched in shift phase 1 and made active in phase 2.
+    latch: u32,
+    /// Accumulator bit 19 rose last cycle, so this cycle is shift phase 1.
+    shift_phase1: bool,
+    /// Shift phase 1 ran last cycle, so this cycle is phase 2.
+    shift_phase2: bool,
+    /// Consecutive cycles the test bit has been held.
+    test_cycles: u32,
+    /// The selector output, which the DAC input holds while no waveform is selected.
+    held: u16,
+    /// Consecutive cycles with no waveform selected.
+    unselected_cycles: u32,
+}
+
+impl Default for Voice {
+    fn default() -> Self {
+        Self {
+            freq: [0; 2],
+            pw: [0; 2],
+            control: 0,
+            pulse: false,
+            acc: 0,
+            lfsr: LFSR_ONES,
+            latch: LFSR_ONES,
+            shift_phase1: false,
+            shift_phase2: false,
+            test_cycles: 0,
+            held: 0,
+            unselected_cycles: 0,
+        }
+    }
+}
+
+/// Applies `p`'s neighbour pull-down to the AND of a combined waveform.
+fn pull_down(and: u16, p: &Pulldown) -> u16 {
+    // weights[d] is the pull of a 0-bit d places away.
+    let mut weights = [0.0; 12];
+    let mut weight = p.strength;
+    for w in &mut weights[1..] {
+        *w = weight;
+        weight *= p.falloff;
+    }
+    let bit = |i: usize| and >> i & 1 != 0;
+    (0..12usize)
+        .filter(|&i| bit(i))
+        .filter(|&i| {
+            let pull: f64 = (0..12)
+                .filter(|&j| !bit(j))
+                .map(|j| weights[i.abs_diff(j)])
+                .sum();
+            pull < p.threshold
+        })
+        .fold(0, |out, i| out + (1 << i))
+}
+
+/// The LFSR bits that drive noise output bits 11 down to 4.
+const NOISE_TAPS: [u32; 8] = [20, 18, 14, 11, 9, 5, 2, 0];
+
+fn noise(lfsr: u32) -> u16 {
+    NOISE_TAPS
+        .iter()
+        .fold(0, |out, &bit| out * 2 + ((lfsr >> bit) & 1) as u16)
+        << 4
+}
+
+/// Pulls low every LFSR cell whose noise output bit the waveform selector holds at 0.
+fn noise_writeback(lfsr: u32, output: u16) -> u32 {
+    NOISE_TAPS
+        .iter()
+        .zip((4..12).rev())
+        .filter(|&(_, out)| output >> out & 1 == 0)
+        .fold(lfsr, |lfsr, (&bit, _)| lfsr & !(1 << bit))
 }
 
 impl Voice {
     /// The waveform output; `source_msb` is the ring source's accumulator MSB.
     fn waveform(&self, source_msb: bool) -> u16 {
-        if self.control & WAVEFORMS == 0 {
-            return 0;
-        }
         let mut out = 0xFFF;
         if self.control & SAW != 0 {
             out &= (self.acc >> 12) as u16;
@@ -56,6 +139,9 @@ impl Voice {
             };
             out &= ((((self.acc >> 12) as u16) ^ fold) & 0x7FF) << 1;
         }
+        if self.control & NOISE != 0 {
+            out &= noise(self.lfsr);
+        }
         if self.control & PULSE != 0 && !self.pulse && self.control & TEST == 0 {
             out = 0;
         }
@@ -67,13 +153,28 @@ impl Voice {
 #[derive(Clone, Debug)]
 pub struct Sid {
     model: Model,
+    params: Params,
+    /// Pulled-down outputs by combination (saw+tri, pulse+tri, pulse+saw, pulse+saw+tri),
+    /// then by AND.
+    combined: [Vec<u16>; 4],
     voices: [Voice; 3],
 }
 
 impl Sid {
+    /// A `model` chip with the registry's parameters.
     pub fn new(model: Model) -> Self {
+        Self::with_params(model, Params::of(model))
+    }
+
+    /// A `model` chip with `params` in place of the registry's (chip presets, fitting).
+    pub fn with_params(model: Model, params: &Params) -> Self {
+        let c = &params.combined;
+        let combined = [c.saw_tri, c.pulse_tri, c.pulse_saw, c.pulse_saw_tri]
+            .map(|p| (0..0x1000).map(|and| pull_down(and, &p.value)).collect());
         Self {
             model,
+            params: *params,
+            combined,
             voices: [Voice::default(); 3],
         }
     }
@@ -106,9 +207,34 @@ impl Sid {
     pub fn clock(&mut self, cycles: u32) {
         for _ in 0..cycles {
             let before = self.voices.map(|voice| voice.acc);
-            for voice in &mut self.voices {
+            let outputs: [u16; 3] = core::array::from_fn(|v| self.waveform(v));
+            for (voice, &output) in self.voices.iter_mut().zip(&outputs) {
+                // The test bit holds the LFSR in shift phase 1; releasing it runs phase 2.
+                let test = voice.control & TEST != 0;
+                if voice.shift_phase2 && !test {
+                    voice.lfsr = voice.latch;
+                }
+                voice.shift_phase2 = voice.shift_phase1 || test;
+                if voice.shift_phase2 {
+                    if voice.control & NOISE != 0 {
+                        voice.lfsr = noise_writeback(voice.lfsr, output);
+                    }
+                    let tap22 = if test { 1 } else { voice.lfsr >> 22 };
+                    let feedback = (voice.lfsr >> 17 ^ tap22) & 1;
+                    voice.latch = ((voice.lfsr << 1) + feedback) & LFSR_ONES;
+                }
+                voice.test_cycles = if test {
+                    voice.test_cycles.saturating_add(1)
+                } else {
+                    0
+                };
+                if voice.test_cycles >= self.params.noise_settle.value {
+                    voice.latch = LFSR_ONES;
+                }
+                let bit19 = voice.acc & BIT19;
                 voice.pulse = (voice.acc >> 12) as u16 >= u16::from_le_bytes(voice.pw);
                 voice.acc = (voice.acc + u32::from(u16::from_le_bytes(voice.freq))) & 0xFF_FFFF;
+                voice.shift_phase1 = bit19 == 0 && voice.acc & BIT19 != 0;
             }
             let rose = core::array::from_fn::<bool, 3, _>(|v| {
                 before[v] & MSB == 0 && self.voices[v].acc & MSB != 0
@@ -127,12 +253,40 @@ impl Sid {
                     }
                 }
             }
+            for v in 0..3 {
+                if self.voices[v].control & WAVEFORMS != 0 {
+                    self.voices[v].held = self.selector(v);
+                    self.voices[v].unselected_cycles = 0;
+                } else {
+                    let voice = &mut self.voices[v];
+                    voice.unselected_cycles = voice.unselected_cycles.saturating_add(1);
+                    if voice.unselected_cycles >= self.params.waveform0_fade.value {
+                        voice.held = 0;
+                    }
+                }
+            }
         }
     }
 
     /// Voice `voice`'s (0–2) 12-bit waveform output, the waveform DAC's input.
     pub fn waveform(&self, voice: usize) -> u16 {
+        if self.voices[voice].control & WAVEFORMS == 0 {
+            return self.voices[voice].held;
+        }
+        self.selector(voice)
+    }
+
+    /// The waveform selector's output: the AND of the selected waveforms, pulled down.
+    fn selector(&self, voice: usize) -> u16 {
         let source = &self.voices[(voice + 2) % 3];
-        self.voices[voice].waveform(source.acc & MSB != 0)
+        let and = self.voices[voice].waveform(source.acc & MSB != 0);
+        let combination = match self.voices[voice].control & TSP {
+            0x30 => 0,
+            0x50 => 1,
+            0x60 => 2,
+            0x70 => 3,
+            _ => return and,
+        };
+        self.combined[combination][usize::from(and)]
     }
 }

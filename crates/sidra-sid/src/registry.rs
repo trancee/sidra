@@ -1,0 +1,111 @@
+//! Parameter registry: per-model constants, each tagged with its provenance and source.
+
+use crate::Model;
+
+/// Where a parameter's value comes from (spec §3.10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provenance {
+    /// Read off die photographs or schematics.
+    Die,
+    /// Measured on real hardware by this project.
+    Measured,
+    /// A hardware figure quoted in published documentation.
+    Documented,
+    /// Fitted black-box against a reference oracle.
+    Fitted,
+    /// A stand-in until a measurement or fit replaces it.
+    Placeholder,
+}
+
+/// One registry value with its provenance and citation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Param<T> {
+    pub value: T,
+    pub provenance: Provenance,
+    pub source: &'static str,
+}
+
+/// Neighbour-bit pull-down in a combined waveform. A 1-bit of the AND drops to 0 when the
+/// summed weight of the 0-bits around it reaches `threshold`. A 0-bit `d` places away weighs
+/// `strength · falloff^(d−1)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pulldown {
+    pub strength: f64,
+    pub falloff: f64,
+    pub threshold: f64,
+}
+
+/// Pull-down per waveform combination; the selector lines interconnect only when the pulse,
+/// or the saw and triangle together, are selected.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Combined {
+    pub saw_tri: Param<Pulldown>,
+    pub pulse_tri: Param<Pulldown>,
+    pub pulse_saw: Param<Pulldown>,
+    pub pulse_saw_tri: Param<Pulldown>,
+}
+
+/// A plain AND until M5's fit sets the pull-down.
+const AND_ONLY: Param<Pulldown> = Param {
+    value: Pulldown {
+        strength: 0.0,
+        falloff: 0.0,
+        threshold: 1.0,
+    },
+    provenance: Provenance::Placeholder,
+    source: "plain AND until fitted (M5); no licence-clean sample set exists",
+};
+
+const COMBINED_AND_ONLY: Combined = Combined {
+    saw_tri: AND_ONLY,
+    pulse_tri: AND_ONLY,
+    pulse_saw: AND_ONLY,
+    pulse_saw_tri: AND_ONLY,
+};
+
+/// The digital-part parameters of one SID model.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Params {
+    /// φ2 cycles the test bit must be held before the noise LFSR's cells float to all ones.
+    pub noise_settle: Param<u32>,
+    /// φ2 cycles a waveform-0 output holds its last value before fading to 0.
+    pub waveform0_fade: Param<u32>,
+    pub combined: Combined,
+}
+
+/// ~3 s at the PAL φ2 rate (985,248 Hz); the README doesn't name the model.
+const WAVEFORM0_FADE: Param<u32> = Param {
+    value: 2_955_744,
+    provenance: Provenance::Documented,
+    source: "VICE testprogs SID/osc3-wave0 README: OSC3 reads $00 ~3 s after waveform 0",
+};
+
+pub const MOS6581: Params = Params {
+    noise_settle: Param {
+        value: 0x95_0000,
+        provenance: Provenance::Placeholder,
+        source: "no published 6581 figure; the 8580's documented value until measured",
+    },
+    waveform0_fade: WAVEFORM0_FADE,
+    combined: COMBINED_AND_ONLY,
+};
+
+pub const MOS8580: Params = Params {
+    noise_settle: Param {
+        value: 0x95_0000,
+        provenance: Provenance::Documented,
+        source: "VICE testprogs SID/bitfade README (delaynoise): 8580R5 ~$950000 cycles",
+    },
+    waveform0_fade: WAVEFORM0_FADE,
+    combined: COMBINED_AND_ONLY,
+};
+
+impl Params {
+    /// The registry's parameters for `model`.
+    pub const fn of(model: Model) -> &'static Params {
+        match model {
+            Model::Mos6581 => &MOS6581,
+            Model::Mos8580 => &MOS8580,
+        }
+    }
+}
