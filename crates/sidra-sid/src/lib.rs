@@ -167,6 +167,15 @@ pub struct Sid {
     /// then by AND.
     combined: [Vec<u16>; 4],
     voices: [Voice; 3],
+    /// The value left on the internal data bus by the last write or read-only register read.
+    bus: u8,
+    /// φ2 cycles since the bus was last refreshed.
+    bus_age: u32,
+    /// The paddle ADCs' shared 9-bit counter and the POTX/POTY latches.
+    pot_counter: u16,
+    pots: [u8; 2],
+    /// The paddle positions on the POT pins; `None` is an open pin.
+    pot_inputs: [Option<u8>; 2],
 }
 
 impl Sid {
@@ -185,11 +194,17 @@ impl Sid {
             params: *params,
             combined,
             voices: [Voice::default(); 3],
+            bus: 0,
+            bus_age: 0,
+            pot_counter: 0,
+            pots: [0; 2],
+            pot_inputs: [None; 2],
         }
     }
 
     /// Writes register `reg` (`$00–$1F`); it takes effect from the next cycle.
     pub fn write(&mut self, reg: u8, value: u8) {
+        (self.bus, self.bus_age) = (value, 0);
         let (n, offset) = (usize::from(reg / 7), reg % 7);
         let Some(voice) = self.voices.get_mut(n) else {
             return;
@@ -205,18 +220,24 @@ impl Sid {
         }
     }
 
-    /// Reads register `reg`: OSC3 at `$1B`, ENV3 at `$1C`.
+    /// Reads register `reg`: POTX/POTY at `$19/$1A`, OSC3 at `$1B`, ENV3 at `$1C`, and the
+    /// fading data bus elsewhere.
     pub fn read(&mut self, reg: u8) -> u8 {
-        match reg {
+        self.bus = match reg {
+            0x19 => self.pots[0],
+            0x1A => self.pots[1],
             0x1B => (self.waveform(2) >> 4) as u8,
             0x1C => self.envelope(2),
-            _ => 0,
-        }
+            _ => return self.bus,
+        };
+        self.bus_age = 0;
+        self.bus
     }
 
     /// Runs `cycles` φ2 cycles.
     pub fn clock(&mut self, cycles: u32) {
         for _ in 0..cycles {
+            self.convert_pots();
             let before = self.voices.map(|voice| voice.acc);
             let outputs: [u16; 3] = core::array::from_fn(|v| self.waveform(v));
             for (voice, &output) in self.voices.iter_mut().zip(&outputs) {
@@ -278,6 +299,29 @@ impl Sid {
                 }
             }
         }
+        self.bus_age = self.bus_age.saturating_add(cycles);
+        if self.bus_age >= self.params.bus_fade.value {
+            self.bus = 0;
+        }
+    }
+
+    /// Connects pin `pot` (0 = POTX, 1 = POTY) to a paddle at `position`, or opens it with
+    /// `None`. It is sampled from the next conversion.
+    pub fn set_pot(&mut self, pot: usize, position: Option<u8>) {
+        self.pot_inputs[pot] = position;
+    }
+
+    /// One φ2 cycle of the paddle ADCs: the pins charge while counter bit 8 is clear and latch
+    /// the count when they cross the threshold; an open pin latches $FF at the window's end.
+    fn convert_pots(&mut self) {
+        if let Ok(count) = u8::try_from(self.pot_counter) {
+            for (latch, input) in self.pots.iter_mut().zip(self.pot_inputs) {
+                if count == input.unwrap_or(0xFF) {
+                    *latch = count;
+                }
+            }
+        }
+        self.pot_counter = (self.pot_counter + 1) % 0x200;
     }
 
     /// Voice `voice`'s (0–2) 8-bit envelope counter, the envelope DAC's input.

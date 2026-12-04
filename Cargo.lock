@@ -600,6 +600,10 @@ dependencies = [
 [[package]]
 name = "sidra-player"
 version = "0.0.0"
+dependencies = [
+ "sidra-machine",
+ "sidra-sid",
+]
 
 [[package]]
 name = "sidra-sid"
