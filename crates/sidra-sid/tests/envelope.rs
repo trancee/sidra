@@ -1,5 +1,6 @@
 //! The ADSR envelope generator (spec §3.9), seen through ENV3 and `envelope`.
 
+use sidra_sid::registry::{MOS8580, Param, Params};
 use sidra_sid::{Model, Sid};
 
 const V3: u8 = 14;
@@ -23,16 +24,35 @@ fn gated(ad: u8, sr: u8) -> Sid {
     sid
 }
 
+/// The step lands two cycles after the prescaler match (fitted to VICE testprogs r46460
+/// SID/env_test).
 #[test]
-fn each_attack_rate_steps_the_counter_once_per_period() {
+fn each_attack_rate_steps_the_counter_once_per_period_two_cycles_late() {
     for (rate, &period) in PERIODS.iter().enumerate() {
         let mut sid = gated((rate as u8) << 4, 0x00);
-        sid.clock(period - 1);
+        sid.clock(period + 1);
         assert_eq!(sid.read(ENV3), 0, "rate {rate:X}");
         sid.clock(1);
         assert_eq!(sid.read(ENV3), 1, "rate {rate:X}");
         assert_eq!(sid.envelope(2), 1, "rate {rate:X}");
     }
+}
+
+#[test]
+fn without_an_attack_step_delay_the_step_lands_on_the_match() {
+    let params = Params {
+        attack_step_delay: Param {
+            value: 0,
+            ..MOS8580.attack_step_delay
+        },
+        ..MOS8580
+    };
+    let mut sid = Sid::with_params(Model::Mos8580, &params);
+    sid.write(V3 + CONTROL, GATE);
+    sid.clock(8);
+    assert_eq!(sid.envelope(2), 0);
+    sid.clock(1);
+    assert_eq!(sid.envelope(2), 1);
 }
 
 /// Clocks one cycle at a time, returning each new counter value and the cycles it took.
@@ -66,18 +86,21 @@ fn divider(from: u8) -> u32 {
 #[test]
 fn attack_is_linear_and_decay_is_exponential_down_to_a_frozen_zero() {
     let mut sid = gated(0x00, 0x00);
+    // Attack steps land two cycles after their match, so the first takes 11 cycles and the
+    // first decay step, back on the match, follows the last attack step after 7.
     let attack = steps(&mut sid, 0xFF);
     assert!(
         attack
             .iter()
             .zip(1..=0xFF)
-            .all(|(&step, value)| step == (value, 9))
+            .all(|(&step, value)| step == (value, if value == 1 { 11 } else { 9 }))
     );
     let decay = steps(&mut sid, 0xFF);
     for (&(value, cycles), from) in decay.iter().zip((1..=0xFF).rev()) {
+        let late = if from == 0xFF { 2 } else { 0 };
         assert_eq!(
             (value, cycles),
-            (from - 1, 9 * divider(from)),
+            (from - 1, 9 * divider(from) - late),
             "from {from:#04x}"
         );
     }
@@ -93,10 +116,11 @@ fn gate(sid: &mut Sid, on: bool) {
 #[test]
 fn the_exponential_divider_stays_latched_from_the_last_breakpoint() {
     let mut sid = gated(0x00, 0x00);
-    sid.clock(9 * 0x60);
+    sid.clock(9 * 0x60 + 2);
     assert_eq!(sid.envelope(2), 0x60);
     gate(&mut sid, false);
-    assert_eq!(steps(&mut sid, 1), [(0x5F, 18)]);
+    // Two cycles past the match, so the second match after it steps.
+    assert_eq!(steps(&mut sid, 1), [(0x5F, 16)]);
 }
 
 #[test]
@@ -104,7 +128,7 @@ fn a_rate_change_does_not_reset_the_prescaler() {
     let mut sid = gated(0xF0, 0x00);
     sid.clock(1000);
     sid.write(V3 + AD, 0x00);
-    sid.clock(32775 - 1000);
+    sid.clock(32775 + 2 - 1000);
     assert_eq!(sid.envelope(2), 0);
     sid.clock(1);
     assert_eq!(sid.envelope(2), 1);
@@ -112,7 +136,7 @@ fn a_rate_change_does_not_reset_the_prescaler() {
     let mut sid = gated(0xF0, 0x00);
     sid.clock(5);
     sid.write(V3 + AD, 0x00);
-    sid.clock(3);
+    sid.clock(3 + 2);
     assert_eq!(sid.envelope(2), 0);
     sid.clock(1);
     assert_eq!(sid.envelope(2), 1);
@@ -135,17 +159,17 @@ fn decay_holds_at_the_sustain_nibble_in_both_halves_and_never_counts_back_up() {
 #[test]
 fn the_first_cycle_after_gate_on_runs_at_the_old_rate_and_direction() {
     let mut sid = gated(0x00, 0xF0);
-    sid.clock(2295);
+    sid.clock(2295 + 2);
     assert_eq!(sid.envelope(2), 0xFF);
     gate(&mut sid, false);
-    sid.clock(36);
+    sid.clock(36 - 2);
     assert_eq!(sid.envelope(2), 0xFB);
     sid.clock(8);
     sid.write(V3 + AD, 0x10);
     gate(&mut sid, true);
     sid.clock(1);
     assert_eq!(sid.envelope(2), 0xFA);
-    sid.clock(31);
+    sid.clock(31 + 2);
     assert_eq!(sid.envelope(2), 0xFA);
     sid.clock(1);
     assert_eq!(sid.envelope(2), 0xFB);

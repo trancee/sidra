@@ -20,6 +20,10 @@ Build test-first with the `tdd` skill (red, then green). Each criterion below is
 - [ ] `fit --check` re-runs the fit and passes within tolerance; `fit` is cancellable (Q11).
 - [ ] `fitted.rs` is never hand-edited (E6).
 
+## Notes
+
+- The 6581 combined-waveform stage should also make `SID/wb_testsuite` (62 programs), `SID/noisewriteback/noise_writeback_test1-old` and `SID/wf12nsr` pass in `verify t1` (deferred from [38-m4-t1-sid.md](38-m4-t1-sid.md)).
+
 ## Spec references
 
 - [spec §3.10 SID analog part, fitted parameters, Chip presets and Fidelity](../../sid-emulation/spec.md#310-sid-analog-part-fitted-parameters-chip-presets-and-fidelity)

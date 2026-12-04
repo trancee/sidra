@@ -79,8 +79,10 @@ impl Default for Voice {
             sr: 0,
             env: Envelope::default(),
             pulse: false,
-            acc: 0,
-            lfsr: LFSR_ONES,
+            // All ones, odd bits stored inverted (VICE testprogs r46460 SID/oscinit README).
+            acc: 0x55_5555,
+            // Bit 0 low: noise reads $FE at power-on (r46460 SID/oscinit noise_init_value.asm).
+            lfsr: LFSR_ONES - 1,
             latch: LFSR_ONES,
             shift_phase1: false,
             shift_phase2: false,
@@ -140,8 +142,9 @@ impl Voice {
             out &= (self.acc >> 12) as u16;
         }
         if self.control & TRI != 0 {
-            let ring = self.control & RING != 0 && source_msb;
-            let fold = if (self.acc & MSB != 0) != ring {
+            // TriXOR = !Saw & ((!V3 & Ring) ^ bit23) (VICE testprogs r46460 SID/ringmod README).
+            let ring = self.control & RING != 0 && !source_msb;
+            let fold = if self.control & SAW == 0 && (self.acc & MSB != 0) != ring {
                 0x7FF
             } else {
                 0
@@ -241,7 +244,12 @@ impl Sid {
             let before = self.voices.map(|voice| voice.acc);
             let outputs: [u16; 3] = core::array::from_fn(|v| self.waveform(v));
             for (voice, &output) in self.voices.iter_mut().zip(&outputs) {
-                voice.env.clock(voice.control, voice.ad, voice.sr);
+                voice.env.clock(
+                    voice.control,
+                    voice.ad,
+                    voice.sr,
+                    self.params.attack_step_delay.value,
+                );
                 // The test bit holds the LFSR in shift phase 1; releasing it runs phase 2.
                 let test = voice.control & TEST != 0;
                 if voice.shift_phase2 && !test {
@@ -261,8 +269,9 @@ impl Sid {
                 } else {
                     0
                 };
+                // The held cells float high; the latch shifts them from the next cycle.
                 if voice.test_cycles >= self.params.noise_settle.value {
-                    voice.latch = LFSR_ONES;
+                    voice.lfsr = LFSR_ONES;
                 }
                 let bit19 = voice.acc & BIT19;
                 voice.pulse = (voice.acc >> 12) as u16 >= u16::from_le_bytes(voice.pw);

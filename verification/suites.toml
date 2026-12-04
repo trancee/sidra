@@ -41,7 +41,7 @@ files = [
 # Pinned in verification/oracles.toml; listed here only for T1 exclusions.
 gate = "M2 (CPU, CIA, interrupts), M4 and M7 (SID)"
 
-# Keyed by the mounted image, relative to the testprogs root.
+# Keyed by the mounted image or, for a plain program, its path; relative to the testprogs root.
 [vice-testprogs.excluded]
 "C64/autostart/defaults/test.d64" = "out of scope: needs disk; disk emulation out of scope"
 "CPU/cputest/cputest-c64.d64" = "out of scope: needs disk; disk emulation out of scope"
@@ -72,3 +72,4 @@ gate = "M2 (CPU, CIA, interrupts), M4 and M7 (SID)"
 "vdrive/bustakeover/bustakeover.d64" = "out of scope: needs disk; disk emulation out of scope"
 "vdrive/sa-check/sacheck.d64" = "out of scope: needs disk; disk emulation out of scope"
 "CPU/cpuport/initvalue.crt" = "out of scope: needs a cartridge; cartridge emulation out of scope"
+"SID/noiselfsrinit/simple-6581.prg" = "out of scope: listed in the r46460 testlist but missing from the revision"

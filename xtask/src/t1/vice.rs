@@ -1,7 +1,8 @@
 //! VICE testprogs (spec §4.1): every exitcode row of `testbench/x64sc-testlist.txt` under
-//! `CPU/`, `CIA/` and `interrupts/` runs after a cold boot on the CIA models and VIC-II it
-//! names, and passes when its `$D7FF` exit code matches the row's expectation. Rows without
-//! a CIA option run on both the 6526 and the 6526A.
+//! `CPU/`, `CIA/`, `interrupts/` and `SID/` runs after a cold boot on the CIA models, VIC-II
+//! and SID it names, and passes when its `$D7FF` exit code matches the row's expectation. Rows
+//! without a CIA option run on both the 6526 and the 6526A; rows without a SID option on the
+//! 6581.
 
 use std::path::Path;
 
@@ -9,11 +10,12 @@ use sidra_cpu::{Cpu, Regs};
 use sidra_machine::TestOutcome;
 use sidra_machine::cia::CiaModel;
 use sidra_machine::vic::Revision;
+use sidra_sid::Model;
 
 use super::C64;
 
 /// The directories in scope, relative to the testprogs root.
-const SCOPE: [&str; 3] = ["CPU/", "CIA/", "interrupts/"];
+const SCOPE: [&str; 4] = ["CPU/", "CIA/", "interrupts/", "SID/"];
 
 /// What a row expects of its run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +41,7 @@ pub struct Row {
     pub expect: Expect,
     /// The disk or cartridge image the row mounts, relative to the testprogs root.
     pub mount: Option<String>,
+    pub sid: Model,
 }
 
 /// The in-scope exitcode rows of a testlist, one per CIA model a row runs on.
@@ -66,6 +69,7 @@ pub fn parse(testlist: &str) -> Result<Vec<Row>, String> {
         let mut vic = Revision::Mos6569;
         let mut expect = Expect::Pass;
         let mut mount = None;
+        let mut sid = Model::Mos6581;
         let options = fields.next().unwrap_or_default();
         // A comment is the last option and may itself hold commas.
         let options = options.split_once("comment:").map_or(options, |(o, _)| o);
@@ -76,6 +80,8 @@ pub fn parse(testlist: &str) -> Result<Vec<Row>, String> {
                 "vicii-pal" => vic = Revision::Mos6569,
                 "vicii-ntsc" => vic = Revision::Mos6567R8,
                 "vicii-ntscold" => vic = Revision::Mos6567R56A,
+                "sid-old" => sid = Model::Mos6581,
+                "sid-new" => sid = Model::Mos8580,
                 "expect:error" => expect = Expect::Error,
                 "expect:timeout" => expect = Expect::Timeout,
                 _ if option.starts_with("mount") && option.contains(':') => {
@@ -93,6 +99,7 @@ pub fn parse(testlist: &str) -> Result<Vec<Row>, String> {
             vic,
             expect,
             mount: mount.clone(),
+            sid,
         }));
     }
     Ok(rows)
@@ -141,10 +148,17 @@ fn label(row: &Row) -> String {
         Revision::Mos6567R8 => "NTSC",
         Revision::Mos6567R56A => "NTSC-old",
     };
-    format!("{}/{} [{cia}, {vic}]", row.dir, row.prg)
+    if !row.dir.starts_with("SID/") {
+        return format!("{}/{} [{cia}, {vic}]", row.dir, row.prg);
+    }
+    let sid = match row.sid {
+        Model::Mos6581 => "6581",
+        Model::Mos8580 => "8580",
+    };
+    format!("{}/{} [{cia}, {vic}, {sid}]", row.dir, row.prg)
 }
 
-/// Runs every in-scope row of the cached testlist; images listed under
+/// Runs every in-scope row of the cached testlist; images and programs listed under
 /// `[vice-testprogs] excluded` in `suites.toml` are reported once with their reason.
 pub fn check(root: &Path) -> Result<(Vec<String>, bool), String> {
     let suites = crate::read_toml(&root.join("verification/suites.toml"))?;
@@ -170,6 +184,7 @@ pub fn check(root: &Path) -> Result<(Vec<String>, bool), String> {
     let mut rows = Vec::new();
     for row in parse(&testlist)? {
         match &row.mount {
+            _ if excluded.contains_key(&format!("{}/{}", row.dir, row.prg)) => {}
             Some(image) if excluded.contains_key(image) => {}
             Some(image) => {
                 ok = false;
@@ -178,25 +193,33 @@ pub fn check(root: &Path) -> Result<(Vec<String>, bool), String> {
                     label(&row)
                 ));
             }
+            None if row.sid == Model::Mos8580 => lines.push(format!(
+                "verify t1: vice {}: deferred (the 8580 gate is M7)",
+                label(&row)
+            )),
             None => rows.push(row),
         }
     }
-    let mut machines: Vec<((CiaModel, Revision), C64)> = Vec::new();
+    let mut machines: Vec<((CiaModel, Revision, Model), C64)> = Vec::new();
     for row in &rows {
-        if !machines.iter().any(|(key, _)| *key == (row.cia, row.vic)) {
+        if !machines
+            .iter()
+            .any(|(key, _)| *key == (row.cia, row.vic, row.sid))
+        {
             let c64 = super::boot(
                 &root.join("files/ROM"),
                 Cpu::new(Regs::default()),
                 row.cia,
                 row.vic,
+                row.sid,
             )?;
-            machines.push(((row.cia, row.vic), c64));
+            machines.push(((row.cia, row.vic, row.sid), c64));
         }
     }
     let booted = |row: &Row| {
         &machines
             .iter()
-            .find(|(key, _)| *key == (row.cia, row.vic))
+            .find(|(key, _)| *key == (row.cia, row.vic, row.sid))
             .expect("every combination is booted")
             .1
     };
