@@ -14,11 +14,17 @@ fn op() -> impl Strategy<Value = Op> {
     ]
 }
 
-fn outputs(sid: &mut Sid) -> [u16; 5] {
+/// Every voice's waveform and envelope, and every read-only register (POTX, POTY, OSC3, ENV3).
+fn outputs(sid: &mut Sid) -> [u16; 10] {
     [
         sid.waveform(0),
         sid.waveform(1),
         sid.waveform(2),
+        u16::from(sid.envelope(0)),
+        u16::from(sid.envelope(1)),
+        u16::from(sid.envelope(2)),
+        u16::from(sid.read(0x19)),
+        u16::from(sid.read(0x1A)),
         u16::from(sid.read(0x1B)),
         u16::from(sid.read(0x1C)),
     ]

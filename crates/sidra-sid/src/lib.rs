@@ -4,9 +4,11 @@
 
 extern crate alloc;
 
+mod envelope;
 pub mod registry;
 
 use alloc::vec::Vec;
+use envelope::Envelope;
 use registry::{Params, Pulldown};
 
 /// The SID revision; they differ in filter, waveform and DAC behavior.
@@ -43,6 +45,10 @@ struct Voice {
     /// The pulse width, low byte first; the high byte keeps 4 bits.
     pw: [u8; 2],
     control: u8,
+    /// Attack/decay and sustain/release nibbles.
+    ad: u8,
+    sr: u8,
+    env: Envelope,
     /// The latched pulse comparator, one cycle behind the accumulator.
     pulse: bool,
     /// The 24-bit phase accumulator.
@@ -69,6 +75,9 @@ impl Default for Voice {
             freq: [0; 2],
             pw: [0; 2],
             control: 0,
+            ad: 0,
+            sr: 0,
+            env: Envelope::default(),
             pulse: false,
             acc: 0,
             lfsr: LFSR_ONES,
@@ -191,14 +200,16 @@ impl Sid {
             2 => voice.pw[0] = value,
             3 => voice.pw[1] = value & 0x0F,
             4 => voice.control = value,
-            _ => {}
+            5 => voice.ad = value,
+            _ => voice.sr = value,
         }
     }
 
-    /// Reads register `reg`: OSC3 at `$1B`.
+    /// Reads register `reg`: OSC3 at `$1B`, ENV3 at `$1C`.
     pub fn read(&mut self, reg: u8) -> u8 {
         match reg {
             0x1B => (self.waveform(2) >> 4) as u8,
+            0x1C => self.envelope(2),
             _ => 0,
         }
     }
@@ -209,6 +220,7 @@ impl Sid {
             let before = self.voices.map(|voice| voice.acc);
             let outputs: [u16; 3] = core::array::from_fn(|v| self.waveform(v));
             for (voice, &output) in self.voices.iter_mut().zip(&outputs) {
+                voice.env.clock(voice.control, voice.ad, voice.sr);
                 // The test bit holds the LFSR in shift phase 1; releasing it runs phase 2.
                 let test = voice.control & TEST != 0;
                 if voice.shift_phase2 && !test {
@@ -266,6 +278,11 @@ impl Sid {
                 }
             }
         }
+    }
+
+    /// Voice `voice`'s (0–2) 8-bit envelope counter, the envelope DAC's input.
+    pub fn envelope(&self, voice: usize) -> u8 {
+        self.voices[voice].env.counter
     }
 
     /// Voice `voice`'s (0–2) 12-bit waveform output, the waveform DAC's input.
