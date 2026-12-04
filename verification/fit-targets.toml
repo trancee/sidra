@@ -1,0 +1,31 @@
+# Fit-stage targets (spec §3.10, issue 40), read by `cargo xtask fit` and `fit --check`.
+# A stage whose loss misses its target is still written, but tagged `placeholder`.
+#
+# Method (user decision, issue 40): each stage gets the self-regression budget of spec §4.3
+# (SNR ≥ 40 dB, LSD ≤ 0.6 dB against reSIDfp). That budget sits far inside the non-degenerate
+# reSID-vs-reSIDfp spread of spread-6581.csv (n = 164: SNR p10 4.7 dB, median 13.3 dB;
+# LSD p10 1.8 dB, median 2.2 dB), so no single stage can use up a subtune's T2 margin.
+# The 6581 and the 8580 share these targets: spread-8580.csv has only one tune (spec §4.3 caveat)
+# and its percentiles (SNR p10 0.8 dB, LSD p10 1.6 dB) are no tighter.
+#
+# Metrics: `snr_db` passes at or above the target; `log_psd_db` passes at or below it.
+
+[stage.dac_dc]
+metric = "snr_db"
+target = 40.0
+derivation = "Sample L2 on DAC/envelope staircases and $D418 DC steps, as SNR of the residual. Self-regression SNR floor of 40 dB (spec §4.3), 26.7 dB above the 6581 spread median of 13.3 dB."
+
+[stage.combined]
+metric = "snr_db"
+target = 40.0
+derivation = "OSC3 bit errors stay the optimizer loss over the ST/PS/PT/PST/noise scans; the gate is the SNR of the OSC3 scan residual, held to the same 40 dB self-regression floor. A bit-error-rate gate would need ≤ 0.0025 % to match it (uniform errors over 8 bits: 2.5e-5 × 21845 LSB² against a full-scale variance of 5461 LSB²)."
+
+[stage.filter]
+metric = "log_psd_db"
+target = 0.6
+derivation = "Welch log-PSD error of noise through LP/BP/HP over FC × resonance. Self-regression LSD ceiling of 0.6 dB (spec §4.3), a third of the 6581 spread p10 of 1.8 dB."
+
+[stage.distortion]
+metric = "snr_db"
+target = 40.0
+derivation = "Sample L2 on the distortion sweeps, as SNR of the residual. Same 40 dB self-regression floor as dac_dc; 6581 only, the 8580 has no distortion stage to fit."

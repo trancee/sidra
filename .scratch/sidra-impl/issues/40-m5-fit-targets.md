@@ -1,7 +1,7 @@
 # Set the numeric fit-stage targets from the T2 spread
 
 Type: slice
-Status: open
+Status: resolved
 Label: ready-for-agent
 Milestone: M5
 Blocked by: [33-m4-milestone.md](33-m4-milestone.md)
@@ -14,9 +14,22 @@ First M5 issue. Derive a numeric target for each fit stage (DAC/DC transfer, com
 
 Build test-first with the `tdd` skill (red, then green). Each criterion below is covered by a test, unless it names another check.
 
-- [ ] Each stage has a numeric target with its derivation from `spread-*.csv` written down.
-- [ ] The targets are committed in a file that `xtask fit` and `fit --check` read.
-- [ ] The values are reviewed in the issue's resolution note.
+- [x] Each stage has a numeric target with its derivation from `spread-*.csv` written down.
+- [x] The targets are committed in a file that `xtask fit` and `fit --check` read.
+- [x] The values are reviewed in the issue's resolution note.
+
+## Resolution
+
+Targets live in `verification/fit-targets.toml`, loaded and validated by `xtask::fit::targets` and checked per stage with `Targets::met`. Tests are in `xtask/tests/fit.rs`. Reviewed values (user decisions: the self-regression budget, one set for both models):
+
+| Stage | Metric | Target | Derivation |
+|---|---|---|---|
+| `dac_dc` | `snr_db` (sample L2 residual) | ≥ 40 dB | self-regression SNR floor (spec §4.3), 26.7 dB above the 6581 spread median of 13.3 dB |
+| `combined` | `snr_db` (OSC3 scan residual) | ≥ 40 dB | same floor; bit errors stay the optimizer loss. An equivalent bit-error gate would need ≤ 0.0025 %, so the first proposal of 0.5 % (≈ 17 dB) was dropped |
+| `filter` | `log_psd_db` | ≤ 0.6 dB | self-regression LSD ceiling, a third of the 6581 spread p10 of 1.8 dB |
+| `distortion` | `snr_db` (sample L2 residual) | ≥ 40 dB | same floor as `dac_dc`; 6581 only |
+
+Spread (non-degenerate, n = 164) for 6581: SNR p10 4.7, median 13.3 dB; LSD p10 1.8, median 2.2 dB. The 8580 shares the targets because `spread-8580.csv` has one tune and is no tighter (SNR p10 0.8 dB, LSD p10 1.6 dB).
 
 ## Spec references
 
