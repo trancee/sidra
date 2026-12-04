@@ -4,6 +4,7 @@
 
 extern crate alloc;
 
+pub mod dac;
 mod envelope;
 pub mod math;
 pub mod registry;
@@ -35,6 +36,9 @@ const NOISE: u8 = 0x80;
 const WAVEFORMS: u8 = 0xF0;
 /// The selectors whose lines interconnect in combination: triangle, saw and pulse.
 const TSP: u8 = 0x70;
+
+/// `$D418` bit 7: voice 3 disconnected from the mixer.
+const VOICE3_OFF: u8 = 0x80;
 
 /// The noise LFSR's power-on state: its cells float high.
 const LFSR_ONES: u32 = 0x7F_FFFF;
@@ -180,6 +184,13 @@ pub struct Sid {
     pots: [u8; 2],
     /// The paddle positions on the POT pins; `None` is an open pin.
     pot_inputs: [Option<u8>; 2],
+    /// Normalised waveform (12-bit) and envelope (8-bit) DAC outputs by input code.
+    wave_dac: Vec<f64>,
+    env_dac: Vec<f64>,
+    /// `$D418`: 3OFF, filter mode and volume.
+    mode_vol: u8,
+    /// The mixer output after volume, in waveform-DAC full-scale units.
+    out: f64,
 }
 
 impl Sid {
@@ -203,12 +214,19 @@ impl Sid {
             pot_counter: 0,
             pots: [0; 2],
             pot_inputs: [None; 2],
+            wave_dac: dac::table(&params.dac.wave.value, 12),
+            env_dac: dac::table(&params.dac.env.value, 8),
+            mode_vol: 0,
+            out: 0.0,
         }
     }
 
     /// Writes register `reg` (`$00–$1F`); it takes effect from the next cycle.
     pub fn write(&mut self, reg: u8, value: u8) {
         (self.bus, self.bus_age) = (value, 0);
+        if reg == 0x18 {
+            self.mode_vol = value;
+        }
         let (n, offset) = (usize::from(reg / 7), reg % 7);
         let Some(voice) = self.voices.get_mut(n) else {
             return;
@@ -308,6 +326,7 @@ impl Sid {
                     }
                 }
             }
+            self.out = self.mix();
         }
         self.bus_age = self.bus_age.saturating_add(cycles);
         if self.bus_age >= self.params.bus_fade.value {
@@ -332,6 +351,30 @@ impl Sid {
             }
         }
         self.pot_counter = (self.pot_counter + 1) % 0x200;
+    }
+
+    /// The mixer and volume output after the last cycle.
+    pub fn output(&self) -> f32 {
+        self.out as f32
+    }
+
+    /// Sums the voices' DAC outputs and applies the `$D418` volume. The envelope DAC's 0 bits
+    /// pull a voice to the waveform DAC's zero level, so a silent voice sits there.
+    fn mix(&self) -> f64 {
+        let zero = self.wave_dac[usize::from(self.params.voice_dc.value)];
+        let voices = if self.mode_vol & VOICE3_OFF != 0 {
+            2
+        } else {
+            3
+        };
+        let sum: f64 = (0..voices)
+            .map(|v| {
+                let wave = self.wave_dac[usize::from(self.waveform(v))];
+                let env = self.env_dac[usize::from(self.envelope(v))];
+                zero + (wave - zero) * env
+            })
+            .sum();
+        sum * f64::from(self.mode_vol & 0x0F) / 15.0
     }
 
     /// Voice `voice`'s (0–2) 8-bit envelope counter, the envelope DAC's input.
