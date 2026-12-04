@@ -8,409 +8,152 @@
 # fixed; once it matches, the entry must be removed.
 #   tune = "<file in files/>", subtune = N, issue = "<backlog issue file>"
 
-# Residual play-call timing differences against vsid, triaged in issue 85.
+# vsid's CPU core under BA (issue 85): where a badline meets the driver's or play's pushes,
+# RMW writes or interrupt entry, vsid's play calls land 1-3 cycles from sidra's.
 
-[[known]]
-tune = "Cybernoid.sid"
-subtune = 1
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Cybernoid.sid"
-subtune = 2
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
+[[exemption]]
 tune = "Green_Beret.sid"
 subtune = 1
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 26
 
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 2
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 3
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 4
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 5
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 6
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 7
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 8
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 9
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 10
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 11
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 12
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 13
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 14
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 15
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 16
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 17
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 18
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 19
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 20
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
+[[exemption]]
 tune = "Last_Ninja.sid"
 subtune = 1
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 2
 
-[[known]]
+[[exemption]]
 tune = "Last_Ninja.sid"
 subtune = 2
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 32740
 
-[[known]]
+[[exemption]]
 tune = "Last_Ninja.sid"
 subtune = 3
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 25
 
-[[known]]
+[[exemption]]
 tune = "Last_Ninja.sid"
 subtune = 5
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 13632
 
-[[known]]
+[[exemption]]
 tune = "Last_Ninja.sid"
 subtune = 6
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 25
 
-[[known]]
+[[exemption]]
 tune = "Last_Ninja.sid"
 subtune = 8
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 25
 
-[[known]]
+[[exemption]]
 tune = "Last_Ninja.sid"
 subtune = 11
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 25
 
-[[known]]
+[[exemption]]
+tune = "Last_Ninja_2.sid"
+subtune = 1
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 27
+
+[[exemption]]
 tune = "Last_Ninja_2.sid"
 subtune = 4
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 57
 
-[[known]]
+[[exemption]]
 tune = "Last_Ninja_2.sid"
 subtune = 10
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 31
 
-[[known]]
-tune = "Last_Ninja_2.sid"
-subtune = 12
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Last_Ninja_3.sid"
-subtune = 1
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Last_Ninja_3.sid"
-subtune = 2
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Last_Ninja_3.sid"
-subtune = 3
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Last_Ninja_3.sid"
-subtune = 4
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Last_Ninja_3.sid"
-subtune = 5
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Last_Ninja_3.sid"
-subtune = 10
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Miami_Vice.sid"
-subtune = 1
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Miami_Vice.sid"
-subtune = 2
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Ocean_Loader_1.sid"
-subtune = 1
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Ocean_Loader_2.sid"
-subtune = 1
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 1
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 2
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 3
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 4
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 5
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Platoon.sid"
-subtune = 6
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 1
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 2
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 3
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 4
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 5
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 6
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 7
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 9
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 10
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 11
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 12
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 13
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 14
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 15
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 17
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 18
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 19
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 20
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 21
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II.sid"
-subtune = 22
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
+[[exemption]]
 tune = "RoboCop_3.sid"
 subtune = 2
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 24
 
-[[known]]
+[[exemption]]
 tune = "RoboCop_3.sid"
 subtune = 14
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 24
 
-[[known]]
-tune = "Sanxion.sid"
-subtune = 1
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Sanxion.sid"
-subtune = 2
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Supremacy.sid"
-subtune = 3
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
+[[exemption]]
 tune = "Wizball.sid"
 subtune = 2
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 264
 
-[[known]]
+[[exemption]]
 tune = "Wizball.sid"
 subtune = 3
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 111
 
-[[known]]
+[[exemption]]
 tune = "Wizball.sid"
 subtune = 4
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 1272
 
-[[known]]
+[[exemption]]
 tune = "Wizball.sid"
 subtune = 5
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 877
 
-[[known]]
+[[exemption]]
 tune = "Wizball.sid"
 subtune = 6
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 86
 
-[[known]]
+[[exemption]]
 tune = "Wizball.sid"
 subtune = 7
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 378
 
-[[known]]
+[[exemption]]
 tune = "Wizball.sid"
 subtune = 8
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 184
 
-[[known]]
+[[exemption]]
 tune = "Wizball.sid"
 subtune = 9
-issue = "85-m3-t0-residuals.md"
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 264

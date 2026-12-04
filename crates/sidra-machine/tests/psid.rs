@@ -154,6 +154,37 @@ fn init_finds_the_other_timers_stopped_at_ffff_and_02a6_set_from_the_clock() {
 }
 
 #[test]
+fn init_finds_ram_as_vsid_leaves_it_rather_than_as_the_boot_left_it() {
+    // Measured with VICE 3.10's vsid: zeros below `$0800`, then `$FF` in the low half of every
+    // page and `$00` in the high half, with no 16K inversion.
+    let expected = [
+        (0x0002, 0x00),
+        (0x002B, 0x00),
+        (0x0300, 0x00),
+        (0x0400, 0x00),
+        (0x07FF, 0x00),
+        (0x0800, 0xFF),
+        (0x087F, 0xFF),
+        (0x0880, 0x00),
+        (0x4000, 0xFF),
+        (0x40FF, 0x00),
+        (0x9F0F, 0xFF),
+    ];
+    let watched: Vec<u16> = expected.iter().map(|&(addr, _)| addr).collect();
+    let file = SidFile::parse(&tune(0x1000, 0x1000, 0x1080, 1, &recorder(&watched))).unwrap();
+    let mut m = booted(Standard::Pal);
+    m.ram_mut()[0x0002..0x1000].fill(0xAA);
+    m.ram_mut()[0x1100..0xA000].fill(0xAA);
+
+    m.start_psid(&file, 1, Standard::Pal).unwrap();
+    m.run(40_000);
+
+    let seen = &m.ram()[0xF0..0xF0 + watched.len()];
+    let want: Vec<u8> = expected.iter().map(|&(_, value)| value).collect();
+    assert_eq!(seen, want);
+}
+
+#[test]
 fn play_survives_restore_whether_or_not_the_kernal_is_mapped() {
     for load in [0x1000, 0xE000] {
         let file = SidFile::parse(&tune(load, load, load + 1, 1, &RECORD_RASTER)).unwrap();
@@ -196,6 +227,55 @@ fn around_init(body: &[u8]) -> Vec<u8> {
 /// About 41000 cycles of nested countdown.
 const SPIN: [u8; 10] = [0xA0, 0x20, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA];
 
+/// Init returns; play at +$100 writes the SID, runs `body`, writes it again and returns.
+fn around_play(body: &[u8]) -> Vec<u8> {
+    let mut code = vec![0x60];
+    code.resize(0x100, 0xEA);
+    code.extend([0x8D, 0x01, 0xD4]);
+    code.extend(body);
+    code.extend([0x8D, 0x02, 0xD4, 0x60]);
+    code
+}
+
+/// The gaps between play's first SID writes in `frames` PAL frames of `body`.
+fn play_gaps(body: &[u8], speed: u32, frames: u64) -> Vec<u64> {
+    let file = with_speed(tune(0x1000, 0x1000, 0x1100, 1, &around_play(body)), speed);
+    let m = play(&file, 1, Standard::Pal, frames);
+    let starts: Vec<u64> = m.observer().0.iter().step_by(2).copied().collect();
+    starts.windows(2).map(|w| w[1] - w[0]).collect()
+}
+
+#[test]
+fn an_interrupt_that_comes_due_while_play_runs_is_dropped() {
+    // Play runs about 20000 cycles, longer than a period: measured with VICE 3.10 on PAL, vsid
+    // acknowledges only once play returns, so it calls play every other period.
+    let long = [0xA2, 0x10, 0xA0, 0xA0, 0x88, 0xD0, 0xFD, 0xCA, 0xD0, 0xFA];
+    for (speed, gaps) in [
+        (0, [39_313, 39_310, 39_313, 39_313]),
+        (1, [32_844, 32_844, 32_843, 32_844]),
+    ] {
+        assert_eq!(play_gaps(&long, speed, 12)[..4], gaps, "speed {speed}");
+    }
+}
+
+#[test]
+fn a_play_that_enables_interrupts_is_reentered_at_once() {
+    // CLI, about 1300 cycles of countdown, SEI: measured with VICE 3.10 on PAL, the interrupt
+    // play is serving is still unacknowledged, so play is called again 68 cycles in.
+    let reentrant = [
+        0x58, 0xA2, 0x01, 0xA0, 0x00, 0x88, 0xD0, 0xFD, 0xCA, 0xD0, 0xFA, 0x78,
+    ];
+    for speed in [0, 1] {
+        let file = with_speed(
+            tune(0x1000, 0x1000, 0x1100, 1, &around_play(&reentrant)),
+            speed,
+        );
+        let m = play(&file, 1, Standard::Pal, 3);
+        let writes = &m.observer().0;
+        assert_eq!(writes[1] - writes[0], 68, "speed {speed}");
+    }
+}
+
 #[test]
 fn play_calls_fall_where_vsids_do_around_init() {
     // The gaps between SID writes, measured with VICE 3.10 on PAL: the play interrupt runs from
@@ -213,6 +293,25 @@ fn play_calls_fall_where_vsids_do_around_init() {
         let writes = &m.observer().0;
         let seen: Vec<u64> = writes.windows(2).take(4).map(|w| w[1] - w[0]).collect();
         assert_eq!(seen, gaps, "{} body bytes, speed {speed}", body.len());
+    }
+}
+
+#[test]
+fn an_init_that_enables_interrupts_returns_when_vsids_does() {
+    // CLI, then the spin: measured with VICE 3.10 on PAL, init returns 43637 cycles after it
+    // starts, its play calls having taken the KERNAL's `$FF48` path, and play comes next where
+    // vsid calls it.
+    let mut body = vec![0x58];
+    body.extend(SPIN);
+    for (speed, next) in [(0, 14_825), (1, 5_629)] {
+        let file = with_speed(tune(0x1000, 0x1000, 0x1080, 1, &around_init(&body)), speed);
+        let m = play(&file, 1, Standard::Pal, 4);
+        let writes = &m.observer().0;
+        assert_eq!(
+            [writes[3] - writes[0], writes[4] - writes[3]],
+            [43_637, next],
+            "speed {speed}"
+        );
     }
 }
 
@@ -468,6 +567,60 @@ fn init_starts_where_vsids_driver_starts_it_in_the_frame() {
             seen,
             [line, line + 1],
             "{standard:?} {speed:#X} song {song}"
+        );
+    }
+}
+
+/// The raster line song 1's init at `init` reads `wait` cycles in, with play at `play` (0: none).
+fn line_with(standard: Standard, init: u16, play: u16, wait: u16) -> u8 {
+    let load = if play == 0 { init } else { init.min(play) };
+    let mut code = vec![0; usize::from(init.max(play) - load) + 0x81];
+    let at = usize::from(init - load);
+    let body = raster_after(wait);
+    code[at..at + body.len()].copy_from_slice(&body);
+    if play != 0 {
+        code[usize::from(play - load)] = 0x60;
+    }
+    let mut m = booted(standard);
+    m.start_psid(
+        &SidFile::parse(&tune(load, init, play, 1, &code)).unwrap(),
+        1,
+        standard,
+    )
+    .unwrap();
+    m.run(2 * u64::from(vic::Revision::from(standard).cycles_per_frame()));
+    m.ram()[0xF0]
+}
+
+/// How many cycles earlier than with init at $1000 and play at $1100 vsid's driver calls song 1's
+/// init, measured with VICE 3.10: it banks in init's and play's memory configurations first.
+const VSID_INIT_BANKS: [(Standard, u16, u16, u16); 12] = [
+    (Standard::Pal, 0x1000, 0, 60),
+    (Standard::Pal, 0xA000, 0, 61),
+    (Standard::Pal, 0xE000, 0, 72),
+    (Standard::Pal, 0x1000, 0xA100, 2),
+    (Standard::Pal, 0x1000, 0xD100, 7),
+    (Standard::Pal, 0x1000, 0xE100, 13),
+    (Standard::Pal, 0xA000, 0x1100, 1),
+    (Standard::Pal, 0xA000, 0xA100, 2),
+    (Standard::Pal, 0xE000, 0x1100, 12),
+    (Standard::Pal, 0xE000, 0xE100, 24),
+    (Standard::Ntsc, 0xE000, 0, 72),
+    (Standard::Ntsc, 0xE000, 0x1100, 12),
+];
+
+#[test]
+fn init_starts_earlier_the_more_banking_init_and_play_need() {
+    for (standard, init, play, earlier) in VSID_INIT_BANKS {
+        let (wait, line) = match standard {
+            Standard::Pal => (59 + earlier, 9),
+            Standard::Ntsc => (16 + earlier, 8),
+        };
+        let seen = [wait - 1, wait].map(|wait| line_with(standard, init, play, wait));
+        assert_eq!(
+            seen,
+            [line, line + 1],
+            "{standard:?} init {init:04X} play {play:04X}"
         );
     }
 }

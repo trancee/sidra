@@ -198,23 +198,49 @@ const SYNC_LINE: u8 = 2;
 
 /// How many cycles after the start of [`SYNC_LINE`] vsid's driver fetches init's first opcode
 /// for `song` (measured with VICE 3.10). It walks the speed word one bit per song up to 32,
-/// taking longer on whole bytes and on a CIA song.
-fn vsid_init_cycle(standard: Standard, song: u16, speed: Speed) -> u32 {
-    let shifts = u32::from(song.min(32)) - 1;
-    let lag =
-        10 * shifts + 3 * (shifts / 8) + 4 * u32::from(speed == Speed::Cia) + u32::from(song > 32);
-    lag + match standard {
+/// taking longer on whole bytes and on a CIA song; a tune without play skips the walk. Init
+/// starts earlier the more banking init's and play's memory configurations need.
+fn vsid_init_cycle(standard: Standard, song: u16, speed: Speed, init: u16, play: u16) -> u32 {
+    let cost = |addr| match bank(addr) {
+        0x37 => 0,
+        0x36 => 1,
+        0x34 => 6,
+        _ => 12,
+    };
+    let (lag, early) = if play == 0 {
+        (0, 60)
+    } else {
+        let shifts = u32::from(song.min(32)) - 1;
+        (
+            10 * shifts
+                + 3 * (shifts / 8)
+                + 4 * u32::from(speed == Speed::Cia)
+                + u32::from(song > 32),
+            cost(play) + u32::from(bank(init) == 0x37 && bank(play) != 0x37),
+        )
+    };
+    let start = match standard {
         // Line 9, cycle 1.
         Standard::Pal => 7 * 63 + 1,
         // Line 8, cycle 46.
         Standard::Ntsc => 6 * 65 + 46,
-    }
+    };
+    start + lag - early - cost(init)
 }
 
-/// Cycles from the RAM IRQ entry to `JSR play` and from play's return to the `PLA`s that
-/// end the handler: vsid's timing for its idle loop's interrupts, measured with VICE 3.10.
+/// Cycles from the RAM IRQ entry to `JSR play`, from play's return to the end of the
+/// acknowledgement, and from play's return to the end of the `RTI`: vsid's timing for its idle
+/// loop's interrupts, measured with VICE 3.10. vsid acknowledges only after play, so an
+/// interrupt that comes due before then is lost, and one play that enables interrupts gets.
 const TO_PLAY: u32 = 46;
-const AFTER_PLAY: u32 = 2;
+const AFTER_PLAY: u32 = 40;
+/// On the KERNAL's path, through `$0314`, vsid takes this many cycles more to reach play, and
+/// one fewer from play's return to the `RTI`.
+const KERNAL_PATH: u32 = 7;
+
+fn acked_after_play(cia: bool) -> u32 {
+    if cia { 15 } else { 14 }
+}
 /// Cycles between starting CIA1 timer A and acknowledging the interrupt, which put the timer's
 /// phase against init where vsid's is.
 const TIMER_LEAD: u32 = 44;
@@ -293,6 +319,20 @@ fn ack_cycles(cia: bool) -> u32 {
     if cia { 4 } else { 6 }
 }
 
+/// Saves `$01`, banks in and calls play, then restores `$01` and acknowledges, at
+/// `acked_after_play(cia)` cycles after play returns. Whatever came due during play is dropped.
+fn call_play(asm: &mut Asm, play: u16, cia: bool, ack_early: u32) {
+    asm.op(LDA_ZP, &[0x01]);
+    asm.op(PHA, &[]);
+    asm.lda_imm(bank(play));
+    asm.op(STA_ZP, &[0x01]);
+    asm.abs(JSR, play);
+    asm.op(PLA, &[]);
+    asm.abs(STA, 0x0001);
+    asm.pad(acked_after_play(cia) - 8 - ack_cycles(cia) - ack_early);
+    ack(asm, cia);
+}
+
 impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> {
     /// Loads `tune`, installs the driver and points the CPU at it, which calls init for the
     /// 1-based `song` and then play on every interrupt. Call it at an instruction boundary on a
@@ -308,6 +348,19 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         };
         if !(1..=tune.songs).contains(&song) {
             return Err(DriverError::NoSuchSong(song));
+        }
+        // RAM as vsid leaves it for init: zeros below `$0800`, then `$FF` in the low half of
+        // every page and `$00` in the high half, whatever the boot wrote. The KERNAL's IRQ,
+        // BRK and NMI vectors stay, for a tune without play.
+        for (addr, byte) in (0..).zip(self.mem.ram.iter_mut()) {
+            if addr < 2 || (0x0314..0x031A).contains(&addr) {
+                continue;
+            }
+            *byte = if addr < 0x0800 || addr & 0x80 != 0 {
+                0x00
+            } else {
+                0xFF
+            };
         }
         let load = usize::from(tune.load_address);
         self.mem.ram[load..load + tune.payload.len()].copy_from_slice(&tune.payload);
@@ -336,27 +389,27 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
             asm.op(TYA, &[]);
             asm.op(PHA, &[]);
             asm.op(TSX, &[]);
-            // Less the pushes and TSX here and the `$01` save, acknowledgement and bank below.
-            asm.pad(TO_PLAY - 15 - 6 - ack_cycles(cia) - 5);
-            // Then as HVSC orders it: save `$01`, acknowledge, bank in play, call it.
-            let irq = asm.here();
-            asm.op(LDA_ZP, &[0x01]);
-            asm.op(PHA, &[]);
-            ack(&mut asm, cia);
-            asm.lda_imm(bank(play));
-            asm.op(STA_ZP, &[0x01]);
-            asm.abs(JSR, play);
+            // Less the pushes and TSX here and the `$01` save and bank below.
+            asm.pad(TO_PLAY - 15 - 6 - 5);
+            call_play(&mut asm, play, cia, 0);
             // The time after play sets the idle loop's phase against the next interrupt.
-            asm.pad(AFTER_PLAY);
-            asm.op(PLA, &[]);
-            asm.op(STA_ZP, &[0x01]);
+            let after = AFTER_PLAY - acked_after_play(cia) - 22;
+            asm.pad(after);
+            let pull = asm.here();
             asm.op(PLA, &[]);
             asm.op(TAY, &[]);
             asm.op(PLA, &[]);
             asm.op(TAX, &[]);
             asm.op(PLA, &[]);
             asm.op(RTI, &[]);
-            (irq, raw_irq)
+            // From the KERNAL's `$FF48`, by `$0314`, one cycle shorter after play.
+            let kernal_irq = asm.here();
+            asm.pad(KERNAL_PATH);
+            let early = 4_u32.saturating_sub(after);
+            call_play(&mut asm, play, cia, early);
+            asm.pad(after + early - 4);
+            asm.abs(JMP, pull);
+            (kernal_irq, raw_irq)
         });
 
         // RESTORE and CIA2 NMIs return at once, through either vector.
@@ -377,26 +430,6 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         asm.abs(STA, CIA1_TA + 1);
         asm.lda_imm(0x10);
         asm.abs(STA, CIA1_CRA);
-        asm.lda_imm(0xFF);
-        for latch in [
-            CIA1_TB,
-            CIA1_TB + 1,
-            CIA2_TA,
-            CIA2_TA + 1,
-            CIA2_TB,
-            CIA2_TB + 1,
-        ] {
-            asm.abs(STA, latch);
-        }
-        asm.lda_imm(0x10);
-        for control in [CIA1_CRB, CIA2_CRA, CIA2_CRB] {
-            asm.abs(STA, control);
-        }
-        asm.lda_imm(match standard {
-            Standard::Pal => 1,
-            Standard::Ntsc => 0,
-        });
-        asm.abs(STA, PAL_FLAG);
         asm.abs(LDA, VIC_CONTROL);
         asm.op(AND_IMM, &[0x7F]);
         asm.abs(STA, VIC_CONTROL);
@@ -411,7 +444,7 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
             Standard::Ntsc => 65,
         });
         let lead = 6 + TIMER_LEAD + ack_cycles(cia) + 17;
-        asm.pad(vsid_init_cycle(standard, song, tune.speed(song)) - synced - lead);
+        asm.pad(vsid_init_cycle(standard, song, tune.speed(song), init, play) - synced - lead);
         asm.lda_imm(0x11);
         asm.abs(STA, CIA1_CRA);
         asm.pad(TIMER_LEAD);
@@ -422,8 +455,8 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         asm.op(LDX_IMM, &[0]);
         asm.op(LDY_IMM, &[0]);
         asm.abs(JSR, init);
-        let returned = asm.here() + 1;
-        asm.abs(INC, 0);
+        // Where vsid takes these cycles, with no write; init's return is marked below.
+        asm.pad(6);
         // Idle with the KERNAL banked out and I/O in, as play's interrupt then takes as long as
         // under vsid. A tune without play keeps `$01` as init left it.
         if vectors.is_some() {
@@ -437,6 +470,11 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         if vectors.is_some() {
             asm.op(NOP, &[]);
         }
+        // Mark init's return only now: vsid writes nothing between init's return and that
+        // interrupt, and a write can pass a badline's BA where a read stalls. Six cycles keep
+        // the idle loop's phase.
+        let returned = asm.here() + 1;
+        asm.abs(INC, 0);
         let idle = asm.here();
         asm.abs(JMP, idle);
         let marker = asm.here();
@@ -444,6 +482,21 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         let at = usize::from(returned - asm.base);
         asm.code[at..at + 2].copy_from_slice(&marker.to_le_bytes());
         asm.op(0, &[]);
+        // The timers play does not use, stopped at `$FFFF`, and the PAL flag: set up before the
+        // driver runs, as nothing times them.
+        self.chips.cia1.write(CIA1_TB, 0xFF);
+        self.chips.cia1.write(CIA1_TB + 1, 0xFF);
+        self.chips.cia1.write(CIA1_CRB, 0x10);
+        for (latch, control) in [(CIA2_TA, CIA2_CRA), (CIA2_TB, CIA2_CRB)] {
+            self.chips.cia2.write(latch, 0xFF);
+            self.chips.cia2.write(latch + 1, 0xFF);
+            self.chips.cia2.write(control, 0x10);
+        }
+        self.mem.ram[usize::from(PAL_FLAG)] = match standard {
+            Standard::Pal => 1,
+            Standard::Ntsc => 0,
+        };
+        assert!(asm.code.len() <= 0x100, "the driver must fit its page");
         let base = usize::from(asm.base);
         self.mem.ram[base..base + asm.code.len()].copy_from_slice(&asm.code);
         let mut install = |vector: usize, target: u16| {

@@ -185,6 +185,7 @@ Sources: [Host machine timing](issues/02-host-machine-timing.md), [Emulation sch
 
   Sources: nesdev (Visual6502-derived) and VTP `interrupts/branchquirk`.
 - IRQ recognition during DMA MUST match the real-hardware `irqdma` dumps.
+- **Writes and interrupts under BA:** RDY MUST be ignored on every write cycle, including stack pushes (PHA, PHP, JSR, the interrupt sequence) and both RMW writes, so writes on the first BA-low cycles complete and only the next read stalls. An IRQ arriving while an instruction's last cycle is stalled MUST be taken as the `irqdma` dumps show. `x64sc` agrees; `vsid` (VICE 3.10) doesn't: its interrupt-sequence pushes save no stall cycles, its `JSR` pushes and RMW writes act about one cycle early, and it ignores an IRQ that arrives in a stalled last cycle. Where a badline meets such code, `vsid`'s play calls land 1–3 cycles away from sidra's, and those subtunes are T0 exemptions (§4.1). See [Close the T0 residuals](../sidra-impl/issues/85-m3-t0-residuals.md).
 - The CPU alone is verified by the Dormann and nestest suites on a bare bus (M1). Lorenz needs a booted machine and gates M2 (§4.1). See [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md).
 
 ### 3.2 Bus, PLA and `$01` port (`sidra-machine`)
@@ -240,7 +241,7 @@ Sources: [Emulation scheduling architecture](issues/06-emulation-scheduling-arch
 
 - The **Power-on state** defaults MUST mirror VICE x64sc, as documented: RAM init pattern, `$01` bit 6–7 fade timing, and CIA/VIC reset state. They MUST be overridable parameters.
 - RAM MUST be randomized only when an explicit seed is given.
-- Every Tune, PSID or RSID, MUST get one real KERNAL rev 3 cold boot to the BASIC idle loop (`READY.`) when it loads. Only then is the tune loaded and handed to the PSID driver or the RSID entry point.
+- Every Tune, PSID or RSID, MUST get one real KERNAL rev 3 cold boot to the BASIC idle loop (`READY.`) when it loads. Only then is the tune loaded and handed to the PSID driver or the RSID entry point. The PSID driver then resets RAM as `vsid` leaves it (§3.7, RAM).
 - KERNAL rev 1 MUST NOT be the default: it differs (TA `$411B`, no PAL/NTSC detection).
 - A **Subtune** change or a seek back MUST restore the snapshot taken after that tune's boot. This overrides "no snapshots" in [Emulation scheduling architecture](issues/06-emulation-scheduling-architecture.md). A test MUST check that the restore is bit-identical to a fresh cold boot. See [PSID driver timing contract](issues/14-psid-driver-timing-contract.md) and [Spec review gaps](issues/25-spec-review-gaps.md).
 
@@ -276,14 +277,18 @@ Sources: [PSID driver timing contract](issues/14-psid-driver-timing-contract.md)
 - **Vectors:**
   - Both `$0314/5` and RAM `$FFFE/F` MUST point to the driver's IRQ handler.
   - The NMI vectors `$0318` and `$FFFA` MUST point to an RTI.
-- **IRQ handler**, in this order (HVSC v5):
+- **RAM:** after the cold boot and before the image is loaded, RAM MUST be set as `vsid` (VICE 3.10) leaves it for init, measured black-box (ADR 0001, [T0 residuals](issues/85-m3-t0-residuals.md)): `$00` below `$0800`, then `$FF` in the low half (`$xx00–$xx7F`) of every page and `$00` in the high half. Only `$0000/1` and the KERNAL's `$0314–$0319` vectors keep their boot values. Tunes that read uninitialised RAM (Platoon) depend on it. This amends §3.5 for PSIDs only.
+- **IRQ handler**, in this order (HVSC v5, except that `vsid` acknowledges after play, not before):
   1. save A, X and Y (the RAM `$FFFE` entry does what the KERNAL's `$FF48` does, including its `TSX`, so play sees X = `$F9` from the idle stack);
   2. save `$01`;
-  3. acknowledge the IRQ source;
-  4. set `$01` for the play address, and call play with A = that `$01` value;
-  5. `JSR play`;
-  6. restore `$01`, then the registers, and `RTI`.
-- **Timing:** from the RAM IRQ entry to `JSR play` takes 46 cycles, and from play's return to the restoring `PLA`s 2 cycles, which is what `vsid` (VICE 3.10) takes in its idle loop. Both were measured black-box (ADR 0001).
+  3. set `$01` for the play address, and call play with A = that `$01` value;
+  4. `JSR play`;
+  5. restore `$01`, then acknowledge the IRQ source: an interrupt that came due while play ran is dropped, and one a play that clears I lets in re-enters the handler at once;
+  6. restore the registers, and `RTI`.
+- **Timing**, which is what `vsid` (VICE 3.10) takes, measured black-box (ADR 0001):
+  - From the RAM IRQ entry to `JSR play`: 46 cycles. After play returns, the acknowledgement ends at cycle 14 (VBI) or 15 (CIA), and the `RTI` at cycle 40; that sets the idle loop's phase against the next interrupt.
+  - Through `$0314` from the KERNAL's `$FF48` (an IRQ taken with the KERNAL in, during init or play): 7 cycles more to `JSR play`, and 1 fewer from play's return to the end of the `RTI`.
+  - The driver's code MUST fit its page; setup that nothing times (CIA1 timer B, CIA2's timers, the PAL flag) is done before it runs.
 - **`$01` rule:** before every call (init and play separately) set `$01` from the called address:
 
   | Called address | `$01` |
@@ -299,7 +304,7 @@ Sources: [PSID driver timing contract](issues/14-psid-driver-timing-contract.md)
   - Set `$01` from the init address.
   - There is no timeout.
   - Arm the play interrupt before init (HVSC v5): its source is enabled and acknowledged just before `JSR init`. An interrupt that comes due during init is served right after init returns, and an init that clears I gets play calls while it runs.
-  - **Frame position:** init's first opcode fetch is where `vsid`'s is: PAL line 9, cycle 1; NTSC line 8, cycle 46, plus a lag of `10k + 3⌊k/8⌋ + 4·[CIA speed] + [song > 32]` cycles, with k = min(song, 32) − 1. In CIA mode, timer A starts 44 cycles before the acknowledge, so its phase against init is `vsid`'s.
+  - **Frame position:** init's first opcode fetch is where `vsid`'s is: PAL line 9, cycle 1; NTSC line 8, cycle 46, plus a lag of `10k + 3⌊k/8⌋ + 4·[CIA speed] + [song > 32]` cycles, with k = min(song, 32) − 1, minus the banking cost of init's memory configuration (`$37` 0, `$36` 1, `$34` 6, `$35` 12 cycles). If play ≠ 0, also subtract play's banking cost, plus 1 more if init's configuration is `$37` and play's isn't. If play = 0, drop the lag and start 60 cycles earlier. The costs are the same on PAL and NTSC. In CIA mode, timer A starts 44 cycles before the acknowledge, so its phase against init is `vsid`'s.
   - `vsid` writes `$D418` = `$0F` before init. The driver doesn't, and T0 skips that write.
   - After init returns, if play ≠ 0, set `$01` = `$35` and idle in a `JMP` loop with I clear. If play = 0, clear I and leave `$01` as init left it.
   - Output from init itself (such as digis) MUST still be rendered.
