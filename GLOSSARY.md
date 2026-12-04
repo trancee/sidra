@@ -40,6 +40,10 @@ The chip revision, **6581** or **8580**; they differ in filter, waveform and DAC
 A named set of analog parameters standing for one plausible real chip of a given **SID model**.
 _Avoid_: personality, profile, variant
 
+**Board**:
+The C64 mainboard revision a **SID** sits on (250407 or 250425 for a 6581, 250469 for an 8580), whose analog output stage shapes that chip's sound; it follows the **SID model** unless overridden.
+_Avoid_: output filter, motherboard
+
 **Host machine**:
 The emulated C64 (6510 CPU, PLA, two CIAs, VIC-II, ROMs) that runs **Tune** code and drives one or more **SID**s.
 _Avoid_: player, engine

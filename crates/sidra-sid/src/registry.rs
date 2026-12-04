@@ -3,7 +3,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::Model;
+use crate::{BoardKind, Model};
 
 /// Where a parameter's value comes from (spec §3.10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -421,6 +421,85 @@ impl Params {
             ]),
             Filter::Linear(svf) => entries.push(svf.entry("filter.svf")),
         }
+        entries
+    }
+}
+
+/// An RC low-pass: `r` in kΩ, `c` in farads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rc {
+    pub r: f64,
+    pub c: f64,
+}
+
+/// One C64 board's per-chip output stage (spec §3.10).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Board {
+    /// The RC low-pass between the chip's AUDIO OUT and the emitter follower.
+    pub lowpass: Param<Rc>,
+    /// The emitter follower's base-emitter drop, in volts.
+    pub vbe: Param<f64>,
+    /// The DC-blocking high-pass's corner, in Hz.
+    pub highpass: Param<f64>,
+    /// The pull-down on AUDIO OUT, in kΩ, biasing the 6581's open-source output. The model
+    /// treats the chip output as an ideal source, so it does not shape the signal.
+    pub pulldown: Option<Param<f64>>,
+}
+
+const BOARD_LOWPASS: Param<Rc> = Param {
+    value: Rc { r: 10.0, c: 1e-9 },
+    provenance: Provenance::Documented,
+    source: "C64 250407/250425/250469 schematics: 10 kΩ / 1 nF at SID AUDIO OUT (≈16 kHz)",
+};
+
+const BOARD_VBE: Param<f64> = Param {
+    value: 0.65,
+    provenance: Provenance::Placeholder,
+    source: "a typical silicon NPN Vbe until fitted (M5)",
+};
+
+const BOARD_HIGHPASS: Param<f64> = Param {
+    value: 16.0,
+    provenance: Provenance::Placeholder,
+    source: "spec §3.10's ≈16 Hz DC-blocking corner until fitted (M5)",
+};
+
+/// The 6581 boards, 250407 and 250425, share one set until measurements tell them apart.
+pub const BOARD_6581: Board = Board {
+    lowpass: BOARD_LOWPASS,
+    vbe: BOARD_VBE,
+    highpass: BOARD_HIGHPASS,
+    pulldown: Some(Param {
+        value: 1.0,
+        provenance: Provenance::Documented,
+        source: "C64 250407/250425 schematics: 1 kΩ from SID AUDIO OUT to ground",
+    }),
+};
+
+pub const BOARD_8580: Board = Board {
+    lowpass: BOARD_LOWPASS,
+    vbe: BOARD_VBE,
+    highpass: BOARD_HIGHPASS,
+    pulldown: None,
+};
+
+impl Board {
+    /// The registry's parameters for `kind`.
+    pub const fn of(kind: BoardKind) -> &'static Board {
+        match kind {
+            BoardKind::B250407 | BoardKind::B250425 => &BOARD_6581,
+            BoardKind::B250469 => &BOARD_8580,
+        }
+    }
+
+    /// Every value of the set, by field name.
+    pub fn entries(&self) -> Vec<Entry> {
+        let mut entries = vec![
+            self.lowpass.entry("lowpass"),
+            self.vbe.entry("vbe"),
+            self.highpass.entry("highpass"),
+        ];
+        entries.extend(self.pulldown.map(|p| p.entry("pulldown")));
         entries
     }
 }

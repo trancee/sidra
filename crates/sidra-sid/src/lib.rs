@@ -4,6 +4,7 @@
 
 extern crate alloc;
 
+mod board;
 pub mod dac;
 mod envelope;
 mod filter;
@@ -11,6 +12,7 @@ pub mod math;
 pub mod registry;
 
 use alloc::vec::Vec;
+pub use board::{Board, BoardKind};
 use envelope::Envelope;
 use filter::Filter;
 use registry::{Params, Pulldown};

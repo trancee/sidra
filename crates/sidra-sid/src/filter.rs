@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 use crate::registry::{Filter as Params, Resistors};
 
 /// The φ2 period of a PAL C64, in seconds.
-const DT: f64 = 1.0 / 985_248.0;
+pub(crate) const DT: f64 = 1.0 / 985_248.0;
 
 /// `$D418` bits 4–6 select the LP, BP and HP outputs; bit 7 disconnects unfiltered voice 3.
 const LP: u8 = 0x10;

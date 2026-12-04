@@ -115,3 +115,17 @@ fn a_full_scale_voice_raises_the_output() {
     assert_eq!((sid.waveform(2), sid.envelope(2)), (0xFFF, 0xFF));
     assert!(sid.output() > silent + 0.5, "{} {silent}", sid.output());
 }
+
+/// EXT IN is grounded on the board (spec §3.10): routing it through the filter, at full
+/// resonance in every mode, adds no signal once the filter settles.
+#[test]
+fn a_filtered_ext_in_adds_no_signal() {
+    for model in [Model::Mos6581, Model::Mos8580] {
+        let mut sid = Sid::new(model);
+        sid.write(RES_FILT, 0xF8);
+        sid.write(MODE_VOL, 0x7F);
+        sid.clock(SETTLE);
+
+        assert!(spread(&mut sid, 10_000) < 1e-6, "{model:?}");
+    }
+}
