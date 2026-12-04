@@ -24,7 +24,7 @@ fn run_init(load: u16, song: u16) -> [u8; 5] {
     let mut m = booted(Standard::Pal);
     m.ram_mut()[0xF0..0xF5].fill(0xAA);
     m.start_psid(&file, song, Standard::Pal).unwrap();
-    m.run(1_000);
+    m.run(40_000);
     m.ram()[0xF0..0xF5].try_into().unwrap()
 }
 
@@ -91,7 +91,8 @@ fn a_vbi_tune_is_played_once_a_frame_from_raster_line_0() {
     for (standard, frame) in [(Standard::Pal, 19_656), (Standard::Ntsc, 17_095)] {
         let m = play(&file, 1, standard, 6);
         assert_cadence(&m, 6, frame, 3);
-        assert!(m.ram()[0xF0] == 0 && m.ram()[0xF1] & 0x80 == 0);
+        // The interrupt is raised on line 0; play first reads line 1, as under vsid.
+        assert!(m.ram()[0xF0] == 1 && m.ram()[0xF1] & 0x80 == 0);
     }
 }
 
@@ -107,8 +108,14 @@ fn a_cia_tune_is_played_by_cia1_timer_a_at_60_hz() {
     for (standard, period) in [(Standard::Pal, 0x4025 + 1), (Standard::Ntsc, 0x4295 + 1)] {
         let m = play(&file, 1, standard, 6);
         let frame = vic::Revision::from(standard).cycles_per_frame();
-        assert_cadence(&m, (6 * frame / period) as usize, u64::from(period), 3 + 43);
+        assert_cadence(&m, played(frame, period), u64::from(period), 3 + 43);
     }
+}
+
+/// Play calls a CIA-timed tune gets in 6 frames: the first goes to the driver's wait for the
+/// frame position of init.
+fn played(frame: u32, period: u32) -> usize {
+    (5 * frame / period) as usize
 }
 
 /// Init stores the byte at each of `addrs` at `$F0` up, then returns; play at +$80 returns.
@@ -134,7 +141,7 @@ fn init_finds_the_other_timers_stopped_at_ffff_and_02a6_set_from_the_clock() {
         let mut m = booted(standard);
         m.ram_mut()[0x02A6] = 0xAA;
         m.start_psid(&file, 1, standard).unwrap();
-        m.run(2_000);
+        m.run(40_000);
         let seen = &m.ram()[0xF0..0xF0 + watched.len()];
         let stopped = |cr: u8| cr & 1 == 0;
         assert_eq!(seen[..2], [0xFF, 0xFF]);
@@ -162,7 +169,7 @@ fn play_survives_restore_whether_or_not_the_kernal_is_mapped() {
 }
 
 #[test]
-fn play_waits_for_an_init_that_enables_interrupts_and_takes_two_frames() {
+fn play_is_called_during_an_init_that_enables_interrupts_and_takes_two_frames() {
     // Init: zero $F2, CLI, spin about 41000 cycles, copy play's call count from $F2 to $F3,
     // return. Play at +$16 counts its calls in $F2.
     let code = [
@@ -172,8 +179,40 @@ fn play_waits_for_an_init_that_enables_interrupts_and_takes_two_frames() {
     for speed in [0, 1] {
         let file = with_speed(tune(0x1000, 0x1000, 0x1016, 1, &code), speed);
         let m = play(&file, 1, Standard::Pal, 4);
-        assert_eq!(m.ram()[0xF3], 0, "play ran during init, speed {speed}");
-        assert!(m.ram()[0xF2] > 0, "play never ran, speed {speed}");
+        assert!(m.ram()[0xF3] > 0, "play waited for init, speed {speed}");
+    }
+}
+
+/// Init writes the SID, runs `body`, writes it again and returns; play at +$80 writes it.
+fn around_init(body: &[u8]) -> Vec<u8> {
+    let mut code = vec![0x8D, 0x00, 0xD4];
+    code.extend(body);
+    code.extend([0x8D, 0x01, 0xD4, 0x60]);
+    code.resize(0x80, 0xEA);
+    code.extend([0x8D, 0x02, 0xD4, 0x60]);
+    code
+}
+
+/// About 41000 cycles of nested countdown.
+const SPIN: [u8; 10] = [0xA0, 0x20, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA];
+
+#[test]
+fn play_calls_fall_where_vsids_do_around_init() {
+    // The gaps between SID writes, measured with VICE 3.10 on PAL: the play interrupt runs from
+    // before init, so one that came due during a long init is served as soon as it returns.
+    // So is the interrupt's phase against the idle loop.
+    let cases: [(&[u8], u32, [u64; 4]); 4] = [
+        (&[], 0, [4, 19_146, 19_658, 19_655]),
+        (&[], 1, [4, 16_416, 16_423, 16_421]),
+        (&SPIN, 0, [43_374, 86, 15_002, 19_658]),
+        (&SPIN, 1, [43_374, 86, 5_806, 16_463]),
+    ];
+    for (body, speed, gaps) in cases {
+        let file = with_speed(tune(0x1000, 0x1000, 0x1080, 1, &around_init(body)), speed);
+        let m = play(&file, 1, Standard::Pal, 5);
+        let writes = &m.observer().0;
+        let seen: Vec<u64> = writes.windows(2).take(4).map(|w| w[1] - w[0]).collect();
+        assert_eq!(seen, gaps, "{} body bytes, speed {speed}", body.len());
     }
 }
 
@@ -267,7 +306,7 @@ fn a_vbi_tune_for_the_other_standard_is_played_at_its_own_rate_by_cia1_timer_a()
         file[0x77] = flags;
         let m = play(&file, 1, standard, 6);
         let frame = vic::Revision::from(standard).cycles_per_frame();
-        assert_cadence(&m, (6 * frame / period) as usize, u64::from(period), 3 + 43);
+        assert_cadence(&m, played(frame, period), u64::from(period), 3 + 43);
     }
 }
 
@@ -299,19 +338,24 @@ fn the_driver_refuses_rsid_tunes_and_songs_the_tune_does_not_have() {
 }
 
 #[test]
-fn play_runs_with_01_set_from_its_address() {
-    // Init at $1000 returns; play stores $01 at $F0.
+fn play_runs_with_01_and_a_set_from_its_address_whatever_init_left() {
+    // Init at $1000 banks the KERNAL out and returns; play stores A, X and $01 at $F0-$F2.
     for (play, port) in [
         (0x9FE0, 0x37),
         (0xA000, 0x36),
         (0xD000, 0x34),
         (0xE000, 0x35),
     ] {
-        let mut code = vec![0x60];
+        let mut code = vec![0xA9, 0x35, 0x85, 0x01, 0x60];
         code.resize(usize::from(play - 0x1000), 0xEA);
-        code.extend([0xA5, 0x01, 0x85, 0xF0, 0x60]);
+        code.extend([0x85, 0xF0, 0x86, 0xF1, 0xA5, 0x01, 0x85, 0xF2, 0x60]);
         let m = self::play(&tune(0x1000, 0x1000, play, 1, &code), 1, Standard::Pal, 2);
-        assert_eq!(m.ram()[0xF0], port, "play at {play:#06X}");
+        // X is the stack pointer the KERNAL's IRQ entry finds, as under vsid.
+        assert_eq!(
+            m.ram()[0xF0..0xF3],
+            [port, 0xF9, port],
+            "play at {play:#06X}"
+        );
     }
 }
 
@@ -364,5 +408,76 @@ fn every_top_level_corpus_psid_plays_its_start_song_on_the_real_kernal() {
             "{name}: {} SID writes",
             m.observer().0.len()
         );
+    }
+}
+
+/// Init waits `wait` cycles (at least 2), stores the raster line (`$D012`) at `$F0` and returns;
+/// play at +$80 returns.
+fn raster_after(wait: u16) -> Vec<u8> {
+    let mut code = Vec::new();
+    if wait % 2 == 1 {
+        code.extend([0x24, 0x02]);
+    }
+    code.resize(code.len() + usize::from((wait - 3 * (wait % 2)) / 2), 0xEA);
+    code.extend([0xAD, 0x12, 0xD0, 0x85, 0xF0, 0x60]);
+    code.resize(0x80, 0xEA);
+    code.push(0x60);
+    code
+}
+
+/// The raster line init reads `wait` cycles in, on a machine that ran `extra` instructions past
+/// `READY.` before the driver took over.
+fn line_after(standard: Standard, speed: u32, song: u16, wait: u16, extra: usize) -> u8 {
+    let file = with_speed(
+        tune(0x1000, 0x1000, 0x1080, 255, &raster_after(wait)),
+        speed,
+    );
+    let mut m = booted(standard);
+    for _ in 0..extra {
+        m.run_until(10, |_| true);
+    }
+    m.start_psid(&SidFile::parse(&file).unwrap(), song, standard)
+        .unwrap();
+    m.run(2 * u64::from(vic::Revision::from(standard).cycles_per_frame()));
+    m.ram()[0xF0]
+}
+
+/// Where in the frame vsid's driver calls init, measured with VICE 3.10: the wait at which init's
+/// raster read first sees the next line. It moves with the song and its speed bit.
+const VSID_INIT: [(Standard, u32, u16, u16, u8); 13] = [
+    (Standard::Pal, 0, 1, 59, 9),
+    (Standard::Pal, 0, 2, 49, 9),
+    (Standard::Pal, 0, 9, 39, 10),
+    (Standard::Pal, 0, 17, 19, 11),
+    (Standard::Pal, 0, 32, 55, 14),
+    (Standard::Pal, 0, 33, 54, 14),
+    (Standard::Pal, 0, 255, 54, 14),
+    (Standard::Pal, 0xFFFF_FFFF, 1, 55, 9),
+    (Standard::Pal, 0xAA55_0FF0, 5, 15, 9),
+    (Standard::Pal, 0xAA55_0FF0, 13, 62, 11),
+    (Standard::Ntsc, 0, 1, 16, 8),
+    (Standard::Ntsc, 0, 2, 6, 8),
+    (Standard::Ntsc, 0, 40, 21, 13),
+];
+
+#[test]
+fn init_starts_where_vsids_driver_starts_it_in_the_frame() {
+    for (standard, speed, song, wait, line) in VSID_INIT {
+        let seen = [wait - 1, wait].map(|wait| line_after(standard, speed, song, wait, 0));
+        assert_eq!(
+            seen,
+            [line, line + 1],
+            "{standard:?} {speed:#X} song {song}"
+        );
+    }
+}
+
+#[test]
+fn init_starts_at_the_same_cycle_whenever_the_driver_takes_over() {
+    // The stub's idle loop is a 3-cycle JMP: 21 instructions cover every phase of the 7-cycle
+    // raster poll and of a 63-cycle line.
+    for extra in 1..=21 {
+        let seen = [58, 59].map(|wait| line_after(Standard::Pal, 0, 1, wait, extra));
+        assert_eq!(seen, [9, 10], "{extra} instructions past READY.");
     }
 }

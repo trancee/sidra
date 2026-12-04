@@ -125,7 +125,99 @@ impl Asm {
     fn lda_imm(&mut self, value: u8) {
         self.op(LDA_IMM, &[value]);
     }
+
+    /// Code that takes exactly `cycles` cycles (not 1) and changes only Y and the flags.
+    fn pad(&mut self, mut cycles: u32) {
+        while cycles >= 12 {
+            // LDY #n, then n rounds of DEY and BNE, the last not taken: 5n + 1 cycles.
+            let rest = match (cycles - 1) % 5 {
+                1 => 6,
+                rest => rest,
+            };
+            let rounds = ((cycles - 1 - rest) / 5).min(255);
+            self.op(LDY_IMM, &[rounds as u8]);
+            self.op(DEY, &[]);
+            self.op(BNE, &[0xFD]);
+            cycles -= 5 * rounds + 1;
+        }
+        if cycles % 2 == 1 {
+            self.op(BIT_ZP, &[0x02]);
+            cycles -= 3;
+        }
+        for _ in 0..cycles / 2 {
+            self.op(NOP, &[]);
+        }
+    }
+
+    fn branch(&mut self, opcode: u8, target: u16) {
+        let offset = target.wrapping_sub(self.here() + 2) as u8;
+        self.op(opcode, &[offset]);
+    }
+
+    /// Waits for the raster to reach [`SYNC_LINE`] and then refines the wait to the cycle, so
+    /// that the code after it starts a fixed number of cycles (the return value) after the first
+    /// cycle in which `$D012` reads [`SYNC_LINE`]. Changes X, Y and the flags. The lines it uses
+    /// lie in the top border, where the VIC-II takes no cycles.
+    fn sync(&mut self, line: u32) -> u32 {
+        // Wait for the bottom lines (256 up), then for line 0, so line 2 is next.
+        let bottom = self.here();
+        self.abs(BIT, VIC_CONTROL);
+        self.branch(BPL, bottom);
+        let top = self.here();
+        self.abs(BIT, VIC_CONTROL);
+        self.branch(BMI, top);
+        // A 7-cycle poll: the read that first sees the line comes 0 to 6 cycles into it.
+        self.op(LDX_IMM, &[SYNC_LINE]);
+        let poll = self.here();
+        self.abs(CPX, VIC_RASTER);
+        self.branch(BNE, poll);
+        // Each step reads the raster where the next line starts for the late cases and delays
+        // the early ones by `catch_up`: 0-6, then 3-6, then 5-6, then 6.
+        let mut since = 3;
+        for (lines, late, catch_up) in [(1, 4, 3), (2, 5, 2), (3, 6, 1)] {
+            self.op(INX, &[]);
+            let wait = lines * line - late - since - 5;
+            self.pad(wait);
+            self.abs(CPX, VIC_RASTER);
+            let skip = Asm {
+                base: 0,
+                code: Vec::new(),
+            };
+            let mut skip = skip;
+            skip.pad(catch_up + 1);
+            self.op(BEQ, &[skip.code.len() as u8]);
+            self.code.extend(skip.code);
+            since += 9 + wait;
+        }
+        6 + since
+    }
 }
+
+/// The raster line the driver syncs to before calling init.
+const SYNC_LINE: u8 = 2;
+
+/// How many cycles after the start of [`SYNC_LINE`] vsid's driver fetches init's first opcode
+/// for `song` (measured with VICE 3.10). It walks the speed word one bit per song up to 32,
+/// taking longer on whole bytes and on a CIA song.
+fn vsid_init_cycle(standard: Standard, song: u16, speed: Speed) -> u32 {
+    let shifts = u32::from(song.min(32)) - 1;
+    let lag =
+        10 * shifts + 3 * (shifts / 8) + 4 * u32::from(speed == Speed::Cia) + u32::from(song > 32);
+    lag + match standard {
+        // Line 9, cycle 1.
+        Standard::Pal => 7 * 63 + 1,
+        // Line 8, cycle 46.
+        Standard::Ntsc => 6 * 65 + 46,
+    }
+}
+
+/// Cycles from the RAM IRQ entry to `JSR play` and from play's return to the `PLA`s that
+/// end the handler: vsid's timing for its idle loop's interrupts, measured with VICE 3.10.
+const TO_PLAY: u32 = 46;
+const AFTER_PLAY: u32 = 2;
+/// Cycles between starting CIA1 timer A and acknowledging the interrupt, which put the timer's
+/// phase against init where vsid's is.
+const TIMER_LEAD: u32 = 44;
 
 const PAL_FLAG: u16 = 0x02A6;
 const CIA1_TA: u16 = 0xDC04;
@@ -143,6 +235,16 @@ const VIC_IRQ: u16 = 0xD019;
 const VIC_IRQ_ENABLE: u16 = 0xD01A;
 
 const AND_IMM: u8 = 0x29;
+const BEQ: u8 = 0xF0;
+const BIT: u8 = 0x2C;
+const BIT_ZP: u8 = 0x24;
+const BMI: u8 = 0x30;
+const BNE: u8 = 0xD0;
+const BPL: u8 = 0x10;
+const CPX: u8 = 0xEC;
+const DEY: u8 = 0x88;
+const INX: u8 = 0xE8;
+const NOP: u8 = 0xEA;
 const CLI: u8 = 0x58;
 const INC: u8 = 0xEE;
 const JMP: u8 = 0x4C;
@@ -151,7 +253,6 @@ const LDA: u8 = 0xAD;
 const LDA_IMM: u8 = 0xA9;
 const LDA_ZP: u8 = 0xA5;
 const LDX_IMM: u8 = 0xA2;
-const LDX_ZP: u8 = 0xA6;
 const LDY_IMM: u8 = 0xA0;
 const PHA: u8 = 0x48;
 const PLA: u8 = 0x68;
@@ -159,23 +260,37 @@ const RTI: u8 = 0x40;
 const SEI: u8 = 0x78;
 const STA: u8 = 0x8D;
 const STA_ZP: u8 = 0x85;
-const STX_ZP: u8 = 0x86;
 const TAX: u8 = 0xAA;
+const TSX: u8 = 0xBA;
+const TXS: u8 = 0x9A;
 const TAY: u8 = 0xA8;
 const TXA: u8 = 0x8A;
 const TYA: u8 = 0x98;
 
-/// Acknowledges and enables the play interrupt: CIA1 timer A or the VIC-II raster compare.
-fn arm(asm: &mut Asm, cia: bool) {
+/// Enables the play interrupt, CIA1 timer A or the VIC-II raster compare, before init as HVSC's
+/// initial environment has it; the interrupt flag still holds it off.
+fn enable(asm: &mut Asm, cia: bool) {
     if cia {
-        asm.abs(LDA, CIA1_ICR);
         asm.lda_imm(0x81);
         asm.abs(STA, CIA1_ICR);
     } else {
         asm.lda_imm(0x01);
-        asm.abs(STA, VIC_IRQ);
         asm.abs(STA, VIC_IRQ_ENABLE);
     }
+}
+
+/// Acknowledges the play interrupt in `ack_cycles(cia)` cycles; it clobbers A.
+fn ack(asm: &mut Asm, cia: bool) {
+    if cia {
+        asm.abs(LDA, CIA1_ICR);
+    } else {
+        asm.lda_imm(0x01);
+        asm.abs(STA, VIC_IRQ);
+    }
+}
+
+fn ack_cycles(cia: bool) -> u32 {
+    if cia { 4 } else { 6 }
 }
 
 impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O> {
@@ -211,28 +326,28 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         };
 
         let vectors = (play != 0).then(|| {
-            // The IRQ handler: from RAM `$FFFE`, push A, X and Y as the KERNAL's `$FF48` does,
-            // then fall into the `$0314` entry.
+            // The IRQ handler. From RAM `$FFFE`, where the idle loop takes interrupts with the
+            // KERNAL banked out: push A, X and Y and leave the stack pointer in X, as the
+            // KERNAL's `$FF48` does, then wait so play is called when vsid calls it.
             let raw_irq = asm.here();
             asm.op(PHA, &[]);
             asm.op(TXA, &[]);
             asm.op(PHA, &[]);
             asm.op(TYA, &[]);
             asm.op(PHA, &[]);
+            asm.op(TSX, &[]);
+            // Less the pushes and TSX here and the `$01` save, acknowledgement and bank below.
+            asm.pad(TO_PLAY - 15 - 6 - ack_cycles(cia) - 5);
+            // Then as HVSC orders it: save `$01`, acknowledge, bank in play, call it.
             let irq = asm.here();
             asm.op(LDA_ZP, &[0x01]);
             asm.op(PHA, &[]);
-            asm.lda_imm(0x37);
-            asm.op(STA_ZP, &[0x01]);
-            if cia {
-                asm.abs(LDA, CIA1_ICR);
-            } else {
-                asm.lda_imm(0x01);
-                asm.abs(STA, VIC_IRQ);
-            }
+            ack(&mut asm, cia);
             asm.lda_imm(bank(play));
             asm.op(STA_ZP, &[0x01]);
             asm.abs(JSR, play);
+            // The time after play sets the idle loop's phase against the next interrupt.
+            asm.pad(AFTER_PLAY);
             asm.op(PLA, &[]);
             asm.op(STA_ZP, &[0x01]);
             asm.op(PLA, &[]);
@@ -250,6 +365,8 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
 
         let entry = asm.here();
         asm.op(SEI, &[]);
+        asm.op(LDX_IMM, &[0xFF]);
+        asm.op(TXS, &[]);
         asm.lda_imm(0x7F);
         asm.abs(STA, CIA1_ICR);
         asm.abs(LDA, CIA1_ICR);
@@ -258,7 +375,7 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         asm.abs(STA, CIA1_TA);
         asm.lda_imm(hi);
         asm.abs(STA, CIA1_TA + 1);
-        asm.lda_imm(0x11);
+        asm.lda_imm(0x10);
         asm.abs(STA, CIA1_CRA);
         asm.lda_imm(0xFF);
         for latch in [
@@ -285,10 +402,20 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         asm.abs(STA, VIC_CONTROL);
         asm.lda_imm(0x00);
         asm.abs(STA, VIC_RASTER);
-        // A tune without play drives its own handler, which needs its interrupts from the start.
-        if vectors.is_none() {
-            arm(&mut asm, cia);
-        }
+        enable(&mut asm, cia);
+        // Call init where vsid's driver does in the frame (T0, §4.1). Timer A starts and the
+        // interrupt is acknowledged a fixed time before: the start, the acknowledgement, the bank
+        // switch and the register set-up take `lead` cycles up to init's first fetch.
+        let synced = asm.sync(match standard {
+            Standard::Pal => 63,
+            Standard::Ntsc => 65,
+        });
+        let lead = 6 + TIMER_LEAD + ack_cycles(cia) + 17;
+        asm.pad(vsid_init_cycle(standard, song, tune.speed(song)) - synced - lead);
+        asm.lda_imm(0x11);
+        asm.abs(STA, CIA1_CRA);
+        asm.pad(TIMER_LEAD);
+        ack(&mut asm, cia);
         asm.lda_imm(bank(init));
         asm.op(STA_ZP, &[0x01]);
         asm.lda_imm((song - 1) as u8);
@@ -297,15 +424,19 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         asm.abs(JSR, init);
         let returned = asm.here() + 1;
         asm.abs(INC, 0);
-        // Arm the play interrupt with I/O mapped, leaving `$01` as init left it.
+        // Idle with the KERNAL banked out and I/O in, as play's interrupt then takes as long as
+        // under vsid. A tune without play keeps `$01` as init left it.
         if vectors.is_some() {
-            asm.op(LDX_ZP, &[0x01]);
-            asm.lda_imm(0x37);
+            asm.lda_imm(0x35);
             asm.op(STA_ZP, &[0x01]);
-            arm(&mut asm, cia);
-            asm.op(STX_ZP, &[0x01]);
+            asm.op(NOP, &[]);
         }
         asm.op(CLI, &[]);
+        // An interrupt that came due during init is taken after this, and the idle loop's
+        // phase against the next one is vsid's.
+        if vectors.is_some() {
+            asm.op(NOP, &[]);
+        }
         let idle = asm.here();
         asm.abs(JMP, idle);
         let marker = asm.here();

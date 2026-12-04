@@ -777,5 +777,6 @@ dependencies = [
  "sha2",
  "sidra-cpu",
  "sidra-machine",
+ "sidra-sidfile",
  "toml",
 ]

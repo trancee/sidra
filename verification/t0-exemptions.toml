@@ -1,0 +1,416 @@
+# T0 exemptions (spec §4.1): read by `cargo xtask verify t0`.
+#
+# [[exemption]]: a subtune where vsid differs from the spec and sidra follows the spec.
+# sidra's writes from index `start` on are not compared. Each needs the spec section.
+#   tune = "<file in files/>", subtune = N, reason = "...", section = "3.7", start = N
+#
+# [[known]]: a sidra bug, tracked by its issue. The subtune may differ until the issue is
+# fixed; once it matches, the entry must be removed.
+#   tune = "<file in files/>", subtune = N, issue = "<backlog issue file>"
+
+# Residual play-call timing differences against vsid, triaged in issue 85.
+
+[[known]]
+tune = "Cybernoid.sid"
+subtune = 1
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Cybernoid.sid"
+subtune = 2
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 1
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 2
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 3
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 4
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 5
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 6
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 7
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 8
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 9
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 10
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 11
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 12
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 13
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 14
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 15
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 16
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 17
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 18
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 19
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Green_Beret.sid"
+subtune = 20
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja.sid"
+subtune = 1
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja.sid"
+subtune = 2
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja.sid"
+subtune = 3
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja.sid"
+subtune = 5
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja.sid"
+subtune = 6
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja.sid"
+subtune = 8
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja.sid"
+subtune = 11
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja_2.sid"
+subtune = 4
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja_2.sid"
+subtune = 10
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja_2.sid"
+subtune = 12
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja_3.sid"
+subtune = 1
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja_3.sid"
+subtune = 2
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja_3.sid"
+subtune = 3
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja_3.sid"
+subtune = 4
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja_3.sid"
+subtune = 5
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja_3.sid"
+subtune = 10
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Miami_Vice.sid"
+subtune = 1
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Miami_Vice.sid"
+subtune = 2
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Ocean_Loader_1.sid"
+subtune = 1
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Ocean_Loader_2.sid"
+subtune = 1
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Platoon.sid"
+subtune = 1
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Platoon.sid"
+subtune = 2
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Platoon.sid"
+subtune = 3
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Platoon.sid"
+subtune = 4
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Platoon.sid"
+subtune = 5
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Platoon.sid"
+subtune = 6
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 1
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 2
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 3
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 4
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 5
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 6
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 7
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 9
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 10
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 11
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 12
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 13
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 14
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 15
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 17
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 18
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 19
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 20
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 21
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Rambo_First_Blood_Part_II.sid"
+subtune = 22
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "RoboCop_3.sid"
+subtune = 2
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "RoboCop_3.sid"
+subtune = 14
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Sanxion.sid"
+subtune = 1
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Sanxion.sid"
+subtune = 2
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Supremacy.sid"
+subtune = 3
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Wizball.sid"
+subtune = 2
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Wizball.sid"
+subtune = 3
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Wizball.sid"
+subtune = 4
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Wizball.sid"
+subtune = 5
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Wizball.sid"
+subtune = 6
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Wizball.sid"
+subtune = 7
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Wizball.sid"
+subtune = 8
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Wizball.sid"
+subtune = 9
+issue = "85-m3-t0-residuals.md"

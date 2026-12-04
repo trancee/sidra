@@ -38,3 +38,5 @@ Grilled 2026-12-01; all recommendations accepted.
 10. **Spec vs VICE:** where VICE vsid differs from the spec, the spec wins, and each affected tune is listed as a T0 exemption.
 
 **Amendment (2026-12-02):** amended by [Spec review gaps](25-spec-review-gaps.md); see its answer.
+
+**Amendment (2026-12-03):** the user approved following HVSC v5 (as `vsid` does) on points 4–6, during the T0 harness work ([issue 32](../../sidra-impl/issues/32-m3-t0-harness.md)). The handler saves `$01`, acknowledges, sets `$01` and calls play with A = `$01`. The play interrupt is armed before init, not after it. Init runs with SP = `$FF` at `vsid`'s frame position. Spec §3.7 has the details and the measured timing.

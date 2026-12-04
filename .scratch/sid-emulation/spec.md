@@ -276,12 +276,14 @@ Sources: [PSID driver timing contract](issues/14-psid-driver-timing-contract.md)
 - **Vectors:**
   - Both `$0314/5` and RAM `$FFFE/F` MUST point to the driver's IRQ handler.
   - The NMI vectors `$0318` and `$FFFA` MUST point to an RTI.
-- **IRQ handler**, in this order:
-  1. save the registers;
-  2. acknowledge the IRQ source;
-  3. set `$01` for the play address;
-  4. `JSR play`;
-  5. restore everything and `RTI`.
+- **IRQ handler**, in this order (HVSC v5):
+  1. save A, X and Y (the RAM `$FFFE` entry does what the KERNAL's `$FF48` does, including its `TSX`, so play sees X = `$F9` from the idle stack);
+  2. save `$01`;
+  3. acknowledge the IRQ source;
+  4. set `$01` for the play address, and call play with A = that `$01` value;
+  5. `JSR play`;
+  6. restore `$01`, then the registers, and `RTI`.
+- **Timing:** from the RAM IRQ entry to `JSR play` takes 46 cycles, and from play's return to the restoring `PLA`s 2 cycles, which is what `vsid` (VICE 3.10) takes in its idle loop. Both were measured black-box (ADR 0001).
 - **`$01` rule:** before every call (init and play separately) set `$01` from the called address:
 
   | Called address | `$01` |
@@ -293,10 +295,13 @@ Sources: [PSID driver timing contract](issues/14-psid-driver-timing-contract.md)
 
   See [SID file player environment](issues/03-sid-file-player-environment.md).
 - **Init:**
-  - Call it with SEI, A = song−1, X = Y = 0, and the stack as the boot left it.
-  - Acknowledge pending IRQs first, and set `$01` from the init address.
+  - Call it with SEI, A = song−1, X = Y = 0, and SP = `$FF`.
+  - Set `$01` from the init address.
   - There is no timeout.
-  - Arm play IRQs only after init returns.
+  - Arm the play interrupt before init (HVSC v5): its source is enabled and acknowledged just before `JSR init`. An interrupt that comes due during init is served right after init returns, and an init that clears I gets play calls while it runs.
+  - **Frame position:** init's first opcode fetch is where `vsid`'s is: PAL line 9, cycle 1; NTSC line 8, cycle 46, plus a lag of `10k + 3⌊k/8⌋ + 4·[CIA speed] + [song > 32]` cycles, with k = min(song, 32) − 1. In CIA mode, timer A starts 44 cycles before the acknowledge, so its phase against init is `vsid`'s.
+  - `vsid` writes `$D418` = `$0F` before init. The driver doesn't, and T0 skips that write.
+  - After init returns, if play ≠ 0, set `$01` = `$35` and idle in a `JMP` loop with I clear. If play = 0, clear I and leave `$01` as init left it.
   - Output from init itself (such as digis) MUST still be rendered.
   - Log a diagnostic if init is still running after 1 s of emulated time.
   - If play = 0, leave the tune's own IRQ setup alone.

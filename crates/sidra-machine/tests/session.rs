@@ -124,16 +124,17 @@ fn changing_subtune_is_bit_identical_to_a_fresh_load() {
 }
 
 #[test]
-fn the_observer_sees_init_write_the_sid_right_after_the_load() {
-    let tune = three_songs();
+fn the_observer_sees_init_write_the_sid_within_a_frame_of_the_load() {
+    // The driver syncs to the raster before init, which takes up to a frame.
+    let (tune, frame) = (three_songs(), 19_656);
     for song in [1, 3] {
         let mut session = load(&tune, song);
         let loaded = session.machine().cycle();
-        session.machine_mut().run(1_000);
+        session.machine_mut().run(frame + 1_000);
         let writes = &session.machine().observer().0;
         assert_eq!(writes.len(), 1, "only init has run");
         assert!(
-            writes[0] - loaded < 200,
+            writes[0] - loaded < frame + 1_000,
             "init wrote at +{}",
             writes[0] - loaded
         );
@@ -188,7 +189,7 @@ fn a_tune_that_cannot_load_says_why() {
     assert_eq!(duplicate.to_string(), "two SIDs at $D420");
 
     let mut playing = load(&tune, 2);
-    playing.machine_mut().run(1_000);
+    playing.machine_mut().run(40_000);
     assert_eq!(playing.select(0), Err(DriverError::NoSuchSong(0)));
     assert_eq!(playing.machine().ram()[0xF0], 1, "song 2 still loaded");
 }
