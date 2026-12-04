@@ -277,14 +277,17 @@ Sources: [PSID driver timing contract](issues/14-psid-driver-timing-contract.md)
   - Both `$0314/5` and RAM `$FFFE/F` MUST point to the driver's IRQ handler.
   - The NMI vectors `$0318` and `$FFFA` MUST point to an RTI.
 - **RAM:** after the cold boot and before the image is loaded, RAM MUST be set as `vsid` (VICE 3.10) leaves it for init, measured black-box (ADR 0001, [T0 residuals](issues/85-m3-t0-residuals.md)): `$00` below `$0800`, then `$FF` in the low half (`$xx00–$xx7F`) of every page and `$00` in the high half. Only `$0000/1` and the KERNAL's `$0314–$0319` vectors keep their boot values. Tunes that read uninitialised RAM (Platoon) depend on it. This amends §3.5 for PSIDs only.
-- **IRQ handler**, in this order (HVSC v5):
+- **IRQ handler**, in this order (HVSC v5, except that `vsid` acknowledges after play, not before):
   1. save A, X and Y (the RAM `$FFFE` entry does what the KERNAL's `$FF48` does, including its `TSX`, so play sees X = `$F9` from the idle stack);
   2. save `$01`;
-  3. acknowledge the IRQ source;
-  4. set `$01` for the play address, and call play with A = that `$01` value;
-  5. `JSR play`;
-  6. restore `$01`, then the registers, and `RTI`.
-- **Timing:** from the RAM IRQ entry to `JSR play` takes 46 cycles, and from play's return to the restoring `PLA`s 2 cycles, which is what `vsid` (VICE 3.10) takes in its idle loop. Both were measured black-box (ADR 0001).
+  3. set `$01` for the play address, and call play with A = that `$01` value;
+  4. `JSR play`;
+  5. restore `$01`, then acknowledge the IRQ source: an interrupt that came due while play ran is dropped, and one a play that clears I lets in re-enters the handler at once;
+  6. restore the registers, and `RTI`.
+- **Timing**, which is what `vsid` (VICE 3.10) takes, measured black-box (ADR 0001):
+  - From the RAM IRQ entry to `JSR play`: 46 cycles. After play returns, the acknowledgement ends at cycle 14 (VBI) or 15 (CIA), and the `RTI` at cycle 40; that sets the idle loop's phase against the next interrupt.
+  - Through `$0314` from the KERNAL's `$FF48` (an IRQ taken with the KERNAL in, during init or play): 7 cycles more to `JSR play`, and 1 fewer from play's return to the end of the `RTI`.
+  - The driver's code MUST fit its page; setup that nothing times (CIA1 timer B, CIA2's timers, the PAL flag) is done before it runs.
 - **`$01` rule:** before every call (init and play separately) set `$01` from the called address:
 
   | Called address | `$01` |

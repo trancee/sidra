@@ -227,6 +227,55 @@ fn around_init(body: &[u8]) -> Vec<u8> {
 /// About 41000 cycles of nested countdown.
 const SPIN: [u8; 10] = [0xA0, 0x20, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA];
 
+/// Init returns; play at +$100 writes the SID, runs `body`, writes it again and returns.
+fn around_play(body: &[u8]) -> Vec<u8> {
+    let mut code = vec![0x60];
+    code.resize(0x100, 0xEA);
+    code.extend([0x8D, 0x01, 0xD4]);
+    code.extend(body);
+    code.extend([0x8D, 0x02, 0xD4, 0x60]);
+    code
+}
+
+/// The gaps between play's first SID writes in `frames` PAL frames of `body`.
+fn play_gaps(body: &[u8], speed: u32, frames: u64) -> Vec<u64> {
+    let file = with_speed(tune(0x1000, 0x1000, 0x1100, 1, &around_play(body)), speed);
+    let m = play(&file, 1, Standard::Pal, frames);
+    let starts: Vec<u64> = m.observer().0.iter().step_by(2).copied().collect();
+    starts.windows(2).map(|w| w[1] - w[0]).collect()
+}
+
+#[test]
+fn an_interrupt_that_comes_due_while_play_runs_is_dropped() {
+    // Play runs about 20000 cycles, longer than a period: measured with VICE 3.10 on PAL, vsid
+    // acknowledges only once play returns, so it calls play every other period.
+    let long = [0xA2, 0x10, 0xA0, 0xA0, 0x88, 0xD0, 0xFD, 0xCA, 0xD0, 0xFA];
+    for (speed, gaps) in [
+        (0, [39_313, 39_310, 39_313, 39_313]),
+        (1, [32_844, 32_844, 32_843, 32_844]),
+    ] {
+        assert_eq!(play_gaps(&long, speed, 12)[..4], gaps, "speed {speed}");
+    }
+}
+
+#[test]
+fn a_play_that_enables_interrupts_is_reentered_at_once() {
+    // CLI, about 1300 cycles of countdown, SEI: measured with VICE 3.10 on PAL, the interrupt
+    // play is serving is still unacknowledged, so play is called again 68 cycles in.
+    let reentrant = [
+        0x58, 0xA2, 0x01, 0xA0, 0x00, 0x88, 0xD0, 0xFD, 0xCA, 0xD0, 0xFA, 0x78,
+    ];
+    for speed in [0, 1] {
+        let file = with_speed(
+            tune(0x1000, 0x1000, 0x1100, 1, &around_play(&reentrant)),
+            speed,
+        );
+        let m = play(&file, 1, Standard::Pal, 3);
+        let writes = &m.observer().0;
+        assert_eq!(writes[1] - writes[0], 68, "speed {speed}");
+    }
+}
+
 #[test]
 fn play_calls_fall_where_vsids_do_around_init() {
     // The gaps between SID writes, measured with VICE 3.10 on PAL: the play interrupt runs from
@@ -244,6 +293,25 @@ fn play_calls_fall_where_vsids_do_around_init() {
         let writes = &m.observer().0;
         let seen: Vec<u64> = writes.windows(2).take(4).map(|w| w[1] - w[0]).collect();
         assert_eq!(seen, gaps, "{} body bytes, speed {speed}", body.len());
+    }
+}
+
+#[test]
+fn an_init_that_enables_interrupts_returns_when_vsids_does() {
+    // CLI, then the spin: measured with VICE 3.10 on PAL, init returns 43637 cycles after it
+    // starts, its play calls having taken the KERNAL's `$FF48` path, and play comes next where
+    // vsid calls it.
+    let mut body = vec![0x58];
+    body.extend(SPIN);
+    for (speed, next) in [(0, 14_825), (1, 5_629)] {
+        let file = with_speed(tune(0x1000, 0x1000, 0x1080, 1, &around_init(&body)), speed);
+        let m = play(&file, 1, Standard::Pal, 4);
+        let writes = &m.observer().0;
+        assert_eq!(
+            [writes[3] - writes[0], writes[4] - writes[3]],
+            [43_637, next],
+            "speed {speed}"
+        );
     }
 }
 

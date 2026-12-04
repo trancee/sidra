@@ -16,71 +16,6 @@ subtune = 1
 issue = "85-m3-t0-residuals.md"
 
 [[known]]
-tune = "Green_Beret.sid"
-subtune = 2
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 4
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 5
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 6
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 7
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 8
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 9
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 10
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 11
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 13
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 14
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 16
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Green_Beret.sid"
-subtune = 18
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
 tune = "Last_Ninja.sid"
 subtune = 1
 issue = "85-m3-t0-residuals.md"
@@ -117,17 +52,17 @@ issue = "85-m3-t0-residuals.md"
 
 [[known]]
 tune = "Last_Ninja_2.sid"
+subtune = 1
+issue = "85-m3-t0-residuals.md"
+
+[[known]]
+tune = "Last_Ninja_2.sid"
 subtune = 4
 issue = "85-m3-t0-residuals.md"
 
 [[known]]
 tune = "Last_Ninja_2.sid"
 subtune = 10
-issue = "85-m3-t0-residuals.md"
-
-[[known]]
-tune = "Last_Ninja_2.sid"
-subtune = 12
 issue = "85-m3-t0-residuals.md"
 
 [[known]]
