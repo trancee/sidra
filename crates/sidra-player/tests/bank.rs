@@ -1,0 +1,48 @@
+//! The SID bank: the machine's catch-up hook driving one `sidra_sid::Sid` per chip.
+
+use sidra_machine::Sid as _;
+use sidra_player::SidBank;
+use sidra_sid::Model;
+
+const FREQ_HI: u8 = 0x01;
+const CONTROL: u8 = 0x04;
+const SAW: u8 = 0x20;
+
+/// Voice 1 on `chip` stepping its saw by one 12-bit level per cycle.
+fn saw_ramp(bank: &mut SidBank, chip: u8) {
+    bank.write(chip, FREQ_HI, 0x10);
+    bank.write(chip, CONTROL, SAW);
+}
+
+#[test]
+fn catch_up_clocks_every_chip_to_the_given_cycle_and_accesses_reach_their_chip() {
+    let mut bank = SidBank::new(&[Model::Mos6581, Model::Mos8580]);
+    bank.catch_up(3);
+    saw_ramp(&mut bank, 1);
+    bank.catch_up(8);
+    assert_eq!(bank.chip(1).waveform(0), 5);
+    assert_eq!(bank.chip(0).waveform(0), 0);
+    bank.catch_up(10);
+    assert_eq!(bank.chip(1).waveform(0), 7);
+    // Long gaps between accesses: 0x2_0000 more cycles wrap the 24-bit accumulator twice.
+    bank.catch_up(10 + 0x2_0000);
+    assert_eq!(bank.chip(1).waveform(0), 7);
+    bank.catch_up(11 + 0x2_0000);
+    assert_eq!(bank.chip(1).waveform(0), 8);
+}
+
+/// VICE testprogs `SID/writedelay` README: the 8580 has no write delay; OSC3 is sampled at
+/// φ2-low, before the cycle's waveform update.
+#[test]
+fn an_osc3_read_sees_every_cycle_before_its_own_and_writes_take_effect_at_once() {
+    const V3: u8 = 14;
+    const OSC3: u8 = 0x1B;
+    let mut bank = SidBank::new(&[Model::Mos8580]);
+    bank.catch_up(2);
+    bank.write(0, V3, 0xFF);
+    bank.write(0, V3 + FREQ_HI, 0xFF);
+    bank.write(0, V3 + CONTROL, SAW);
+    bank.catch_up(7);
+    // Five cycles of $FFFF: the accumulator is $4FFFB, so OSC3 (bits 23–16) reads 4.
+    assert_eq!(bank.read(0, OSC3), 4);
+}

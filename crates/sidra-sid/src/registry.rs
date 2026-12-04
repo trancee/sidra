@@ -70,6 +70,8 @@ pub struct Params {
     pub noise_settle: Param<u32>,
     /// φ2 cycles a waveform-0 output holds its last value before fading to 0.
     pub waveform0_fade: Param<u32>,
+    /// φ2 cycles the value left on the data bus survives before reading back as 0.
+    pub bus_fade: Param<u32>,
     pub combined: Combined,
 }
 
@@ -87,6 +89,11 @@ pub const MOS6581: Params = Params {
         source: "no published 6581 figure; the 8580's documented value until measured",
     },
     waveform0_fade: WAVEFORM0_FADE,
+    bus_fade: Param {
+        value: 0x1D00,
+        provenance: Provenance::Documented,
+        source: "VICE testprogs SID/bitfade README (delayfrq0): 6581 ~$1D00 cycles",
+    },
     combined: COMBINED_AND_ONLY,
 };
 
@@ -97,6 +104,11 @@ pub const MOS8580: Params = Params {
         source: "VICE testprogs SID/bitfade README (delaynoise): 8580R5 ~$950000 cycles",
     },
     waveform0_fade: WAVEFORM0_FADE,
+    bus_fade: Param {
+        value: 0x7_A000,
+        provenance: Provenance::Documented,
+        source: "VICE testprogs SID/bitfade README (delayfrq0): 8580R5 ~$7A000 (another run ~$108000)",
+    },
     combined: COMBINED_AND_ONLY,
 };
 
