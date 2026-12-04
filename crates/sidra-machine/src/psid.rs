@@ -455,8 +455,8 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         asm.op(LDX_IMM, &[0]);
         asm.op(LDY_IMM, &[0]);
         asm.abs(JSR, init);
-        let returned = asm.here() + 1;
-        asm.abs(INC, 0);
+        // Where vsid takes these cycles, with no write; init's return is marked below.
+        asm.pad(6);
         // Idle with the KERNAL banked out and I/O in, as play's interrupt then takes as long as
         // under vsid. A tune without play keeps `$01` as init left it.
         if vectors.is_some() {
@@ -470,6 +470,11 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         if vectors.is_some() {
             asm.op(NOP, &[]);
         }
+        // Mark init's return only now: vsid writes nothing between init's return and that
+        // interrupt, and a write can pass a badline's BA where a read stalls. Six cycles keep
+        // the idle loop's phase.
+        let returned = asm.here() + 1;
+        asm.abs(INC, 0);
         let idle = asm.here();
         asm.abs(JMP, idle);
         let marker = asm.here();

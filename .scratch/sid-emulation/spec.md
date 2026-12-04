@@ -185,6 +185,7 @@ Sources: [Host machine timing](issues/02-host-machine-timing.md), [Emulation sch
 
   Sources: nesdev (Visual6502-derived) and VTP `interrupts/branchquirk`.
 - IRQ recognition during DMA MUST match the real-hardware `irqdma` dumps.
+- **Writes and interrupts under BA:** RDY MUST be ignored on every write cycle, including stack pushes (PHA, PHP, JSR, the interrupt sequence) and both RMW writes, so writes on the first BA-low cycles complete and only the next read stalls. An IRQ arriving while an instruction's last cycle is stalled MUST be taken as the `irqdma` dumps show. `x64sc` agrees; `vsid` (VICE 3.10) doesn't: its interrupt-sequence pushes save no stall cycles, its `JSR` pushes and RMW writes act about one cycle early, and it ignores an IRQ that arrives in a stalled last cycle. Where a badline meets such code, `vsid`'s play calls land 1–3 cycles away from sidra's, and those subtunes are T0 exemptions (§4.1). See [Close the T0 residuals](../sidra-impl/issues/85-m3-t0-residuals.md).
 - The CPU alone is verified by the Dormann and nestest suites on a bare bus (M1). Lorenz needs a booted machine and gates M2 (§4.1). See [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md).
 
 ### 3.2 Bus, PLA and `$01` port (`sidra-machine`)
