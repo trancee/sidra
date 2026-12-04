@@ -5,6 +5,7 @@
 extern crate alloc;
 
 mod envelope;
+pub mod math;
 pub mod registry;
 
 use alloc::vec::Vec;

@@ -590,6 +590,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sidra-det-probe"
+version = "0.0.0"
+dependencies = [
+ "sidra-sid",
+]
+
+[[package]]
 name = "sidra-machine"
 version = "0.0.0"
 dependencies = [
@@ -783,6 +790,7 @@ dependencies = [
  "ctrlc",
  "sha2",
  "sidra-cpu",
+ "sidra-det-probe",
  "sidra-machine",
  "sidra-player",
  "sidra-sid",
