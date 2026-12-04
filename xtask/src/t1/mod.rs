@@ -11,28 +11,18 @@ use std::path::Path;
 use sidra_cpu::Cpu;
 use sidra_machine::cia::{Cia, CiaModel, Output};
 use sidra_machine::vic::{Revision, Vic};
-use sidra_machine::{Chips, Config, Machine, PowerLine, Roms, Sid};
+use sidra_machine::{Chips, Config, Machine, PowerLine, Roms};
+use sidra_player::SidBank;
+use sidra_sid::Model;
 
-/// The T1 programs read no SID register.
-#[derive(Clone)]
-pub struct NoSid;
-
-impl Sid for NoSid {
-    fn catch_up(&mut self, _: u64) {}
-    fn read(&mut self, _: u8, _: u8) -> u8 {
-        0
-    }
-    fn write(&mut self, _: u8, _: u8, _: u8) {}
-}
-
-pub type C64 = Machine<Vic, Cia, Cia, NoSid>;
+pub type C64 = Machine<Vic, Cia, Cia, SidBank>;
 
 /// Enough for the KERNAL's RAM test and BASIC's banner (about 2.5M cycles on PAL).
 const BOOT_LIMIT: u64 = 5_000_000;
 
-/// A C64 with CPU `cpu`, both CIAs of model `cia`, VIC-II `vic` and the `$D7FF` exit
-/// register, cold-booted to `READY.` with the ROMs in `dir`.
-pub fn boot(dir: &Path, cpu: Cpu, cia: CiaModel, vic: Revision) -> Result<C64, String> {
+/// A C64 with CPU `cpu`, both CIAs of model `cia`, VIC-II `vic`, SID `sid` and the `$D7FF`
+/// exit register, cold-booted to `READY.` with the ROMs in `dir`.
+pub fn boot(dir: &Path, cpu: Cpu, cia: CiaModel, vic: Revision, sid: Model) -> Result<C64, String> {
     let read = |name: &str| {
         std::fs::read(dir.join(name)).map_err(|e| format!("{}: {e}", dir.join(name).display()))
     };
@@ -46,7 +36,7 @@ pub fn boot(dir: &Path, cpu: Cpu, cia: CiaModel, vic: Revision) -> Result<C64, S
         vic: Vic::new(vic),
         cia1: Cia::new(cia, Output::Irq),
         cia2: Cia::new(cia, Output::Nmi),
-        sid: NoSid,
+        sid: SidBank::new(&[sid]),
     };
     let config = Config {
         exit_register: true,

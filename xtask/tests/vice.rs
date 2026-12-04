@@ -5,6 +5,7 @@
 use sidra_cpu::{Cpu, Regs};
 use sidra_machine::cia::CiaModel;
 use sidra_machine::vic::Revision;
+use sidra_sid::Model;
 use xtask::t1::vice::{self, Expect, Row};
 
 fn row(dir: &str, prg: &str, limit: u64, cia: CiaModel) -> Row {
@@ -16,6 +17,7 @@ fn row(dir: &str, prg: &str, limit: u64, cia: CiaModel) -> Row {
         vic: Revision::Mos6569,
         expect: Expect::Pass,
         mount: None,
+        sid: Model::Mos6581,
     }
 }
 
@@ -50,6 +52,28 @@ fn exitcode_rows_without_a_cia_option_run_on_both_models() {
                 3_000_000,
                 CiaModel::Mos6526
             ),
+        ]
+    );
+}
+
+#[test]
+fn sid_rows_run_on_the_model_they_name_and_on_the_6581_otherwise() {
+    let list = "\
+../SID/busvalue/,busvalue.prg,exitcode,5500000,cia-old
+../SID/detect/,detect-1-old.prg,exitcode,6400000,sid-old,cia-old
+../SID/detect/,detect-1-new.prg,exitcode,6400000,sid-new,cia-old
+../SID/bitfade/,delayenv3.prg,analyzer,0
+";
+
+    let rows = vice::parse(list).unwrap();
+
+    let sids: Vec<_> = rows.iter().map(|r| (r.prg.as_str(), r.sid)).collect();
+    assert_eq!(
+        sids,
+        [
+            ("busvalue.prg", Model::Mos6581),
+            ("detect-1-old.prg", Model::Mos6581),
+            ("detect-1-new.prg", Model::Mos8580),
         ]
     );
 }
@@ -131,6 +155,7 @@ fn a_row_passes_when_the_outcome_matches_its_expectation() {
         Cpu::new(Regs::default()),
         CiaModel::Mos6526,
         Revision::Mos6569,
+        Model::Mos6581,
     )
     .unwrap();
     let anc = row("CPU/asap", "cpu_las.prg", 10_000_000, CiaModel::Mos6526);
@@ -170,7 +195,7 @@ fn the_real_testlist_parses() {
 
 #[test]
 #[ignore = "needs files/ROM and the testprogs cache"]
-fn check_runs_every_row_and_lists_the_excluded_images() {
+fn check_runs_every_row_and_lists_the_excluded_images_and_programs() {
     let (lines, _) = vice::check(&root()).unwrap();
 
     for line in [
@@ -178,11 +203,13 @@ fn check_runs_every_row_and_lists_the_excluded_images() {
         "verify t1: vice CPU/asap/cpu_las.prg [6526A, PAL]: pass",
         "verify t1: vice CIA/1581/ciaflag.d81: excluded (out of scope: needs disk; disk emulation out of scope)",
         "verify t1: vice CPU/cpuport/initvalue.crt: excluded (out of scope: needs a cartridge; cartridge emulation out of scope)",
+        "verify t1: vice SID/busvalue/busvalue.prg [6526, PAL, 6581]: pass",
+        "verify t1: vice SID/detect/detect-1-new.prg [6526, PAL, 8580]: deferred (the 8580 gate is M7)",
+        "verify t1: vice SID/noiselfsrinit/simple-6581.prg: excluded (out of scope: listed in the r46460 testlist but missing from the revision)",
     ] {
         assert!(lines.iter().any(|l| l == line), "{line}\n{lines:#?}");
     }
-    assert!(
-        !lines.iter().any(|l| l.contains("ciaflag.prg")),
-        "{lines:#?}"
-    );
+    for prg in ["ciaflag.prg", "simple-6581.prg ["] {
+        assert!(!lines.iter().any(|l| l.contains(prg)), "{prg}\n{lines:#?}");
+    }
 }

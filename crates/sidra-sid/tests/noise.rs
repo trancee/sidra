@@ -13,13 +13,17 @@ const PULSE: u8 = 0x40;
 const NOISE: u8 = 0x80;
 
 #[test]
-fn the_lfsr_powers_on_all_ones() {
-    let mut sid = Sid::new(Model::Mos8580);
-    sid.write(V3 + CONTROL, NOISE);
-    assert_eq!(sid.waveform(2), 0xFF0);
+fn the_noise_powers_on_reading_fe() {
+    // VICE testprogs r46460 SID/oscinit noise_init_value.asm: OSC3 reads $FE.
+    for model in [Model::Mos6581, Model::Mos8580] {
+        let mut sid = Sid::new(model);
+        sid.write(V3 + CONTROL, NOISE);
+        assert_eq!(sid.read(0x1B), 0xFE, "{model:?}");
+    }
 }
 
-/// FREQ $8000: accumulator bit 19 rises at cycle 16 and every 32 cycles after.
+/// FREQ $8000 from the power-on $555555: accumulator bit 19 rises at cycle 6 and every 32
+/// cycles after.
 fn noise_voice3(model: Model) -> Sid {
     let mut sid = Sid::new(model);
     sid.write(V3 + FREQ_HI, 0x80);
@@ -30,24 +34,26 @@ fn noise_voice3(model: Model) -> Sid {
 #[test]
 fn the_shift_shows_two_cycles_after_bit_19_rises() {
     let mut sid = noise_voice3(Model::Mos6581);
-    sid.clock(17);
-    assert_eq!(sid.waveform(2), 0xFF0);
-    sid.clock(1);
-    // Taps 17 and 22 of all ones feed a 0 into bit 0.
+    // The first shift (cycle 8) moves the power-on 0 from bit 0 to bit 1, which no output
+    // reads; the second moves it to bit 2.
+    sid.clock(39);
     assert_eq!(sid.waveform(2), 0xFE0);
+    sid.clock(1);
+    // Taps 17 and 22, still ones, feed a 0 into bit 0.
+    assert_eq!(sid.waveform(2), 0xFC0);
 }
 
 #[test]
 fn the_feedback_taps_bits_17_and_22() {
-    // Shift k shows at cycle 18 + 32(k-1).
+    // Shift k shows at cycle 8 + 32(k-1); the power-on $7FFFFE is all ones shifted once.
     let mut sid = noise_voice3(Model::Mos8580);
-    // 18 shifts: zeros in bits 0-17 ($7C0000); only outputs from bits 18 and 20 stay high.
-    sid.clock(562);
+    // 17 shifts: zeros in bits 0-17 ($7C0000); only outputs from bits 18 and 20 stay high.
+    sid.clock(520);
     assert_eq!(sid.waveform(2), 0xC00);
     // Bit 17 is now 0, so 0 XOR bit 22 (1) feeds a 1 ($780001).
     sid.clock(32);
     assert_eq!(sid.waveform(2), 0x810);
-    // 24 shifts: bit 22 is now 0 too, so 0 XOR 0 feeds a 0 ($00003E).
+    // 23 shifts: bit 22 is now 0 too, so 0 XOR 0 feeds a 0 ($00003E).
     sid.clock(32 * 5);
     assert_eq!(sid.waveform(2), 0x060);
 }
@@ -55,7 +61,7 @@ fn the_feedback_taps_bits_17_and_22() {
 #[test]
 fn the_test_bit_holds_phase_1_feeding_not_bit_17_and_release_shifts() {
     let mut sid = noise_voice3(Model::Mos6581);
-    sid.clock(754); // 24 shifts: $00003E, bits 17 and 22 are 0.
+    sid.clock(712); // 23 shifts: $00003E, bits 17 and 22 are 0.
     sid.write(V3 + CONTROL, NOISE | TEST);
     sid.clock(10);
     assert_eq!(sid.waveform(2), 0x060);
@@ -106,13 +112,16 @@ fn noise_after_test_held(cycles: u32) -> u16 {
 }
 
 #[test]
-fn holding_test_long_enough_lets_the_cells_settle_high() {
-    assert_eq!(noise_after_test_held(0xFF), 0x010);
-    assert_eq!(noise_after_test_held(0x100), 0xFF0);
+fn holding_test_long_enough_lets_the_cells_settle_high_and_release_shifts_them() {
+    // The cells settle at the end of cycle $100; the latch shifts them a cycle later (VICE
+    // testprogs r46460 SID/resid-test noisetest).
+    assert_eq!(noise_after_test_held(0x100), 0x010);
+    // All ones shifted once (VICE testprogs r46460 SID/waveforms, waveform $80 reference).
+    assert_eq!(noise_after_test_held(0x101), 0xFE0);
 }
 
-/// One shift (phase 1 at cycle 17) with `control`, then noise alone through the second
-/// shift (phase 2 at cycle 50). PW $F00 keeps the pulse low.
+/// One shift (phase 1 at cycle 7) with `control`, then noise alone through the second
+/// shift (phase 2 at cycle 40). PW $F00 keeps the pulse low.
 fn noise_after_one_shift_with(control: u8) -> u16 {
     let mut sid = noise_voice3(Model::Mos8580);
     sid.write(V3 + PW_HI, 0x0F);
@@ -132,6 +141,6 @@ fn writeback_pulls_exactly_the_cells_the_selector_reads() {
 
 #[test]
 fn without_noise_selected_nothing_is_written_back() {
-    // Two plain shifts from all ones: zeros at bits 1 and 0.
-    assert_eq!(noise_after_one_shift_with(PULSE), 0xFE0);
+    // Two plain shifts from the power-on $7FFFFE: zeros at bits 2 to 0.
+    assert_eq!(noise_after_one_shift_with(PULSE), 0xFC0);
 }

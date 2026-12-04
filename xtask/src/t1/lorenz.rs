@@ -8,8 +8,9 @@ use sidra_cpu::{Cpu, Regs};
 use sidra_machine::IDLE_LOOP;
 use sidra_machine::cia::CiaModel;
 use sidra_machine::vic::Revision;
+use sidra_sid::Model;
 
-pub use super::{C64, NoSid};
+pub use super::C64;
 
 /// Cycles a single program may take: the slowest run about a minute on a PAL C64 (≈ 60M).
 pub const LIMIT: u64 = 200_000_000;
@@ -40,7 +41,13 @@ pub enum Verdict {
 /// the ANE constant of Lorenz's own C64, which his `trap` results record.
 pub fn boot(dir: &Path) -> Result<C64, String> {
     let cpu = Cpu::new(Regs::default()).with_ane_magic(0xEE);
-    super::boot(dir, cpu, CiaModel::Mos6526, Revision::Mos6569)
+    super::boot(
+        dir,
+        cpu,
+        CiaModel::Mos6526,
+        Revision::Mos6569,
+        Model::Mos6581,
+    )
 }
 
 /// Loads `prg` into a copy of `booted` as `LOAD"…",8` would, types `RUN`, and runs it until

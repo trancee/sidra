@@ -7,9 +7,22 @@ const V3: u8 = 14;
 const FREQ_HI: u8 = 1;
 const CONTROL: u8 = 4;
 
+const TEST: u8 = 0x08;
 const TRI: u8 = 0x10;
 const SAW: u8 = 0x20;
 const PULSE: u8 = 0x40;
+
+/// `sid` with all three accumulators zeroed by a one-cycle test pulse; they power on at $555555.
+fn zeroed(mut sid: Sid) -> Sid {
+    for voice in [0, 7, 14] {
+        sid.write(voice + CONTROL, TEST);
+    }
+    sid.clock(1);
+    for voice in [0, 7, 14] {
+        sid.write(voice + CONTROL, 0);
+    }
+    sid
+}
 
 /// Every 1-bit next to a 0 drops; bits further away don't feel it.
 const ADJACENT: Pulldown = Pulldown {
@@ -29,7 +42,7 @@ fn saw_f0f(control: u8) -> u16 {
         },
         ..MOS8580
     };
-    let mut sid = Sid::with_params(Model::Mos8580, &params);
+    let mut sid = zeroed(Sid::with_params(Model::Mos8580, &params));
     // PW 0 keeps the pulse high, so pulse+saw ANDs to the saw.
     sid.write(V3 + FREQ_HI, 0x10);
     sid.write(V3 + CONTROL, control);
@@ -56,7 +69,7 @@ fn waveform_0_holds_the_last_output_until_it_fades() {
         },
         ..MOS8580
     };
-    let mut sid = Sid::with_params(Model::Mos8580, &params);
+    let mut sid = zeroed(Sid::with_params(Model::Mos8580, &params));
     sid.write(V3 + FREQ_HI, 0x10);
     sid.write(V3 + CONTROL, SAW);
     sid.clock(0x123);
@@ -100,7 +113,7 @@ fn with_slots(control: u8, pulled: impl Fn(usize) -> bool) -> u16 {
         },
         ..MOS8580
     };
-    let mut sid = Sid::with_params(Model::Mos8580, &params);
+    let mut sid = zeroed(Sid::with_params(Model::Mos8580, &params));
     sid.write(V3 + FREQ_HI, 0x10);
     sid.write(V3 + CONTROL, control);
     sid.clock(0x7FF);
@@ -113,4 +126,15 @@ fn each_combination_uses_its_own_pull_down() {
         assert_eq!(with_slots(control, |slot| slot == n), 0, "{control:#x}");
         assert_eq!(with_slots(control, |slot| slot != n), and, "{control:#x}");
     }
+}
+
+/// VICE testprogs r46460 SID/ringmod README: `TriXOR = !Saw & ((!V3 & Ring) ^ bit23)`.
+#[test]
+fn a_selected_saw_stops_the_triangle_folding() {
+    let mut sid = zeroed(Sid::new(Model::Mos8580));
+    sid.write(V3 + FREQ_HI, 0x10);
+    sid.write(V3 + CONTROL, SAW | TRI);
+    sid.clock(0xA55);
+    // Saw $A55 AND the unfolded triangle $4AA.
+    assert_eq!(sid.waveform(2), 0x000);
 }

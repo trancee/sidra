@@ -13,6 +13,7 @@ const CATCH_UP_CHUNK: u64 = 0x1_0000;
 /// The machine's SIDs, clocked lazily through [`sidra_machine::Sid`]: every access first
 /// catches all chips up to the access cycle, so a write takes effect from the next cycle and a
 /// read sees the state before its cycle's update (OSC3 is sampled at φ2-low).
+#[derive(Clone)]
 pub struct SidBank {
     chips: Vec<Sid>,
     /// The cycle every chip has been clocked up to.

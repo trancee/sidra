@@ -51,6 +51,8 @@ pub(crate) struct Envelope {
     up_delayed: [bool; 2],
     /// The counter stops at $00 until the next gate on.
     frozen: bool,
+    /// Cycles left before a matched attack step lands.
+    pending_attack: Option<u8>,
 }
 
 impl Default for Envelope {
@@ -65,17 +67,18 @@ impl Default for Envelope {
             rate_delayed: Rate::Release,
             up_delayed: [false; 2],
             frozen: true,
+            pending_attack: None,
         }
     }
 }
 
 impl Envelope {
-    /// Runs one φ2 cycle with the voice's control, AD and SR registers.
-    pub(crate) fn clock(&mut self, control: u8, ad: u8, sr: u8) {
+    /// Runs one φ2 cycle with the voice's control, AD and SR registers; an attack step lands
+    /// `attack_delay` cycles after its prescaler match.
+    pub(crate) fn clock(&mut self, control: u8, ad: u8, sr: u8, attack_delay: u8) {
         let gate = control & 1 != 0;
         if gate != self.gate {
             self.up = gate;
-            self.frozen &= !gate;
         }
         self.gate = gate;
 
@@ -87,6 +90,16 @@ impl Envelope {
         };
         let up = self.up_delayed[1];
         self.up_delayed = [self.up, self.up_delayed[0]];
+        self.frozen &= !up;
+        match self.pending_attack {
+            Some(0) => {
+                // The direction is sampled when the step lands, not at the match.
+                self.pending_attack = None;
+                self.step(self.up, false);
+            }
+            Some(left) => self.pending_attack = Some(left - 1),
+            None => {}
+        }
 
         let nibble = match rate {
             Rate::Attack => ad >> 4,
@@ -104,7 +117,11 @@ impl Envelope {
             return;
         }
         self.divider = 0;
-        self.step(up, rate == Rate::Decay && self.counter == (sr >> 4) * 0x11);
+        if rate == Rate::Attack && attack_delay > 0 {
+            self.pending_attack = Some(attack_delay - 1);
+        } else {
+            self.step(up, rate == Rate::Decay && self.counter == (sr >> 4) * 0x11);
+        }
     }
 
     /// Moves the counter one step, unless frozen or held at the sustain level.

@@ -72,6 +72,8 @@ pub struct Params {
     pub waveform0_fade: Param<u32>,
     /// φ2 cycles the value left on the data bus survives before reading back as 0.
     pub bus_fade: Param<u32>,
+    /// φ2 cycles from a prescaler match to the attack step it triggers.
+    pub attack_step_delay: Param<u8>,
     pub combined: Combined,
 }
 
@@ -80,6 +82,13 @@ const WAVEFORM0_FADE: Param<u32> = Param {
     value: 2_955_744,
     provenance: Provenance::Documented,
     source: "VICE testprogs SID/osc3-wave0 README: OSC3 reads $00 ~3 s after waveform 0",
+};
+
+/// Release and decay steps land on the match cycle; attack steps need two more cycles.
+const ATTACK_STEP_DELAY: Param<u8> = Param {
+    value: 2,
+    provenance: Provenance::Fitted,
+    source: "fitted to VICE testprogs r46460 SID/env_test (env_test_ra_0000, env_test_adra_2)",
 };
 
 pub const MOS6581: Params = Params {
@@ -94,6 +103,7 @@ pub const MOS6581: Params = Params {
         provenance: Provenance::Documented,
         source: "VICE testprogs SID/bitfade README (delayfrq0): 6581 ~$1D00 cycles",
     },
+    attack_step_delay: ATTACK_STEP_DELAY,
     combined: COMBINED_AND_ONLY,
 };
 
@@ -109,6 +119,7 @@ pub const MOS8580: Params = Params {
         provenance: Provenance::Documented,
         source: "VICE testprogs SID/bitfade README (delayfrq0): 8580R5 ~$7A000 (another run ~$108000)",
     },
+    attack_step_delay: ATTACK_STEP_DELAY,
     combined: COMBINED_AND_ONLY,
 };
 
