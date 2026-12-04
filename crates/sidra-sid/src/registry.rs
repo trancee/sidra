@@ -25,6 +25,24 @@ pub struct Param<T> {
     pub source: &'static str,
 }
 
+/// One registry value's name, provenance and citation, for listing (spec §3.10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub name: &'static str,
+    pub provenance: Provenance,
+    pub source: &'static str,
+}
+
+impl<T> Param<T> {
+    const fn entry(&self, name: &'static str) -> Entry {
+        Entry {
+            name,
+            provenance: self.provenance,
+            source: self.source,
+        }
+    }
+}
+
 /// Neighbour-bit pull-down in a combined waveform. A 1-bit of the AND drops to 0 when the
 /// summed weight of the 0-bits around it reaches `threshold`. A 0-bit `d` places away weighs
 /// `strength · falloff^(d−1)`.
@@ -130,5 +148,19 @@ impl Params {
             Model::Mos6581 => &MOS6581,
             Model::Mos8580 => &MOS8580,
         }
+    }
+
+    /// Every value of the set, by field name.
+    pub const fn entries(&self) -> [Entry; 8] {
+        [
+            self.noise_settle.entry("noise_settle"),
+            self.waveform0_fade.entry("waveform0_fade"),
+            self.bus_fade.entry("bus_fade"),
+            self.attack_step_delay.entry("attack_step_delay"),
+            self.combined.saw_tri.entry("combined.saw_tri"),
+            self.combined.pulse_tri.entry("combined.pulse_tri"),
+            self.combined.pulse_saw.entry("combined.pulse_saw"),
+            self.combined.pulse_saw_tri.entry("combined.pulse_saw_tri"),
+        ]
     }
 }

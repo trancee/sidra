@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 type Check = fn(&Path) -> Result<(), String>;
 
-const USAGE: &str = "usage: cargo xtask <check-toolchain|check-core|check-licenses|check|quality|oracles|spread <rerun|record|check>|verify [t0|t1|t2|browser]|fit [--check]>";
+const USAGE: &str = "usage: cargo xtask <check-toolchain|check-core|check-licenses|check-determinism|check|quality|oracles|spread <rerun|record|check>|verify [t0|t1|t2|browser]|params --provisional|fit [--check]>";
 
 fn quality(root: &Path) -> Result<(), String> {
     xtask::check_quality(root, &xtask::CORE_CRATES)
@@ -64,6 +64,7 @@ fn main() -> ExitCode {
         ("check-toolchain", xtask::check_toolchain),
         ("check-core", xtask::check_core),
         ("check-licenses", xtask::check_licenses),
+        ("check-determinism", xtask::determinism::check_determinism),
         ("quality", quality),
         ("oracles", xtask::oracles::install),
         ("spread", spread),
@@ -71,6 +72,12 @@ fn main() -> ExitCode {
     let command = std::env::args().nth(1).unwrap_or_default();
     match command.as_str() {
         "verify" => return verify(root),
+        "params" if std::env::args().nth(2).as_deref() == Some("--provisional") => {
+            for line in xtask::params::provisional() {
+                println!("{line}");
+            }
+            return ExitCode::SUCCESS;
+        }
         "fit" => {
             println!("fit: not implemented until M5");
             return ExitCode::SUCCESS;
