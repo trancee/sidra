@@ -503,6 +503,60 @@ fn init_starts_where_vsids_driver_starts_it_in_the_frame() {
     }
 }
 
+/// The raster line song 1's init at `init` reads `wait` cycles in, with play at `play` (0: none).
+fn line_with(standard: Standard, init: u16, play: u16, wait: u16) -> u8 {
+    let load = if play == 0 { init } else { init.min(play) };
+    let mut code = vec![0; usize::from(init.max(play) - load) + 0x81];
+    let at = usize::from(init - load);
+    let body = raster_after(wait);
+    code[at..at + body.len()].copy_from_slice(&body);
+    if play != 0 {
+        code[usize::from(play - load)] = 0x60;
+    }
+    let mut m = booted(standard);
+    m.start_psid(
+        &SidFile::parse(&tune(load, init, play, 1, &code)).unwrap(),
+        1,
+        standard,
+    )
+    .unwrap();
+    m.run(2 * u64::from(vic::Revision::from(standard).cycles_per_frame()));
+    m.ram()[0xF0]
+}
+
+/// How many cycles earlier than with init at $1000 and play at $1100 vsid's driver calls song 1's
+/// init, measured with VICE 3.10: it banks in init's and play's memory configurations first.
+const VSID_INIT_BANKS: [(Standard, u16, u16, u16); 12] = [
+    (Standard::Pal, 0x1000, 0, 60),
+    (Standard::Pal, 0xA000, 0, 61),
+    (Standard::Pal, 0xE000, 0, 72),
+    (Standard::Pal, 0x1000, 0xA100, 2),
+    (Standard::Pal, 0x1000, 0xD100, 7),
+    (Standard::Pal, 0x1000, 0xE100, 13),
+    (Standard::Pal, 0xA000, 0x1100, 1),
+    (Standard::Pal, 0xA000, 0xA100, 2),
+    (Standard::Pal, 0xE000, 0x1100, 12),
+    (Standard::Pal, 0xE000, 0xE100, 24),
+    (Standard::Ntsc, 0xE000, 0, 72),
+    (Standard::Ntsc, 0xE000, 0x1100, 12),
+];
+
+#[test]
+fn init_starts_earlier_the_more_banking_init_and_play_need() {
+    for (standard, init, play, earlier) in VSID_INIT_BANKS {
+        let (wait, line) = match standard {
+            Standard::Pal => (59 + earlier, 9),
+            Standard::Ntsc => (16 + earlier, 8),
+        };
+        let seen = [wait - 1, wait].map(|wait| line_with(standard, init, play, wait));
+        assert_eq!(
+            seen,
+            [line, line + 1],
+            "{standard:?} init {init:04X} play {play:04X}"
+        );
+    }
+}
+
 #[test]
 fn init_starts_at_the_same_cycle_whenever_the_driver_takes_over() {
     // The stub's idle loop is a 3-cycle JMP: 21 instructions cover every phase of the 7-cycle

@@ -198,17 +198,34 @@ const SYNC_LINE: u8 = 2;
 
 /// How many cycles after the start of [`SYNC_LINE`] vsid's driver fetches init's first opcode
 /// for `song` (measured with VICE 3.10). It walks the speed word one bit per song up to 32,
-/// taking longer on whole bytes and on a CIA song.
-fn vsid_init_cycle(standard: Standard, song: u16, speed: Speed) -> u32 {
-    let shifts = u32::from(song.min(32)) - 1;
-    let lag =
-        10 * shifts + 3 * (shifts / 8) + 4 * u32::from(speed == Speed::Cia) + u32::from(song > 32);
-    lag + match standard {
+/// taking longer on whole bytes and on a CIA song; a tune without play skips the walk. Init
+/// starts earlier the more banking init's and play's memory configurations need.
+fn vsid_init_cycle(standard: Standard, song: u16, speed: Speed, init: u16, play: u16) -> u32 {
+    let cost = |addr| match bank(addr) {
+        0x37 => 0,
+        0x36 => 1,
+        0x34 => 6,
+        _ => 12,
+    };
+    let (lag, early) = if play == 0 {
+        (0, 60)
+    } else {
+        let shifts = u32::from(song.min(32)) - 1;
+        (
+            10 * shifts
+                + 3 * (shifts / 8)
+                + 4 * u32::from(speed == Speed::Cia)
+                + u32::from(song > 32),
+            cost(play) + u32::from(bank(init) == 0x37 && bank(play) != 0x37),
+        )
+    };
+    let start = match standard {
         // Line 9, cycle 1.
         Standard::Pal => 7 * 63 + 1,
         // Line 8, cycle 46.
         Standard::Ntsc => 6 * 65 + 46,
-    }
+    };
+    start + lag - early - cost(init)
 }
 
 /// Cycles from the RAM IRQ entry to `JSR play` and from play's return to the `PLA`s that
@@ -424,7 +441,7 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
             Standard::Ntsc => 65,
         });
         let lead = 6 + TIMER_LEAD + ack_cycles(cia) + 17;
-        asm.pad(vsid_init_cycle(standard, song, tune.speed(song)) - synced - lead);
+        asm.pad(vsid_init_cycle(standard, song, tune.speed(song), init, play) - synced - lead);
         asm.lda_imm(0x11);
         asm.abs(STA, CIA1_CRA);
         asm.pad(TIMER_LEAD);

@@ -300,7 +300,7 @@ Sources: [PSID driver timing contract](issues/14-psid-driver-timing-contract.md)
   - Set `$01` from the init address.
   - There is no timeout.
   - Arm the play interrupt before init (HVSC v5): its source is enabled and acknowledged just before `JSR init`. An interrupt that comes due during init is served right after init returns, and an init that clears I gets play calls while it runs.
-  - **Frame position:** init's first opcode fetch is where `vsid`'s is: PAL line 9, cycle 1; NTSC line 8, cycle 46, plus a lag of `10k + 3⌊k/8⌋ + 4·[CIA speed] + [song > 32]` cycles, with k = min(song, 32) − 1. In CIA mode, timer A starts 44 cycles before the acknowledge, so its phase against init is `vsid`'s.
+  - **Frame position:** init's first opcode fetch is where `vsid`'s is: PAL line 9, cycle 1; NTSC line 8, cycle 46, plus a lag of `10k + 3⌊k/8⌋ + 4·[CIA speed] + [song > 32]` cycles, with k = min(song, 32) − 1, minus the banking cost of init's memory configuration (`$37` 0, `$36` 1, `$34` 6, `$35` 12 cycles). If play ≠ 0, also subtract play's banking cost, plus 1 more if init's configuration is `$37` and play's isn't. If play = 0, drop the lag and start 60 cycles earlier. The costs are the same on PAL and NTSC. In CIA mode, timer A starts 44 cycles before the acknowledge, so its phase against init is `vsid`'s.
   - `vsid` writes `$D418` = `$0F` before init. The driver doesn't, and T0 skips that write.
   - After init returns, if play ≠ 0, set `$01` = `$35` and idle in a `JMP` loop with I clear. If play = 0, clear I and leave `$01` as init left it.
   - Output from init itself (such as digis) MUST still be rendered.
