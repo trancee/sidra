@@ -58,7 +58,7 @@ const FORBIDDEN_METHODS: [&str; 22] = [
 /// The one file allowed to implement them.
 const MATH_MODULE: &str = "sidra-sid/src/math.rs";
 
-fn rust_files(dir: &Path, files: &mut Vec<std::path::PathBuf>) {
+pub(crate) fn rust_files(dir: &Path, files: &mut Vec<std::path::PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

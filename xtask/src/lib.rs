@@ -6,6 +6,7 @@ pub mod fit;
 pub mod oracles;
 pub mod params;
 pub mod spread;
+pub mod structure;
 pub mod t0;
 pub mod t1;
 pub mod verify;

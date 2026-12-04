@@ -1,0 +1,269 @@
+//! The filter's response to noise on voice 3, seen through `Sid::output` (spec §3.10).
+
+use std::f64::consts::PI;
+
+use sidra_sid::{Model, Sid};
+
+const V3: u8 = 14;
+const FREQ_HI: u8 = 1;
+const CONTROL: u8 = 4;
+const SR: u8 = 6;
+const FC_LO: u8 = 0x15;
+const FC_HI: u8 = 0x16;
+const RES_FILT: u8 = 0x17;
+const MODE_VOL: u8 = 0x18;
+
+const LP: u8 = 0x10;
+const BP: u8 = 0x20;
+const HP: u8 = 0x40;
+/// PAL φ2, the output's sample rate.
+const RATE: f64 = 985_248.0;
+const SEGMENT: usize = 4096;
+
+/// In-place radix-2 FFT of `re`/`im`.
+fn fft(re: &mut [f64], im: &mut [f64]) {
+    let n = re.len();
+    let mut j = 0;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j |= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    let mut len = 2;
+    while len <= n {
+        let (wr, wi) = (
+            (-2.0 * PI / len as f64).cos(),
+            (-2.0 * PI / len as f64).sin(),
+        );
+        for start in (0..n).step_by(len) {
+            let (mut cr, mut ci) = (1.0, 0.0);
+            for k in 0..len / 2 {
+                let (a, b) = (start + k, start + k + len / 2);
+                let (tr, ti) = (re[b] * cr - im[b] * ci, re[b] * ci + im[b] * cr);
+                (re[b], im[b]) = (re[a] - tr, im[a] - ti);
+                re[a] += tr;
+                im[a] += ti;
+                (cr, ci) = (cr * wr - ci * wi, cr * wi + ci * wr);
+            }
+        }
+        len <<= 1;
+    }
+}
+
+/// Welch power spectrum of `x`: Hann-windowed half-overlapping segments, averaged.
+fn spectrum(x: &[f64]) -> Vec<f64> {
+    let mut power = vec![0.0; SEGMENT / 2];
+    for seg in x.windows(SEGMENT).step_by(SEGMENT / 2) {
+        let mean = seg.iter().sum::<f64>() / SEGMENT as f64;
+        let mut re: Vec<f64> = (0..SEGMENT)
+            .map(|i| (seg[i] - mean) * (0.5 - 0.5 * (2.0 * PI * i as f64 / SEGMENT as f64).cos()))
+            .collect();
+        let mut im = vec![0.0; SEGMENT];
+        fft(&mut re, &mut im);
+        for (p, (r, i)) in power.iter_mut().zip(re.iter().zip(&im)) {
+            *p += r * r + i * i;
+        }
+    }
+    power
+}
+
+/// The mean power in dB between `lo` and `hi` Hz.
+fn band(power: &[f64], lo: f64, hi: f64) -> f64 {
+    let bin = RATE / SEGMENT as f64;
+    let bins = &power[(lo / bin) as usize..=(hi / bin) as usize];
+    10.0 * (bins.iter().sum::<f64>() / bins.len() as f64).log10()
+}
+
+/// The output's power spectrum with noise on voice 3, after the filter settles.
+fn noise(model: Model, fc: u16, res_filt: u8, mode: u8) -> Vec<f64> {
+    let mut sid = Sid::new(model);
+    sid.write(FC_LO, (fc & 7) as u8);
+    sid.write(FC_HI, (fc >> 3) as u8);
+    sid.write(RES_FILT, res_filt);
+    sid.write(MODE_VOL, mode | 0x0F);
+    sid.write(V3 + SR, 0xF0);
+    sid.write(V3 + FREQ_HI, 0xFF);
+    sid.write(V3 + CONTROL, 0x81);
+    sid.clock(50_000);
+    let samples: Vec<f64> = (0..1 << 16)
+        .map(|_| {
+            sid.clock(1);
+            f64::from(sid.output())
+        })
+        .collect();
+    spectrum(&samples)
+}
+
+/// Lows (150–400 Hz) over highs (6–12 kHz) in dB, relative to unfiltered noise.
+fn tilt(model: Model, fc: u16, res_filt: u8, mode: u8) -> f64 {
+    let tilt = |p: &[f64]| band(p, 150.0, 400.0) - band(p, 6000.0, 12_000.0);
+    tilt(&noise(model, fc, res_filt, mode)) - tilt(&noise(model, fc, 0, 0))
+}
+
+/// Both models, each with a cutoff code low in its range (6581 ~1.6 kHz, 8580 ~1.5 kHz).
+const MODELS: [(Model, u16); 2] = [(Model::Mos6581, 512), (Model::Mos8580, 256)];
+/// Both models, each with a cutoff code mid-range (6581 ~4.3 kHz, 8580 ~3 kHz).
+const MID: [(Model, u16); 2] = [(Model::Mos6581, 1024), (Model::Mos8580, 512)];
+
+#[test]
+fn the_low_pass_output_passes_lows_and_cuts_highs() {
+    for (model, fc) in MODELS {
+        let tilt = tilt(model, fc, 0x04, LP);
+
+        assert!(tilt > 20.0, "{model:?} {tilt}");
+    }
+}
+
+#[test]
+fn the_high_pass_output_passes_highs_and_cuts_lows() {
+    for (model, fc) in MODELS {
+        let tilt = tilt(model, fc, 0x04, HP);
+
+        assert!(tilt < -15.0, "{model:?} {tilt}");
+    }
+}
+
+#[test]
+fn the_band_pass_output_peaks_between_lows_and_highs() {
+    for (model, fc) in MID {
+        let p = noise(model, fc, 0x04, BP);
+        let flat = noise(model, fc, 0, 0);
+        let gain = |lo, hi| band(&p, lo, hi) - band(&flat, lo, hi);
+
+        let (low, mid, high) = (
+            gain(150.0, 400.0),
+            gain(2000.0, 6000.0),
+            gain(30_000.0, 60_000.0),
+        );
+
+        assert!(
+            mid > low + 10.0 && mid > high + 10.0,
+            "{model:?} {low} {mid} {high}"
+        );
+    }
+}
+
+#[test]
+fn a_higher_cutoff_lets_more_highs_through_the_low_pass() {
+    for model in [Model::Mos6581, Model::Mos8580] {
+        let highs = |fc| band(&noise(model, fc, 0x04, LP), 6000.0, 12_000.0);
+
+        let (low, high) = (highs(256), highs(2047));
+
+        assert!(high > low + 10.0, "{model:?} {low} {high}");
+    }
+}
+
+#[test]
+fn resonance_raises_the_band_pass_peak() {
+    for (model, fc) in MID {
+        let peak = |res: u8| {
+            let p = noise(model, fc, res << 4 | 0x04, BP);
+            band(&p, 2000.0, 6000.0)
+        };
+
+        let (flat, resonant) = (peak(0), peak(15));
+
+        assert!(resonant > flat + 6.0, "{model:?} {flat} {resonant}");
+    }
+}
+
+#[test]
+fn unfiltered_voices_bypass_the_filter() {
+    for model in [Model::Mos6581, Model::Mos8580] {
+        let tilt = tilt(model, 0, 0x00, LP);
+
+        assert!(tilt.abs() < 1.0, "{model:?} {tilt}");
+    }
+}
+
+/// The output after voice 3 is held at full scale (pulse held high by the test bit, envelope
+/// $FF) or left silent, routed by `res_filt` and `mode_vol`, once the filter settles.
+fn steady(model: Model, full: bool, res_filt: u8, mode_vol: u8) -> f32 {
+    steady_at(model, 0x400, full, res_filt, mode_vol)
+}
+
+fn steady_at(model: Model, fc: u16, full: bool, res_filt: u8, mode_vol: u8) -> f32 {
+    let mut sid = Sid::new(model);
+    sid.write(FC_LO, (fc & 7) as u8);
+    sid.write(FC_HI, (fc >> 3) as u8);
+    sid.write(RES_FILT, res_filt);
+    sid.write(MODE_VOL, mode_vol);
+    if full {
+        sid.write(V3 + SR, 0xF0);
+        sid.write(V3 + CONTROL, 0x49);
+    }
+    sid.clock(50_000);
+    sid.output()
+}
+
+/// The die's summer and two integrators each invert, so the low pass passes DC inverted:
+/// a full-scale voice raises the output around the filter but lowers it through the filter.
+#[test]
+fn the_low_pass_inverts_a_full_scale_voice_relative_to_the_direct_path() {
+    for model in [Model::Mos6581, Model::Mos8580] {
+        let rise = |res_filt, mode_vol| {
+            steady(model, true, res_filt, mode_vol) - steady(model, false, res_filt, mode_vol)
+        };
+
+        let (direct, filtered) = (rise(0x00, 0x0F), rise(0x04, 0x1F));
+
+        assert!(
+            direct > 0.2 && filtered < -0.2,
+            "{model:?} {direct} {filtered}"
+        );
+    }
+}
+
+/// Volume scales the 8580's output around its DC centre: silent voices still offset it.
+#[test]
+fn the_8580_volume_scales_the_output_around_its_centre() {
+    let level = |vol| steady(Model::Mos8580, false, 0x00, vol);
+
+    let (v0, v5, v15) = (level(0x00), level(0x05), level(0x0F));
+
+    assert!((v0 - 4.5).abs() < 1e-6, "{v0}");
+    // Three silent voices at the 5 V voice zero, 0.5 V above the centre.
+    assert!((v15 - v0 - 1.5).abs() < 1e-6, "{v0} {v15}");
+    assert!(
+        ((v15 - v0) / (v5 - v0) - 3.0).abs() < 1e-4,
+        "{v0} {v5} {v15}"
+    );
+}
+
+/// The mixer and volume amps have no memory: after a volume write the output settles within
+/// the cycle.
+#[test]
+fn the_6581_output_settles_within_a_cycle_of_a_volume_write() {
+    let mut sid = Sid::new(Model::Mos6581);
+    sid.write(MODE_VOL, 0x0F);
+    sid.clock(1000);
+    sid.write(MODE_VOL, 0x00);
+    sid.clock(1);
+    let first = sid.output();
+    sid.clock(100);
+
+    assert!(
+        (sid.output() - first).abs() < 1e-4,
+        "{first} {}",
+        sid.output()
+    );
+}
+
+/// The integrators settle where they draw no current, their input equal to their node
+/// voltage, so the low pass's DC level doesn't depend on how strongly FC drives the VCRs.
+#[test]
+fn the_6581_low_pass_dc_level_is_independent_of_the_cutoff() {
+    let dc = |fc| steady_at(Model::Mos6581, fc, true, 0x04, 0x1F);
+
+    let (low, high) = (dc(0x010), dc(0x7F0));
+
+    assert!((low - high).abs() < 1e-3, "{low} {high}");
+}

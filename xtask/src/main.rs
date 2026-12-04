@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 type Check = fn(&Path) -> Result<(), String>;
 
-const USAGE: &str = "usage: cargo xtask <check-toolchain|check-core|check-licenses|check-determinism|check|quality|oracles|spread <rerun|record|check>|verify [t0|t1|t2|browser]|params --provisional|fit [--check]>";
+const USAGE: &str = "usage: cargo xtask <check-toolchain|check-core|check-licenses|check-determinism|check-structure|check|quality|oracles|spread <rerun|record|check>|verify [t0|t1|t2|browser]|params --provisional|fit [--check]>";
 
 fn quality(root: &Path) -> Result<(), String> {
     xtask::check_quality(root, &xtask::CORE_CRATES)
@@ -65,6 +65,7 @@ fn main() -> ExitCode {
         ("check-core", xtask::check_core),
         ("check-licenses", xtask::check_licenses),
         ("check-determinism", xtask::determinism::check_determinism),
+        ("check-structure", xtask::structure::check_structure),
         ("quality", quality),
         ("oracles", xtask::oracles::install),
         ("spread", spread),

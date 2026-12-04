@@ -1,0 +1,319 @@
+//! The filter, mixer and volume stage, stepped once per φ2 cycle in volts (spec §3.10).
+//!
+//! The per-cycle step runs on table lookups and arithmetic alone; `tables` builds the tables
+//! from `crate::math` at construction (`cargo xtask check-structure`).
+
+mod tables;
+
+use alloc::boxed::Box;
+use alloc::vec::Vec;
+
+use crate::registry::{Filter as Params, Resistors};
+
+/// The φ2 period of a PAL C64, in seconds.
+const DT: f64 = 1.0 / 985_248.0;
+
+/// `$D418` bits 4–6 select the LP, BP and HP outputs; bit 7 disconnects unfiltered voice 3.
+const LP: u8 = 0x10;
+const BP: u8 = 0x20;
+const HP: u8 = 0x40;
+const VOICE3_OFF: u8 = 0x80;
+
+/// A function sampled on a uniform grid, interpolated linearly and clamped at both ends.
+#[derive(Clone, Debug)]
+pub(crate) struct Table {
+    lo: f64,
+    scale: f64,
+    y: Vec<f64>,
+}
+
+impl Table {
+    fn at(&self, x: f64) -> f64 {
+        let last = self.y.len() - 1;
+        let p = ((x - self.lo) * self.scale).clamp(0.0, last as f64);
+        let i = (p as usize).min(last - 1);
+        let (y0, y1) = (self.y[i], self.y[i + 1]);
+        y0 + (y1 - y0) * (p - i as f64)
+    }
+}
+
+/// The NMOS inverter op-amp's transfer curve and its slope, by input voltage.
+#[derive(Clone, Debug)]
+struct Amp {
+    out: Table,
+    slope: Table,
+    centre: f64,
+    gain: f64,
+}
+
+impl Amp {
+    /// The input voltage of an inverter with feedback conductance `feedback` whose input node
+    /// also sums `inputs` (volts, siemens): two Newton steps from the linearised amp's solution.
+    fn solve(&self, inputs: &[(f64, f64)], feedback: f64) -> f64 {
+        let conductance: f64 = inputs.iter().map(|&(_, g)| g).sum();
+        let driven: f64 = inputs.iter().map(|&(v, g)| g * v).sum();
+        let (c, gain) = (self.centre, self.gain);
+        let mut vx =
+            (driven + feedback * c * (1.0 + gain)) / (conductance + feedback * (1.0 + gain));
+        for _ in 0..2 {
+            let f = driven - conductance * vx + feedback * (self.out.at(vx) - vx);
+            let df = -conductance + feedback * (self.slope.at(vx) - 1.0);
+            vx -= f / df;
+        }
+        vx
+    }
+}
+
+/// An inverter op-amp's input node and output.
+#[derive(Clone, Copy, Debug)]
+struct Node {
+    vx: f64,
+    out: f64,
+}
+
+/// An integrator: its capacitor voltage and its inverter's input and output.
+#[derive(Clone, Copy, Debug)]
+struct Integrator {
+    vc: f64,
+    node: Node,
+}
+
+/// The 6581's die-structured filter state (`registry::DieFilter`).
+#[derive(Clone, Debug)]
+pub(crate) struct Die {
+    amp: Amp,
+    /// `vx − A(vx)` inverted: an integrator's input voltage by its capacitor voltage.
+    integrator: Table,
+    /// The EKV interpolation function `ln²(1 + e^(u/2))` by normalised voltage `u`.
+    ekv: Table,
+    /// The VCR gate voltage from FC, by 11-bit cutoff.
+    vfc: Vec<f64>,
+    vcr_vt: f64,
+    vcr_n: f64,
+    vcr_ut: f64,
+    vcr_is: f64,
+    cap: f64,
+    /// The amp's self-biased centre, where EXT IN sits.
+    centre: f64,
+    r: Resistors,
+    res: Node,
+    hp: Node,
+    bp: Integrator,
+    lp: Integrator,
+    mix: Node,
+    vol: Node,
+}
+
+/// An ideal linear state-variable filter (`registry::Svf`).
+#[derive(Clone, Debug)]
+pub(crate) struct Linear {
+    /// The integrator coefficient 2πf/fs by 11-bit cutoff.
+    w: Vec<f64>,
+    /// The damping 1/Q by RES.
+    damping: [f64; 16],
+    centre: f64,
+    hp: f64,
+    bp: f64,
+    lp: f64,
+}
+
+/// One model's filter, mixer and volume stage.
+#[derive(Clone, Debug)]
+pub(crate) enum Filter {
+    Die(Box<Die>),
+    Linear(Linear),
+}
+
+/// The filter registers: cutoff, resonance and routing, and mode and volume.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Registers {
+    /// The 11-bit cutoff from `$D415/$D416`.
+    pub fc: u16,
+    /// `$D417`: RES (bits 4–7) and FILT1–3/EXT (bits 0–3).
+    pub res_filt: u8,
+    /// `$D418`: 3OFF, mode and volume.
+    pub mode_vol: u8,
+}
+
+impl Filter {
+    pub(crate) fn new(params: &Params) -> Self {
+        match params {
+            Params::Die(die) => Self::Die(Box::new(tables::die(die))),
+            Params::Linear(svf) => Self::Linear(tables::linear(&svf.value)),
+        }
+    }
+
+    /// One φ2 cycle with voice outputs `voices` (volts); returns the audio output in volts.
+    pub(crate) fn clock(&mut self, voices: [f64; 3], regs: Registers) -> f64 {
+        match self {
+            Self::Die(die) => die.clock(voices, regs),
+            Self::Linear(linear) => linear.clock(voices, regs),
+        }
+    }
+}
+
+/// Each voice (and EXT IN) to the filter or to the direct path, by `$D417` FILT bits; voice 3's
+/// direct path is cut by 3OFF.
+fn route(voices: [f64; 3], ext: f64, regs: Registers) -> ([Option<f64>; 4], [Option<f64>; 4]) {
+    let inputs = [voices[0], voices[1], voices[2], ext];
+    let filtered = core::array::from_fn(|i| (regs.res_filt >> i & 1 != 0).then_some(inputs[i]));
+    let direct = core::array::from_fn(|i| {
+        let cut = i == 2 && regs.mode_vol & VOICE3_OFF != 0;
+        (regs.res_filt >> i & 1 == 0 && !cut).then_some(inputs[i])
+    });
+    (filtered, direct)
+}
+
+/// Siemens of `kohm` kΩ.
+fn g(kohm: f64) -> f64 {
+    1.0 / (kohm * 1e3)
+}
+
+impl Die {
+    fn clock(&mut self, voices: [f64; 3], regs: Registers) -> f64 {
+        let r = self.r;
+        let (filtered, direct) = route(voices, self.centre, regs);
+
+        // Resonance: BP through the RES switches, which conduct on a 0 bit.
+        let res = regs.res_filt >> 4;
+        // Up to four direct inputs and three modes into the mixer.
+        let mut inputs = [(0.0, 0.0); 7];
+        let mut n = 0;
+        for (bit, &kohm) in r.res.iter().enumerate() {
+            if res >> bit & 1 == 0 {
+                inputs[n] = (self.bp.node.out, g(kohm));
+                n += 1;
+            }
+        }
+        self.res = self.node(&inputs[..n], g(r.res_feedback));
+
+        // HP summer: the filtered voices, LP and the resonance feedback.
+        n = 0;
+        for v in filtered.into_iter().flatten() {
+            inputs[n] = (v, g(r.voice));
+            n += 1;
+        }
+        inputs[n] = (self.lp.node.out, g(r.hp_lp));
+        inputs[n + 1] = (self.res.out, g(r.hp_res));
+        self.hp = self.node(&inputs[..n + 2], g(r.hp_feedback));
+
+        let vfc = self.vfc[usize::from(regs.fc)];
+        self.bp = self.integrate(self.bp, self.hp.out, vfc, r.bp_gate, r.bp_leak);
+        self.lp = self.integrate(self.lp, self.bp.node.out, vfc, r.lp_gate, r.lp_leak);
+
+        // Mixer: the direct voices and the selected filter outputs.
+        n = 0;
+        for v in direct.into_iter().flatten() {
+            inputs[n] = (v, g(r.direct));
+            n += 1;
+        }
+        for (mode, out) in [
+            (LP, self.lp.node.out),
+            (BP, self.bp.node.out),
+            (HP, self.hp.out),
+        ] {
+            if regs.mode_vol & mode != 0 {
+                inputs[n] = (out, g(r.mode));
+                n += 1;
+            }
+        }
+        self.mix = self.node(&inputs[..n], g(r.mix_feedback));
+
+        // Volume: the mixer output through the VOL switches, which conduct on a 1 bit.
+        n = 0;
+        for (bit, &kohm) in r.vol.iter().enumerate() {
+            if regs.mode_vol >> bit & 1 != 0 {
+                inputs[n] = (self.mix.out, g(kohm));
+                n += 1;
+            }
+        }
+        self.vol = self.node(&inputs[..n], g(r.vol_feedback));
+        self.vol.out
+    }
+
+    fn node(&self, inputs: &[(f64, f64)], feedback: f64) -> Node {
+        let vx = self.amp.solve(inputs, feedback);
+        Node {
+            vx,
+            out: self.amp.out.at(vx),
+        }
+    }
+
+    /// One integrator: the VCR (gate `(to FC, to input)` divider) and its leak resistor charge
+    /// the capacitor from input `vin`; the amp's input follows from the capacitor voltage.
+    fn integrate(
+        &self,
+        mut state: Integrator,
+        vin: f64,
+        vfc: f64,
+        gate: (f64, f64),
+        leak: f64,
+    ) -> Integrator {
+        let vx = state.node.vx;
+        let vg = (vfc * gate.1 + vin * gate.0) / (gate.0 + gate.1);
+        let vp = (vg - self.vcr_vt) / self.vcr_n;
+        let ut = self.vcr_ut;
+        let vcr = self.vcr_is * (self.ekv.at((vp - vx) / ut) - self.ekv.at((vp - vin) / ut));
+        let current = vcr + (vin - vx) * g(leak);
+        state.vc += current * DT / self.cap;
+        let vx = self.integrator.at(state.vc);
+        state.node = Node {
+            vx,
+            out: self.amp.out.at(vx),
+        };
+        state
+    }
+}
+
+impl Linear {
+    fn clock(&mut self, voices: [f64; 3], regs: Registers) -> f64 {
+        let (filtered, direct) = route(voices, self.centre, regs);
+        let ac = |v: Option<f64>| v.map_or(0.0, |v| v - self.centre);
+        // The summer inverts, as on the 6581 die.
+        let input: f64 = -filtered.into_iter().map(ac).sum::<f64>();
+        let w = self.w[usize::from(regs.fc)];
+        self.hp = input - self.lp - self.damping[usize::from(regs.res_filt >> 4)] * self.bp;
+        self.bp += w * self.hp;
+        self.lp += w * self.bp;
+        let mut mix: f64 = direct.into_iter().map(ac).sum();
+        for (mode, out) in [(LP, self.lp), (BP, self.bp), (HP, self.hp)] {
+            if regs.mode_vol & mode != 0 {
+                mix += out;
+            }
+        }
+        self.centre + mix * f64::from(regs.mode_vol & 0x0F) / 15.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::registry::DIE_6581_FILTER;
+
+    #[test]
+    fn a_table_interpolates_between_samples_and_clamps_at_both_ends() {
+        let square = tables::sample(0.0, 2.0, 3, |x| x * x);
+
+        let at = [-1.0, 0.5, 1.5, 2.0, 5.0].map(|x| square.at(x));
+
+        assert_eq!(at, [0.0, 0.5, 2.5, 4.0, 4.0]);
+    }
+
+    /// The amp's input node obeys KCL to 1 µV, even when the inputs drive it into saturation.
+    #[test]
+    fn the_amp_solve_meets_kcl_in_and_out_of_saturation() {
+        let amp = tables::die(&DIE_6581_FILTER).amp;
+        let feedback = g(330.0);
+        for inputs in [
+            [(5.0, g(233.67)), (6.5, g(233.67))],
+            [(0.5, g(10.0)), (0.0, g(10.0))],
+            [(11.5, g(10.0)), (12.0, g(10.0))],
+        ] {
+            let vx = amp.solve(&inputs, feedback);
+
+            let current: f64 = inputs.iter().map(|&(v, g)| g * (v - vx)).sum();
+            let residual = (current + feedback * (amp.out.at(vx) - vx)) / feedback;
+            assert!(residual.abs() < 1e-6, "{inputs:?} {vx} {residual}");
+        }
+    }
+}

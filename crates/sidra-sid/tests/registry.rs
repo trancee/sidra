@@ -27,3 +27,29 @@ fn the_6581_dacs_come_from_the_die_and_its_zero_level_from_documentation() {
     assert_eq!(provenance("dac.env"), Some(Provenance::Die));
     assert_eq!(provenance("voice_dc"), Some(Provenance::Documented));
 }
+
+#[test]
+fn the_6581_filter_resistors_come_from_the_die_and_its_fit_targets_are_placeholders() {
+    let entries = Params::of(Model::Mos6581).entries();
+    let provenance = |name: &str| {
+        entries
+            .iter()
+            .find(|e| e.name == name)
+            .map(|e| e.provenance)
+    };
+
+    assert_eq!(provenance("filter.resistors"), Some(Provenance::Die));
+    assert_eq!(provenance("filter.fc_dac"), Some(Provenance::Die));
+    assert_eq!(provenance("filter.cap"), Some(Provenance::Documented));
+    assert_eq!(provenance("filter.amp"), Some(Provenance::Placeholder));
+    assert_eq!(provenance("filter.vcr"), Some(Provenance::Placeholder));
+}
+
+#[test]
+fn the_8580_filter_is_a_placeholder() {
+    let entries = Params::of(Model::Mos8580).entries();
+
+    let svf = entries.iter().find(|e| e.name == "filter.svf");
+
+    assert_eq!(svf.map(|e| e.provenance), Some(Provenance::Placeholder));
+}

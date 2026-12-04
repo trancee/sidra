@@ -6,11 +6,13 @@ extern crate alloc;
 
 pub mod dac;
 mod envelope;
+mod filter;
 pub mod math;
 pub mod registry;
 
 use alloc::vec::Vec;
 use envelope::Envelope;
+use filter::Filter;
 use registry::{Params, Pulldown};
 
 /// The SID revision; they differ in filter, waveform and DAC behavior.
@@ -36,9 +38,6 @@ const NOISE: u8 = 0x80;
 const WAVEFORMS: u8 = 0xF0;
 /// The selectors whose lines interconnect in combination: triangle, saw and pulse.
 const TSP: u8 = 0x70;
-
-/// `$D418` bit 7: voice 3 disconnected from the mixer.
-const VOICE3_OFF: u8 = 0x80;
 
 /// The noise LFSR's power-on state: its cells float high.
 const LFSR_ONES: u32 = 0x7F_FFFF;
@@ -187,9 +186,10 @@ pub struct Sid {
     /// Normalised waveform (12-bit) and envelope (8-bit) DAC outputs by input code.
     wave_dac: Vec<f64>,
     env_dac: Vec<f64>,
-    /// `$D418`: 3OFF, filter mode and volume.
-    mode_vol: u8,
-    /// The mixer output after volume, in waveform-DAC full-scale units.
+    filter: Filter,
+    /// The filter, mode and volume registers (`$D415–$D418`).
+    filter_regs: filter::Registers,
+    /// The audio output after the last cycle, in volts.
     out: f64,
 }
 
@@ -216,7 +216,8 @@ impl Sid {
             pot_inputs: [None; 2],
             wave_dac: dac::table(&params.dac.wave.value, 12),
             env_dac: dac::table(&params.dac.env.value, 8),
-            mode_vol: 0,
+            filter: Filter::new(&params.filter),
+            filter_regs: filter::Registers::default(),
             out: 0.0,
         }
     }
@@ -224,8 +225,13 @@ impl Sid {
     /// Writes register `reg` (`$00–$1F`); it takes effect from the next cycle.
     pub fn write(&mut self, reg: u8, value: u8) {
         (self.bus, self.bus_age) = (value, 0);
-        if reg == 0x18 {
-            self.mode_vol = value;
+        let regs = &mut self.filter_regs;
+        match reg {
+            0x15 => regs.fc = regs.fc & !0x07 | u16::from(value & 0x07),
+            0x16 => regs.fc = regs.fc & 0x07 | u16::from(value) << 3,
+            0x17 => regs.res_filt = value,
+            0x18 => regs.mode_vol = value,
+            _ => {}
         }
         let (n, offset) = (usize::from(reg / 7), reg % 7);
         let Some(voice) = self.voices.get_mut(n) else {
@@ -353,28 +359,22 @@ impl Sid {
         self.pot_counter = (self.pot_counter + 1) % 0x200;
     }
 
-    /// The mixer and volume output after the last cycle.
+    /// The audio output after the last cycle, in volts, DC included.
     pub fn output(&self) -> f32 {
         self.out as f32
     }
 
-    /// Sums the voices' DAC outputs and applies the `$D418` volume. The envelope DAC's 0 bits
-    /// pull a voice to the waveform DAC's zero level, so a silent voice sits there.
-    fn mix(&self) -> f64 {
+    /// Runs the voices' DAC outputs through the filter, mixer and volume stage. The envelope
+    /// DAC's 0 bits pull a voice to the waveform DAC's zero level, so a silent voice sits there.
+    fn mix(&mut self) -> f64 {
         let zero = self.wave_dac[usize::from(self.params.voice_dc.value)];
-        let voices = if self.mode_vol & VOICE3_OFF != 0 {
-            2
-        } else {
-            3
-        };
-        let sum: f64 = (0..voices)
-            .map(|v| {
-                let wave = self.wave_dac[usize::from(self.waveform(v))];
-                let env = self.env_dac[usize::from(self.envelope(v))];
-                zero + (wave - zero) * env
-            })
-            .sum();
-        sum * f64::from(self.mode_vol & 0x0F) / 15.0
+        let volts = self.params.voice_volts.value;
+        let voices = core::array::from_fn(|v| {
+            let wave = self.wave_dac[usize::from(self.waveform(v))];
+            let env = self.env_dac[usize::from(self.envelope(v))];
+            volts.zero + volts.range * (wave - zero) * env
+        });
+        self.filter.clock(voices, self.filter_regs)
     }
 
     /// Voice `voice`'s (0–2) 8-bit envelope counter, the envelope DAC's input.
