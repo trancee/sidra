@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6813bb5681c63541e7374dad9e5eeafec7069658709918fc53d664528c311365 # shrinks to model = Mos6581, ops = [Write(24, 112), Clock(1)]

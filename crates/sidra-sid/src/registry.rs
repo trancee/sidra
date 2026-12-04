@@ -1,5 +1,8 @@
 //! Parameter registry: per-model constants, each tagged with its provenance and source.
 
+use alloc::vec;
+use alloc::vec::Vec;
+
 use crate::Model;
 
 /// Where a parameter's value comes from (spec §3.10).
@@ -97,6 +100,84 @@ pub struct Dac {
     pub env: Param<Ladder>,
 }
 
+/// A voice's output in volts: `zero + range · (wave − zero level) · envelope`, from the DAC
+/// tables' normalised levels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VoiceVolts {
+    pub zero: f64,
+    pub range: f64,
+}
+
+/// The NMOS inverter op-amp, `centre − swing · tanh(gain · (v − centre) / swing)`, in volts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Amp {
+    pub centre: f64,
+    pub gain: f64,
+    pub swing: f64,
+}
+
+/// The integrators' voltage-controlled resistor, an EKV-model NMOS transistor: threshold `vt`
+/// (V), transconductance `kp` (A/V²), slope factor `n` and thermal voltage `ut` (V).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Vcr {
+    pub vt: f64,
+    pub kp: f64,
+    pub n: f64,
+    pub ut: f64,
+}
+
+/// The 6581 filter's resistors, in kΩ. Gate dividers are (to FC, to the integrator input);
+/// `res` and `vol` are indexed by register bit (RES0–RES3, VOL0–VOL3).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Resistors {
+    pub voice: f64,
+    pub hp_feedback: f64,
+    pub hp_lp: f64,
+    pub hp_res: f64,
+    pub bp_leak: f64,
+    pub lp_leak: f64,
+    pub bp_gate: (f64, f64),
+    pub lp_gate: (f64, f64),
+    pub res: [f64; 4],
+    pub res_feedback: f64,
+    pub direct: f64,
+    pub mode: f64,
+    pub mix_feedback: f64,
+    pub vol: [f64; 4],
+    pub vol_feedback: f64,
+}
+
+/// The 6581's die-structured filter, mixer and volume amp.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DieFilter {
+    pub amp: Param<Amp>,
+    pub vcr: Param<Vcr>,
+    /// Integrator capacitors, in farads.
+    pub cap: Param<f64>,
+    /// The cutoff DAC, MSB tied high, driven between 0 V and `fc_volts`.
+    pub fc_dac: Param<Ladder>,
+    pub fc_volts: Param<f64>,
+    pub resistors: Param<Resistors>,
+}
+
+/// An ideal linear state-variable filter: cutoff (Hz) and Q interpolated linearly over FC and
+/// RES, around output DC `centre` (V).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Svf {
+    pub cutoff: (f64, f64),
+    pub q: (f64, f64),
+    pub centre: f64,
+}
+
+/// A model's filter, mixer and volume stage.
+// Registry values are `const` and `Copy`, so the die variant can't be boxed.
+#[expect(clippy::large_enum_variant)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Filter {
+    Die(DieFilter),
+    Linear(Param<Svf>),
+}
+
 /// The digital-part parameters of one SID model.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Params {
@@ -112,7 +193,21 @@ pub struct Params {
     pub dac: Dac,
     /// The waveform DAC input code whose level a voice at envelope 0 outputs.
     pub voice_dc: Param<u16>,
+    pub voice_volts: Param<VoiceVolts>,
+    pub filter: Filter,
 }
+
+const VOICE_VOLTS: Param<VoiceVolts> = Param {
+    value: VoiceVolts {
+        zero: 5.0,
+        range: 1.5,
+    },
+    provenance: Provenance::Documented,
+    source: "VICE testprogs SID/zerolevel README: a voice spans ~1.5 V above a ~5 V zero",
+};
+
+/// kΩ; the 6581R2 polygon (the schematic's author notes the values may contain errors).
+const DIE_6581: &str = "SID_schematics wiki, 6581 filter schematic (6581R2 die)";
 
 /// ~3 s at the PAL φ2 rate (985,248 Hz); the README doesn't name the model.
 const WAVEFORM0_FADE: Param<u32> = Param {
@@ -126,6 +221,72 @@ const ATTACK_STEP_DELAY: Param<u8> = Param {
     value: 2,
     provenance: Provenance::Fitted,
     source: "fitted to VICE testprogs r46460 SID/env_test (env_test_ra_0000, env_test_adra_2)",
+};
+
+/// The 6581's die filter, shared with the filter's in-crate unit tests.
+pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
+    amp: Param {
+        value: Amp {
+            centre: 6.0,
+            gain: 20.0,
+            swing: 4.5,
+        },
+        provenance: Provenance::Placeholder,
+        source: "centre: the schematic's ~6 V audio DC; gain and swing until fitted (M5)",
+    },
+    vcr: Param {
+        value: Vcr {
+            vt: 0.5,
+            kp: 15e-6,
+            n: 1.0,
+            ut: 0.026,
+        },
+        provenance: Provenance::Placeholder,
+        source: "tuned for a ~400 Hz-8.5 kHz cutoff span until fitted (M5)",
+    },
+    cap: Param {
+        value: 470e-12,
+        provenance: Provenance::Documented,
+        source: "SID_schematics wiki, 6581 filter schematic: C64 470 pF (datasheet 2200 pF)",
+    },
+    // 2R = leg + ~344 Ω driver; the LSB end is open like the voice DACs'.
+    fc_dac: Param {
+        value: Ladder {
+            r: 21.78,
+            two_r: 40.571 + 0.344,
+            terminated: false,
+        },
+        provenance: Provenance::Die,
+        source: DIE_6581,
+    },
+    fc_volts: Param {
+        value: 12.0,
+        provenance: Provenance::Documented,
+        source: "the 6581's 12 V VDD supply, which the FC DAC's drivers swing to",
+    },
+    // RES switches conduct on a 0 bit: the literal reading makes more RES damp more,
+    // contradicting the datasheet. Open question until fitted (M5).
+    resistors: Param {
+        value: Resistors {
+            voice: 328.79,
+            hp_feedback: 337.21,
+            hp_lp: 336.67,
+            hp_res: 366.02,
+            bp_leak: 1035.01,
+            lp_leak: 1011.52,
+            bp_gate: (43.571, 35.625),
+            lp_gate: (42.143, 40.174),
+            res: [273.79, 138.08, 65.886, 28.385],
+            res_feedback: 38.667,
+            direct: 233.67,
+            mode: 251.54,
+            mix_feedback: 330.05,
+            vol: [790.109, 404.67, 189.23, 100.83],
+            vol_feedback: 74.592,
+        },
+        provenance: Provenance::Die,
+        source: DIE_6581,
+    },
 };
 
 pub const MOS6581: Params = Params {
@@ -169,6 +330,8 @@ pub const MOS6581: Params = Params {
         provenance: Provenance::Documented,
         source: "VICE testprogs SID/zerolevel README: \"zero\" level 0x380 on a 6581R4AR",
     },
+    voice_volts: VOICE_VOLTS,
+    filter: Filter::Die(DIE_6581_FILTER),
 };
 
 pub const MOS8580: Params = Params {
@@ -210,6 +373,16 @@ pub const MOS8580: Params = Params {
         provenance: Provenance::Placeholder,
         source: "the ideal mid-scale zero until the 8580 is measured or fitted (M7)",
     },
+    voice_volts: VOICE_VOLTS,
+    filter: Filter::Linear(Param {
+        value: Svf {
+            cutoff: (30.0, 12_000.0),
+            q: (0.707, 8.0),
+            centre: 4.5,
+        },
+        provenance: Provenance::Placeholder,
+        source: "an ideal linear SVF until the 8580 filter is modelled (issue 63)",
+    }),
 };
 
 impl Params {
@@ -222,8 +395,8 @@ impl Params {
     }
 
     /// Every value of the set, by field name.
-    pub const fn entries(&self) -> [Entry; 11] {
-        [
+    pub fn entries(&self) -> Vec<Entry> {
+        let mut entries = vec![
             self.noise_settle.entry("noise_settle"),
             self.waveform0_fade.entry("waveform0_fade"),
             self.bus_fade.entry("bus_fade"),
@@ -235,6 +408,19 @@ impl Params {
             self.dac.wave.entry("dac.wave"),
             self.dac.env.entry("dac.env"),
             self.voice_dc.entry("voice_dc"),
-        ]
+            self.voice_volts.entry("voice_volts"),
+        ];
+        match &self.filter {
+            Filter::Die(die) => entries.extend([
+                die.amp.entry("filter.amp"),
+                die.vcr.entry("filter.vcr"),
+                die.cap.entry("filter.cap"),
+                die.fc_dac.entry("filter.fc_dac"),
+                die.fc_volts.entry("filter.fc_volts"),
+                die.resistors.entry("filter.resistors"),
+            ]),
+            Filter::Linear(svf) => entries.push(svf.entry("filter.svf")),
+        }
+        entries
     }
 }
