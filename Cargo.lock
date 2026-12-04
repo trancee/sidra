@@ -604,6 +604,9 @@ version = "0.0.0"
 [[package]]
 name = "sidra-sid"
 version = "0.0.0"
+dependencies = [
+ "proptest",
+]
 
 [[package]]
 name = "sidra-sidfile"
