@@ -9,6 +9,7 @@ pub mod spread;
 pub mod structure;
 pub mod t0;
 pub mod t1;
+pub mod t2;
 pub mod verify;
 
 use std::path::Path;

@@ -9,7 +9,8 @@ more samples per emulated second than reSID) -> cubic-spline time-warp of the te
 reference -> least-squares gain -> SNR, STFT log-spectral distance, per-voice envelope error.
 Run with .tools/venv/bin/python; reads .cache/t2/render and .cache/t2/corpus.csv, writes .cache/t2/metrics.csv,
 with --baseline the committed scripts/t2-calibrate/spread-{6581,8580,multisid}.csv, and with --out DIR the same
-three files into DIR (used by `cargo xtask spread rerun`). Prints per-group
+three files into DIR (used by `cargo xtask spread rerun`). With --sidra DIR --out CSV it scores sidra's renders in
+DIR instead and writes one row per subtune to CSV (used by `cargo xtask verify t2`). Prints per-group
 distributions and checks the issue-13 floors/medians against the reSID spread.
 """
 import csv
@@ -149,9 +150,10 @@ def fit_pair(args):
     return args, fit_warp(load(f"{prefix}-residfp-mix.wav"), load(path))
 
 
-def compare(prefix, test_engine, fit, test_suffix="", voices=0, prior=None):
+def compare(prefix, test_engine, fit, test_suffix="", voices=0, prior=None, test_prefix=None):
+    test_prefix = test_prefix or prefix
     ref = load(f"{prefix}-residfp-mix.wav")
-    test = load(f"{prefix}-{test_engine}-mix{test_suffix}.wav")
+    test = load(f"{test_prefix}-{test_engine}-mix{test_suffix}.wav")
     w = fit if fit[2] else fit_warp(ref, test, prior)
     r, t = align(ref, test, w)
     g = ls_gain(r, t)
@@ -161,7 +163,7 @@ def compare(prefix, test_engine, fit, test_suffix="", voices=0, prior=None):
         return row
     errs, act = [], []
     for v in range(1, voices + 1):
-        rv, tv = align(load(f"{prefix}-residfp-v{v}.wav"), load(f"{prefix}-{test_engine}-v{v}.wav"), w)
+        rv, tv = align(load(f"{prefix}-residfp-v{v}.wav"), load(f"{test_prefix}-{test_engine}-v{v}.wav"), w)
         e = env_err_db(rv, g * tv) or (0.0, 0.0)
         row[f"env_v{v}_db"] = round(e[0], 2)
         errs.append(e)
@@ -248,7 +250,36 @@ def write_csv(path, rows):
         w.writerows(rows)
 
 
+def sidra_fit(args):
+    prefix, test_prefix = args
+    return prefix, fit_warp(load(f"{prefix}-residfp-mix.wav"), load(f"{test_prefix}-sidra-mix.wav"))
+
+
+def sidra_row(args):
+    prefix, test_prefix, sids, fit, prior = args
+    tune, n = re.match(r"(.+)-(\d+)$", os.path.basename(prefix)).groups()
+    return {"tune": tune, "subtune": int(n), **compare(prefix, "sidra", fit, voices=3 * sids, prior=prior, test_prefix=test_prefix)}
+
+
+def sidra_main(test_dir, out):
+    """`--sidra DIR --out CSV`: sidra's mono renders `DIR/<tune>-<n>-sidra-{mix,v<k>}.wav` against the reSIDfp
+    references, one metrics row per subtune for `cargo xtask verify t2` to gate (spec §4.3)."""
+    corpus = {r["tune"]: r for r in csv.DictReader(open(os.path.join(ROOT, ".cache", "t2", "corpus.csv")))}
+    tests = sorted(glob.glob(os.path.join(test_dir, "*-sidra-mix.wav")))
+    pairs = [(os.path.join(RENDER, os.path.basename(t)[: -len("-sidra-mix.wav")]), t[: -len("-sidra-mix.wav")]) for t in tests]
+    with multiprocessing.Pool() as pool:
+        fits = dict(pool.map(sidra_fit, pairs))
+        drifts = [f[1] for f in fits.values() if f[2]]
+        prior = float(np.median(drifts)) if drifts else 0.0
+        sids = lambda p: int(corpus[re.match(r"(.+)-\d+$", os.path.basename(p)).group(1)]["sids"])
+        rows = pool.map(sidra_row, [(p, t, sids(p), fits[p], prior) for p, t in pairs])
+    rows.sort(key=lambda r: (r["tune"], r["subtune"]))
+    write_csv(out, rows)
+
+
 def main():
+    if "--sidra" in sys.argv:
+        return sidra_main(sys.argv[sys.argv.index("--sidra") + 1], sys.argv[sys.argv.index("--out") + 1])
     corpus = {r["tune"]: r for r in csv.DictReader(open(os.path.join(ROOT, ".cache", "t2", "corpus.csv")))}
     mixes = sorted(glob.glob(os.path.join(RENDER, "*-residfp-mix.wav")))
     if not mixes:

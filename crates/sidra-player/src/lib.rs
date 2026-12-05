@@ -69,6 +69,13 @@ impl SidBank {
         });
     }
 
+    /// Mutes or unmutes voice `voice` (0–2) of chip `chip`, if the bank has that chip.
+    pub fn set_muted(&mut self, chip: usize, voice: usize, muted: bool) {
+        if let Some(sid) = self.chips.get_mut(chip) {
+            sid.set_muted(voice, muted);
+        }
+    }
+
     /// Moves the oldest rendered frames into `out` (interleaved L, R) and returns how many;
     /// none before [`SidBank::start_audio`].
     pub fn take_frames(&mut self, out: &mut [f32]) -> usize {

@@ -129,3 +129,42 @@ fn a_filtered_ext_in_adds_no_signal() {
         assert!(spread(&mut sid, 10_000) < 1e-6, "{model:?}");
     }
 }
+
+/// Voice 1 plays a saw (gated when `gate`) at full sustain, and drives voice 2's sync and
+/// ring modulation; voice 2 plays a ring-modulated, synced triangle.
+fn voice_1_driving_voice_2(model: Model, gate: bool) -> Sid {
+    let mut sid = Sid::new(model);
+    sid.write(MODE_VOL, 0x0F);
+    sid.write(SR, 0xF0);
+    sid.write(FREQ_HI, 0x13);
+    sid.write(CONTROL, 0x20 | u8::from(gate));
+    sid.write(7 + SR, 0xF0);
+    sid.write(7 + FREQ_HI, 0x31);
+    sid.write(7 + CONTROL, 0x17);
+    sid
+}
+
+/// A muted voice is heard as if never gated, but its oscillator still syncs and
+/// ring-modulates its neighbour (sidplayfp's `-u`).
+#[test]
+fn a_muted_voice_sounds_like_one_never_gated_but_still_modulates() {
+    for model in [Model::Mos6581, Model::Mos8580] {
+        let mut muted = voice_1_driving_voice_2(model, true);
+        muted.set_muted(0, true);
+        let mut silent = voice_1_driving_voice_2(model, false);
+        for cycle in 0..20_000 {
+            muted.clock(1);
+            silent.clock(1);
+            assert_eq!(
+                muted.output().to_bits(),
+                silent.output().to_bits(),
+                "{model:?} at {cycle}"
+            );
+        }
+
+        muted.set_muted(0, false);
+        muted.clock(1);
+        silent.clock(1);
+        assert_ne!(muted.output(), silent.output(), "{model:?} unmuted");
+    }
+}

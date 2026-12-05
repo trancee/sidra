@@ -1,0 +1,372 @@
+//! T2: sidra's audio against the pinned reSIDfp renders, gated per subtune relative to the
+//! reSID-vs-reSIDfp spread (spec §4.3).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::spread::Row;
+
+/// `verification/t2-known.toml`: gates sidra fails until an issue is fixed.
+#[derive(Clone, Debug, Default)]
+pub struct List {
+    subtunes: BTreeMap<(String, String), String>,
+    medians: BTreeMap<String, String>,
+}
+
+impl List {
+    /// Parses `[[known]]` entries, each `tune` + `subtune` or `median` (a metric), plus `issue`.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let doc: toml::Table = text.parse().map_err(|e| format!("{e}"))?;
+        let mut list = Self::default();
+        let entries = doc.get("known").and_then(|e| e.as_array());
+        for (i, entry) in entries.into_iter().flatten().enumerate() {
+            let missing = |key: &str| format!("t2-known: known {}: missing `{key}`", i + 1);
+            let str_ = |key: &str| {
+                entry
+                    .get(key)
+                    .and_then(|v| v.as_str())
+                    .map(str::to_owned)
+                    .ok_or_else(|| missing(key))
+            };
+            if let Some(metric) = entry.get("median").and_then(|v| v.as_str()) {
+                list.medians.insert(metric.to_owned(), str_("issue")?);
+                continue;
+            }
+            let tune = str_("tune")?;
+            let subtune = entry
+                .get("subtune")
+                .and_then(|v| v.as_integer())
+                .ok_or_else(|| missing("subtune"))?;
+            list.subtunes
+                .insert((tune, subtune.to_string()), str_("issue")?);
+        }
+        Ok(list)
+    }
+}
+
+/// A metric that must be at least (`true`) or at most (`false`) a limit.
+struct Gate {
+    metric: &'static str,
+    at_least: bool,
+    /// How far past the subtune's spread sidra may be.
+    margin: f64,
+    /// The 6581 floor, the same for every subtune.
+    floor: f64,
+}
+
+const GATES: [Gate; 4] = [
+    Gate {
+        metric: "snr_db",
+        at_least: true,
+        margin: 3.0,
+        floor: 1.5,
+    },
+    Gate {
+        metric: "lsd_db",
+        at_least: false,
+        margin: 0.5,
+        floor: 5.4,
+    },
+    Gate {
+        metric: "env_act_max_db",
+        at_least: false,
+        margin: 1.0,
+        floor: 5.0,
+    },
+    Gate {
+        metric: "env_act_p95_max_db",
+        at_least: false,
+        margin: 2.0,
+        floor: 14.5,
+    },
+];
+
+/// The corpus medians: metric, at least (`true`) or at most, and the limit.
+const MEDIANS: [(&str, bool, f64); 2] = [("snr_db", true, 10.7), ("lsd_db", false, 2.75)];
+
+fn number(row: &Row, metric: &str) -> Result<f64, String> {
+    let value = row.get(metric).map_or("", String::as_str);
+    value.parse().map_err(|_| {
+        format!(
+            "{} #{}: {metric}={value:?} is not a number",
+            row["tune"], row["subtune"]
+        )
+    })
+}
+
+fn passes(at_least: bool, value: f64, limit: f64) -> bool {
+    if at_least {
+        value >= limit
+    } else {
+        value <= limit
+    }
+}
+
+fn op(at_least: bool) -> &'static str {
+    if at_least { "≥" } else { "≤" }
+}
+
+/// The gates `ours` misses, relative to `spread` and against the floors.
+fn misses(spread: &Row, ours: &Row) -> Result<Vec<String>, String> {
+    let mut misses = Vec::new();
+    for gate in &GATES {
+        let value = number(ours, gate.metric)?;
+        let sign = if gate.at_least { -1.0 } else { 1.0 };
+        let relative = number(spread, gate.metric)? + sign * gate.margin;
+        for (limit, what) in [(relative, "spread"), (gate.floor, "floor")] {
+            if !passes(gate.at_least, value, limit) {
+                misses.push(format!(
+                    "{} {value:.2} not {} {limit:.2} ({what})",
+                    gate.metric,
+                    op(gate.at_least)
+                ));
+            }
+        }
+    }
+    Ok(misses)
+}
+
+/// The verdict on one gate, given its misses and whether it is a known failure.
+fn verdict(misses: &[String], known: Option<&String>, ok: String) -> (bool, String) {
+    match (misses.is_empty(), known) {
+        (true, None) => (true, ok),
+        (true, Some(issue)) => (
+            false,
+            format!("passes; remove it from the known failures ({issue})"),
+        ),
+        (false, Some(issue)) => (
+            true,
+            format!("known failure ({issue}): {}", misses.join(", ")),
+        ),
+        (false, None) => (false, misses.join(", ")),
+    }
+}
+
+fn median(mut values: Vec<f64>) -> f64 {
+    values.sort_by(f64::total_cmp);
+    let n = values.len();
+    match n {
+        0 => f64::NAN,
+        _ if n % 2 == 1 => values[n / 2],
+        _ => (values[n / 2 - 1] + values[n / 2]) / 2.0,
+    }
+}
+
+/// Judges sidra's metrics `ours` against the non-degenerate PSID rows of `spread`: one line
+/// per gated subtune, then one per corpus median. The flag is false when any gate failed.
+pub fn judge(spread: &[Row], ours: &[Row], list: &List) -> Result<(Vec<String>, bool), String> {
+    let key = |row: &Row| (row["tune"].clone(), row["subtune"].clone());
+    let ours: BTreeMap<_, _> = ours.iter().map(|row| (key(row), row)).collect();
+    let gated = spread
+        .iter()
+        .filter(|row| row["format"] == "PSID" && row["degenerate"].is_empty());
+    let mut lines = Vec::new();
+    let mut passed = true;
+    let mut scored = Vec::new();
+    for row in gated {
+        let key = key(row);
+        let known = list.subtunes.get(&key);
+        let (ok, text) = match ours.get(&key) {
+            None => (false, "no metrics from sidra".to_owned()),
+            Some(our) => {
+                scored.push(*our);
+                let ok = format!(
+                    "snr {:.2} dB, lsd {:.2} dB: ok",
+                    number(our, "snr_db")?,
+                    number(our, "lsd_db")?
+                );
+                verdict(&misses(row, our)?, known, ok)
+            }
+        };
+        passed &= ok;
+        lines.push(format!("verify t2: {} #{}: {text}", key.0, key.1));
+    }
+    for (metric, at_least, limit) in MEDIANS {
+        let values = scored.iter().map(|row| number(row, metric));
+        let value = median(values.collect::<Result<_, _>>()?);
+        let line = format!("median {metric} {value:.2} not {} {limit}", op(at_least));
+        let misses = match passes(at_least, value, limit) {
+            true => vec![],
+            false => vec![line],
+        };
+        let ok = format!("median {metric} {value:.2}: ok");
+        let (ok, text) = verdict(&misses, list.medians.get(metric), ok);
+        passed &= ok;
+        let text = match text.contains("median") {
+            true => text,
+            false => format!("median {metric}: {text}"),
+        };
+        lines.push(format!("verify t2: {text}"));
+    }
+    Ok((lines, passed))
+}
+
+/// One render of a gated subtune: the mix, or a solo stem with every other voice muted.
+struct Render {
+    tune: PathBuf,
+    song: String,
+    /// The 1-based voices to mute.
+    mute: Vec<usize>,
+    /// `<tune>-<n>-sidra-<mix|v<k>>`.
+    name: String,
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The mix and solo stems of every subtune `judge` gates, with whether their reSIDfp
+/// references are all rendered.
+fn renders(root: &Path, spread: &[Row], corpus: &[Row]) -> Result<(Vec<Render>, bool), String> {
+    let corpus: BTreeMap<_, _> = corpus.iter().map(|r| (r["tune"].as_str(), r)).collect();
+    let reference = root.join(".cache/t2/render");
+    let mut renders = Vec::new();
+    let mut complete = true;
+    let gated = spread
+        .iter()
+        .filter(|row| row["format"] == "PSID" && row["degenerate"].is_empty());
+    for row in gated {
+        let (tune, song) = (&row["tune"], &row["subtune"]);
+        let entry = corpus
+            .get(tune.as_str())
+            .ok_or_else(|| format!("{tune}: not in .cache/t2/corpus.csv"))?;
+        let voices: usize = entry["sids"]
+            .parse::<usize>()
+            .map_err(|e| format!("{tune}: sids: {e}"))?
+            * 3;
+        let parts = std::iter::once(("mix".to_owned(), vec![])).chain((1..=voices).map(|v| {
+            let others = (1..=voices).filter(|&o| o != v).collect();
+            (format!("v{v}"), others)
+        }));
+        for (part, mute) in parts {
+            complete &= reference
+                .join(format!("{tune}-{song}-residfp-{part}.wav"))
+                .is_file();
+            renders.push(Render {
+                tune: root.join(&entry["path"]),
+                song: song.clone(),
+                mute,
+                name: format!("{tune}-{song}-sidra-{part}"),
+            });
+        }
+    }
+    Ok((renders, complete))
+}
+
+fn clear(dir: &Path, all: bool) -> Result<(), String> {
+    for entry in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if all || path.extension().is_some_and(|e| e == "part") {
+            std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Renders every render into `dir` with `sidra`, in parallel, each to a `.part` file renamed
+/// when complete.
+fn render_all(
+    root: &Path,
+    sidra: &Path,
+    dir: &Path,
+    renders: &[Render],
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    let next = Mutex::new(0);
+    let error = Mutex::new(None);
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let i = {
+                        let mut next = next.lock().unwrap();
+                        *next += 1;
+                        *next - 1
+                    };
+                    let Some(render) = renders.get(i) else { break };
+                    if cancel.load(Ordering::SeqCst) || error.lock().unwrap().is_some() {
+                        break;
+                    }
+                    let part = dir.join(format!("{}.part", render.name));
+                    let mut command = Command::new(sidra);
+                    command
+                        .arg("render")
+                        .arg(&render.tune)
+                        .args(["-s", &render.song, "--duration", &SECONDS.to_string()])
+                        .args(["--mono", "--roms"])
+                        .arg(root.join("files/ROM"))
+                        .arg("-o")
+                        .arg(&part)
+                        .stdin(Stdio::null());
+                    for voice in &render.mute {
+                        command.args(["--mute", &voice.to_string()]);
+                    }
+                    let done =
+                        crate::spread::run_cancellable(&mut command, cancel).and_then(|()| {
+                            let wav = dir.join(format!("{}.wav", render.name));
+                            std::fs::rename(&part, &wav)
+                                .map_err(|e| format!("{}: {e}", wav.display()))
+                        });
+                    if let Err(e) = done {
+                        error.lock().unwrap().get_or_insert(e);
+                    }
+                }
+            });
+        }
+    });
+    match error.into_inner().unwrap() {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
+}
+
+/// Seconds of each subtune compared, as in the references (spec §4.3).
+pub const SECONDS: u64 = 60;
+
+/// Renders every gated subtune of `scripts/t2-calibrate/spread-6581.csv` (mix and solo voice
+/// stems) with the `sidra` binary at `sidra` into `.cache/t2/sidra/`, renders any missing
+/// reSIDfp references with `render.sh`, scores them with `metrics.py --sidra` and judges the
+/// metrics against `verification/t2-known.toml`. Reports one line per subtune and median; the
+/// flag is false when any failed. Cancelling kills the running processes, removes partial
+/// renders and returns `Err("cancelled")`.
+pub fn run(root: &Path, sidra: &Path, cancel: &AtomicBool) -> Result<(Vec<String>, bool), String> {
+    let spread = crate::spread::parse(&read(&root.join("scripts/t2-calibrate/spread-6581.csv"))?)?;
+    let list = List::parse(&read(&root.join("verification/t2-known.toml"))?)?;
+    let python = root.join(".tools/venv/bin/python");
+    let corpus = root.join(".cache/t2/corpus.csv");
+    let mut work = if corpus.is_file() {
+        renders(root, &spread, &crate::spread::parse(&read(&corpus)?)?)?
+    } else {
+        (vec![], false)
+    };
+    if !work.1 {
+        let script = root.join("scripts/t2-calibrate/render.sh");
+        crate::spread::run_cancellable(Command::new(script).stdin(Stdio::null()), cancel)?;
+        work = renders(root, &spread, &crate::spread::parse(&read(&corpus)?)?)?;
+    }
+    let dir = root.join(".cache/t2/sidra");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    clear(&dir, true)?;
+    let rendered = render_all(root, sidra, &dir, &work.0, cancel);
+    if cancel.load(Ordering::SeqCst) {
+        clear(&dir, false)?;
+        return Err("cancelled".into());
+    }
+    rendered?;
+    let metrics = root.join(".cache/t2/sidra-metrics.csv");
+    crate::spread::run_cancellable(
+        Command::new(python)
+            .arg(root.join("scripts/t2-calibrate/metrics.py"))
+            .arg("--sidra")
+            .arg(&dir)
+            .arg("--out")
+            .arg(&metrics)
+            .stdin(Stdio::null()),
+        cancel,
+    )?;
+    judge(&spread, &crate::spread::parse(&read(&metrics)?)?, &list)
+}

@@ -89,6 +89,43 @@ fn one_sid_renders_the_same_interleaved_frames_to_both_channels() {
 }
 
 #[test]
+fn a_rising_saw_renders_as_a_rising_ramp_like_the_t2_reference() {
+    let mut player = player();
+    let mut out = vec![0.0; 2 * 9600];
+    player.render(&mut out);
+    // The T2 reference renders this saw (about 240 Hz) with 94 % of its 48 kHz steps rising.
+    let left: Vec<f32> = out.as_chunks::<2>().0[4800..]
+        .iter()
+        .map(|f| f[0])
+        .collect();
+    let rising = left.windows(2).filter(|w| w[1] > w[0]).count();
+    assert!(
+        rising * 10 > left.len() * 9,
+        "{rising} of {} rise",
+        left.len()
+    );
+}
+
+#[test]
+fn a_muted_voice_renders_silence_until_unmuted() {
+    let rms = |player: &mut Player| {
+        let mut out = vec![0.0; 2 * 4800];
+        player.render(&mut out);
+        let tail = &out[2 * 2400..];
+        let mean = tail.iter().sum::<f32>() / tail.len() as f32;
+        (tail.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / tail.len() as f32).sqrt()
+    };
+    let mut player = player();
+    player.set_muted(0, 0, true);
+    player.set_muted(1, 0, true); // no second chip: ignored
+    let muted = rms(&mut player);
+    player.set_muted(0, 0, false);
+    let unmuted = rms(&mut player);
+    // Muted, only the volume step's slow DC settling through the output high-pass remains.
+    assert!(muted * 10.0 < unmuted, "muted {muted}, unmuted {unmuted}");
+}
+
+#[test]
 fn a_song_the_tune_lacks_is_refused_and_leaves_no_tune_loaded() {
     let mut player = Player::new(roms(), Config::default());
     assert_eq!(
@@ -103,6 +140,7 @@ fn a_song_the_tune_lacks_is_refused_and_leaves_no_tune_loaded() {
 #[test]
 fn a_player_without_a_tune_renders_silence() {
     let mut player = Player::new(roms(), Config::default());
+    player.set_muted(0, 0, true);
     let mut out = [f32::NAN; 2 * 100];
     assert_eq!(player.render(&mut out), 100);
     assert_eq!(out, [0.0; 2 * 100]);

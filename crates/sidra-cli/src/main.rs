@@ -60,6 +60,13 @@ enum Command {
         /// Seconds of audio.
         #[arg(long, default_value = "180", value_parser = seconds)]
         duration: f64,
+        /// Mix down to one channel, (L+R)/2.
+        #[arg(long)]
+        mono: bool,
+        /// Mute voice N, repeatable: 1–3 on SID #1, 4–6 on SID #2, 7–9 on SID #3. A muted
+        /// voice still syncs and ring-modulates.
+        #[arg(long = "mute", value_name = "N")]
+        mute: Vec<usize>,
         /// The System ROM directory.
         #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
         roms: PathBuf,
@@ -162,8 +169,10 @@ fn main() -> ExitCode {
             o,
             song,
             duration,
+            mono,
+            mute,
             roms,
-        } => match run_render(&tune, song, duration, &roms) {
+        } => match run_render(&tune, song, duration, mono, &mute, &roms) {
             Ok(wav) => write_out(Some(o.as_path()).filter(|o| o.as_os_str() != "-"), &wav),
             Err(Failure { message, code }) => {
                 eprintln!("sidra: {message}");
@@ -286,11 +295,14 @@ const RATE: u32 = 48_000;
 /// Frames rendered per chunk.
 const CHUNK: usize = 4096;
 
-/// Renders `seconds` of `path`'s `song` as a 16-bit stereo WAV.
+/// Renders `seconds` of `path`'s `song` as a 16-bit WAV, stereo or `mono`, with the 1-based
+/// voices in `mute` muted.
 fn run_render(
     path: &Path,
     song: Option<u16>,
     seconds: f64,
+    mono: bool,
+    mute: &[usize],
     roms: &Path,
 ) -> Result<Vec<u8>, Failure> {
     let tune = SidFile::parse(&read(path).map_err(Failure::invalid)?)
@@ -306,8 +318,19 @@ fn run_render(
                 code: 1,
             },
         })?;
+    let voices = 3 * tune.chips.len();
+    for &n in mute {
+        if !(1..=voices).contains(&n) {
+            return Err(Failure {
+                message: format!("--mute {n}: the tune has voices 1–{voices}"),
+                code: 2,
+            });
+        }
+        player.set_muted((n - 1) / 3, (n - 1) % 3, true);
+    }
+    let channels = if mono { 1 } else { 2 };
     let spec = hound::WavSpec {
-        channels: 2,
+        channels,
         sample_rate: RATE,
         bits_per_sample: 16,
         sample_format: hound::SampleFormat::Int,
@@ -320,9 +343,14 @@ fn run_render(
     while left > 0 {
         let n = left.min(CHUNK);
         player.render_s16(&mut buffer[..2 * n]);
-        let mut samples = writer.get_i16_writer(2 * n as u32);
-        for &sample in &buffer[..2 * n] {
-            samples.write_sample(sample);
+        let mut samples = writer.get_i16_writer(u32::from(channels) * n as u32);
+        for &[l, r] in buffer[..2 * n].as_chunks::<2>().0 {
+            if mono {
+                samples.write_sample(((i32::from(l) + i32::from(r)) / 2) as i16);
+            } else {
+                samples.write_sample(l);
+                samples.write_sample(r);
+            }
         }
         samples.flush().map_err(wav_error)?;
         left -= n;

@@ -105,6 +105,17 @@ impl Player {
         frames
     }
 
+    /// Mutes or unmutes voice `voice` (0–2) of chip `chip` (0-based) in the loaded tune; the
+    /// voice's oscillator still syncs and ring-modulates (spec §3.14 `play` keys, T2 stems).
+    pub fn set_muted(&mut self, chip: usize, voice: usize, muted: bool) {
+        if let Some(session) = &mut self.session {
+            session
+                .machine_mut()
+                .sid_mut()
+                .set_muted(chip, voice, muted);
+        }
+    }
+
     /// Like [`Player::render`], quantised to 16 bits with the seeded TPDF dither.
     pub fn render_s16(&mut self, out: &mut [i16]) -> usize {
         let mut samples = alloc::vec![0.0; out.len()];

@@ -228,17 +228,14 @@ fn every_pending_tier_reports_a_skip_with_the_milestone_that_fills_it_in() {
 
     let pending: Vec<_> = verify::TIERS
         .into_iter()
-        .filter(|t| !["t0", "t1"].contains(&t.name))
+        .filter(|t| !["t0", "t1", "t2"].contains(&t.name))
         .collect();
 
     let report = verify::run(&dir, &pending, &cancel).unwrap();
 
     assert_eq!(
         report,
-        [
-            "verify t2: skipped (not implemented until M5)",
-            "verify browser: skipped (not implemented until M9)",
-        ]
+        ["verify browser: skipped (not implemented until M9)"]
     );
 }
 
@@ -248,13 +245,16 @@ fn a_single_tier_runs_alone_and_records_its_result() {
     write(&dir.join(".cache/verify/t0.part"), "left by a killed run");
     let cancel = AtomicBool::new(false);
 
-    let report = verify::run(&dir, &verify::tiers("t2").unwrap(), &cancel).unwrap();
+    let report = verify::run(&dir, &verify::tiers("browser").unwrap(), &cancel).unwrap();
 
-    assert_eq!(report, ["verify t2: skipped (not implemented until M5)"]);
+    assert_eq!(
+        report,
+        ["verify browser: skipped (not implemented until M9)"]
+    );
     let results = dir.join(".cache/verify");
     assert_eq!(
-        std::fs::read_to_string(results.join("t2.txt")).unwrap(),
-        "verify t2: skipped (not implemented until M5)\n"
+        std::fs::read_to_string(results.join("browser.txt")).unwrap(),
+        "verify browser: skipped (not implemented until M9)\n"
     );
     assert!(!results.join("t1.txt").exists());
     assert!(!results.join("t0.part").exists());
@@ -298,11 +298,11 @@ fn xtask(root: &Path, args: &[&str]) -> (i32, String, String) {
 fn cli_verify_runs_preflight_then_only_the_named_tier() {
     let dir = fixture("cli-verify");
 
-    let (code, stdout, stderr) = xtask(&dir, &["verify", "t2"]);
+    let (code, stdout, stderr) = xtask(&dir, &["verify", "browser"]);
 
     assert_eq!(code, 0, "{stderr}");
     assert!(
-        stdout.contains("verify t2: skipped (not implemented until M5)"),
+        stdout.contains("verify browser: skipped (not implemented until M9)"),
         "{stdout}"
     );
     assert!(!stdout.contains("verify t0"), "{stdout}");
