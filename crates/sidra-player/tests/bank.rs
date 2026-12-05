@@ -47,3 +47,17 @@ fn an_osc3_read_sees_every_cycle_before_its_own_and_writes_take_effect_at_once()
     // (bits 23–16) reads $5A.
     assert_eq!(bank.read(0, OSC3), 0x5A);
 }
+
+#[test]
+fn a_bank_renders_resampled_stereo_frames_from_when_its_audio_starts() {
+    let mut bank = SidBank::new(&[Model::Mos6581]);
+    let mut out = vec![0.0; 2 * 10_000];
+    bank.catch_up(50_000);
+    assert_eq!(bank.take_frames(&mut out), 0);
+    bank.start_audio(985_248, 48_000);
+    bank.catch_up(50_000 + 98_525);
+    // ⌊98 525 · 48 000 / 985 248⌋ frames, taken oldest first in parts.
+    assert_eq!(bank.take_frames(&mut out[..2 * 4000]), 4000);
+    assert_eq!(bank.take_frames(&mut out), 800);
+    assert_eq!(bank.take_frames(&mut out), 0);
+}

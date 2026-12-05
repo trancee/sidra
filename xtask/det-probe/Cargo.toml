@@ -11,5 +11,6 @@ publish.workspace = true
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
+sidra-machine = { path = "../../crates/sidra-machine" }
 sidra-player = { path = "../../crates/sidra-player" }
 sidra-sid = { path = "../../crates/sidra-sid" }
