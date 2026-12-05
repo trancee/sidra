@@ -99,7 +99,7 @@ fn stub(name: &str) -> (PathBuf, PathBuf) {
         &harness,
         format!(
             "#!/bin/sh\necho \"$@\" >> {}/runs\n\
-             awk '$1==\"c\"{{for(i=0;i<$2;i++){{printf \"%c%c%c%c\", (n%256), 0, 170, 85; n++}}}}'\n",
+             LC_ALL=C awk '$1==\"c\"{{for(i=0;i<$2;i++){{printf \"%c%c%c%c\", (n%256), 0, 170, 85; n++}}}}'\n",
             dir.display()
         ),
     )
