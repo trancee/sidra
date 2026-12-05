@@ -11,6 +11,7 @@ use sidra_machine::session::{Hardware, LoadError, Overrides, Session};
 use sidra_machine::vic::Standard;
 use sidra_machine::vic::{Revision, Vic};
 use sidra_machine::{Chips, Config, Machine, PowerLine, Roms, Sid, TestOutcome};
+use sidra_player::{Config as PlayerConfig, Player};
 use sidra_sidfile::{SidFile, SidModel};
 
 /// Enough for the KERNAL's RAM test and BASIC's banner (about 2.5M cycles on PAL).
@@ -42,6 +43,23 @@ enum Command {
         /// The video standard and VIC-II.
         #[arg(long, value_enum, default_value_t = Clock::Pal)]
         clock: Clock,
+        /// The System ROM directory.
+        #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
+        roms: PathBuf,
+    },
+    /// Render a tune to a 16-bit stereo WAV at 48 kHz.
+    Render {
+        /// The PSID file.
+        tune: PathBuf,
+        /// The output file; `-` writes to stdout.
+        #[arg(short)]
+        o: PathBuf,
+        /// The 1-based subtune; the tune's start song by default.
+        #[arg(short, long)]
+        song: Option<u16>,
+        /// Seconds of audio.
+        #[arg(long, default_value = "180", value_parser = seconds)]
+        duration: f64,
         /// The System ROM directory.
         #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
         roms: PathBuf,
@@ -139,6 +157,19 @@ fn main() -> ExitCode {
             clock,
             roms,
         } => test(&prg, limit, cia, clock, &roms),
+        Command::Render {
+            tune,
+            o,
+            song,
+            duration,
+            roms,
+        } => match run_render(&tune, song, duration, &roms) {
+            Ok(wav) => write_out(Some(o.as_path()).filter(|o| o.as_os_str() != "-"), &wav),
+            Err(Failure { message, code }) => {
+                eprintln!("sidra: {message}");
+                ExitCode::from(code)
+            }
+        },
         Command::Dump {
             tune,
             song,
@@ -249,10 +280,69 @@ fn run_dump(
     Ok(text)
 }
 
-fn write_out(path: Option<&Path>, text: &str) -> ExitCode {
+/// Output sample rate of `render` until `--rate` (M6).
+const RATE: u32 = 48_000;
+
+/// Frames rendered per chunk.
+const CHUNK: usize = 4096;
+
+/// Renders `seconds` of `path`'s `song` as a 16-bit stereo WAV.
+fn run_render(
+    path: &Path,
+    song: Option<u16>,
+    seconds: f64,
+    roms: &Path,
+) -> Result<Vec<u8>, Failure> {
+    let tune = SidFile::parse(&read(path).map_err(Failure::invalid)?)
+        .map_err(|e| Failure::invalid(format!("{}: {e}", path.display())))?;
+    let roms = load_roms(roms).map_err(Failure::invalid)?;
+    let mut player = Player::new(roms, PlayerConfig::default());
+    player
+        .load(&tune, song.unwrap_or(tune.start_song))
+        .map_err(|e| match e {
+            LoadError::Driver(_) => Failure::invalid(format!("{}: {e}", path.display())),
+            _ => Failure {
+                message: e.to_string(),
+                code: 1,
+            },
+        })?;
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: RATE,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let frames = (seconds * f64::from(RATE)).round() as usize;
+    let mut wav = std::io::Cursor::new(Vec::with_capacity(44 + 4 * frames));
+    let mut writer = hound::WavWriter::new(&mut wav, spec).map_err(wav_error)?;
+    let mut buffer = vec![0; 2 * CHUNK];
+    let mut left = frames;
+    while left > 0 {
+        let n = left.min(CHUNK);
+        player.render_s16(&mut buffer[..2 * n]);
+        let mut samples = writer.get_i16_writer(2 * n as u32);
+        for &sample in &buffer[..2 * n] {
+            samples.write_sample(sample);
+        }
+        samples.flush().map_err(wav_error)?;
+        left -= n;
+    }
+    writer.finalize().map_err(wav_error)?;
+    Ok(wav.into_inner())
+}
+
+fn wav_error(e: hound::Error) -> Failure {
+    Failure {
+        message: format!("writing the WAV: {e}"),
+        code: 1,
+    }
+}
+
+fn write_out(path: Option<&Path>, bytes: impl AsRef<[u8]>) -> ExitCode {
+    let bytes = bytes.as_ref();
     let written = match path {
-        Some(path) => std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display())),
-        None => std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes())
+        Some(path) => std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display())),
+        None => std::io::Write::write_all(&mut std::io::stdout(), bytes)
             .map_err(|e| format!("stdout: {e}")),
     };
     match written {

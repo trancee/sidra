@@ -212,6 +212,10 @@ impl Sid {
         Self::with_params(model, Params::of(model))
     }
 
+    pub fn model(&self) -> Model {
+        self.model
+    }
+
     /// A `model` chip with `params` in place of the registry's (chip presets, fitting).
     pub fn with_params(model: Model, params: &Params) -> Self {
         let c = &params.combined;

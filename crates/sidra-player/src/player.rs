@@ -1,0 +1,117 @@
+//! The high-level player (spec §2.2): a PSID tune on an emulated C64, rendered to stereo.
+
+use sidra_machine::session::{Hardware, LoadError, Overrides, Session};
+use sidra_machine::vic::Standard;
+use sidra_machine::{Config as MachineConfig, PowerLine, Roms};
+use sidra_sid::Model;
+use sidra_sidfile::{SidFile, SidModel};
+
+use crate::{Dither, SidBank};
+
+/// The player's settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Config {
+    /// The output sample rate in Hz, at least 8 kHz.
+    pub rate: u32,
+    /// Seeds the 16-bit dither.
+    pub seed: u64,
+    /// SID model, video standard and chip-revision overrides of the tune's own.
+    pub overrides: Overrides,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            rate: 48_000,
+            seed: 0,
+            overrides: Overrides::default(),
+        }
+    }
+}
+
+/// Plays one tune at a time.
+pub struct Player {
+    roms: Roms,
+    config: Config,
+    session: Option<Session<SidBank>>,
+    /// The loaded tune's φ2 clock in Hz.
+    clock: u32,
+    dither: Dither,
+}
+
+impl Player {
+    pub fn new(roms: Roms, config: Config) -> Self {
+        Self {
+            roms,
+            config,
+            session: None,
+            clock: PowerLine::PAL.clock_hz,
+            dither: Dither::new(config.seed),
+        }
+    }
+
+    /// Boots a machine for `tune` and starts its 1-based `song`; rendering starts there.
+    pub fn load(&mut self, tune: &SidFile, song: u16) -> Result<(), LoadError> {
+        let hardware = Hardware::for_tune(tune, self.config.overrides);
+        let clock = match hardware.standard {
+            Standard::Pal => PowerLine::PAL.clock_hz,
+            Standard::Ntsc => PowerLine::NTSC.clock_hz,
+        };
+        let model = match hardware.sid_model {
+            SidModel::Mos8580 => Model::Mos8580,
+            _ => Model::Mos6581,
+        };
+        let mut session = Session::new(
+            self.roms.clone(),
+            MachineConfig::default(),
+            hardware,
+            SidBank::new(&[model]),
+            (),
+            tune,
+            song,
+        )?;
+        // Audio starts with the tune, after the boot.
+        session
+            .machine_mut()
+            .sid_mut()
+            .start_audio(clock, self.config.rate);
+        self.session = Some(session);
+        self.clock = clock;
+        self.dither = Dither::new(self.config.seed);
+        Ok(())
+    }
+
+    /// Fills `out` with interleaved L, R frames and returns how many; silence before a tune
+    /// is loaded.
+    pub fn render(&mut self, out: &mut [f32]) -> usize {
+        let frames = out.len() / 2;
+        let Some(session) = &mut self.session else {
+            out.fill(0.0);
+            return frames;
+        };
+        let rate = u64::from(self.config.rate);
+        let clock = u64::from(self.clock);
+        let mut done = 0;
+        while done < frames {
+            let machine = session.machine_mut();
+            done += machine
+                .sid_mut()
+                .take_frames(&mut out[2 * done..2 * frames]);
+            if done < frames {
+                let missing = (frames - done) as u64;
+                machine.run((missing * clock).div_ceil(rate));
+            }
+        }
+        frames
+    }
+
+    /// Like [`Player::render`], quantised to 16 bits with the seeded TPDF dither.
+    pub fn render_s16(&mut self, out: &mut [i16]) -> usize {
+        let mut samples = alloc::vec![0.0; out.len()];
+        let frames = self.render(&mut samples);
+        for (to, &from) in out.iter_mut().zip(&samples) {
+            *to = self.dither.quantise(from);
+        }
+        frames
+    }
+}

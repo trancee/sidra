@@ -1,8 +1,11 @@
-//! Hashes `sidra_sid::math` over a fixed input grid, and the resampler over a fixed input.
+//! Hashes `sidra_sid::math` over a fixed input grid, and the resampler, the dither and a SID
+//! bank's audio (chip, board stage and resampler) over fixed inputs.
 //! The same hash computed natively and in wasm32 proves both are bit-identical across targets
 //! (ADR 0002).
 
-use sidra_player::Resampler;
+use sidra_machine::Sid as _;
+use sidra_player::{Dither, Resampler, SidBank};
+use sidra_sid::Model;
 use sidra_sid::math;
 
 const STEPS: u32 = 20_000;
@@ -59,6 +62,38 @@ pub fn hash() -> u64 {
         let mut out = Vec::new();
         Resampler::new(clock, rate).push(&input, &mut out);
         for y in out {
+            fnv.add(f64::from(y));
+        }
+    }
+    let mut dither = Dither::new(seed.into());
+    for &x in &input {
+        fnv.add(f64::from(dither.quantise(x)));
+    }
+    // A filtered pulse and a saw through each model's board stage and the resampler.
+    for model in [Model::Mos6581, Model::Mos8580] {
+        let mut bank = SidBank::new(&[model]);
+        bank.start_audio(985_248, 48_000);
+        for (reg, value) in [
+            (0x01, 0x10),
+            (0x03, 0x08),
+            (0x05, 0x09),
+            (0x06, 0xF0),
+            (0x04, 0x41),
+            (0x08, 0x07),
+            (0x0C, 0x22),
+            (0x0D, 0xC8),
+            (0x0B, 0x21),
+            (0x15, 0x03),
+            (0x16, 0x40),
+            (0x17, 0xF1),
+            (0x18, 0x1F),
+        ] {
+            bank.write(0, reg, value);
+        }
+        bank.catch_up(100_000);
+        let mut frames = vec![0.0; 2 * 5000];
+        let n = bank.take_frames(&mut frames);
+        for &y in &frames[..2 * n] {
             fnv.add(f64::from(y));
         }
     }

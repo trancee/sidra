@@ -668,6 +668,11 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         &self.chips.sid
     }
 
+    /// The SIDs, to drain the audio they rendered up to [`Machine::cycle`].
+    pub fn sid_mut(&mut self) -> &mut S {
+        &mut self.chips.sid
+    }
+
     pub fn observer(&self) -> &O {
         &self.observer
     }
