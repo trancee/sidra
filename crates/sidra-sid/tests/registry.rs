@@ -1,5 +1,6 @@
-use sidra_sid::Model;
+use sidra_sid::registry;
 use sidra_sid::registry::{Params, Provenance};
+use sidra_sid::{BoardKind, Model};
 
 #[test]
 fn every_registry_value_of_both_models_cites_a_source() {
@@ -52,4 +53,26 @@ fn the_8580_filter_is_a_placeholder() {
     let svf = entries.iter().find(|e| e.name == "filter.svf");
 
     assert_eq!(svf.map(|e| e.provenance), Some(Provenance::Placeholder));
+}
+
+#[test]
+fn the_board_rc_and_6581_pull_down_are_documented_and_the_fit_targets_are_placeholders() {
+    let provenance = |kind: BoardKind, name: &str| {
+        registry::Board::of(kind)
+            .entries()
+            .into_iter()
+            .find(|e| e.name == name)
+            .map(|e| e.provenance)
+    };
+
+    for kind in [BoardKind::B250407, BoardKind::B250425, BoardKind::B250469] {
+        assert_eq!(provenance(kind, "lowpass"), Some(Provenance::Documented));
+        assert_eq!(provenance(kind, "vbe"), Some(Provenance::Placeholder));
+        assert_eq!(provenance(kind, "highpass"), Some(Provenance::Placeholder));
+    }
+    assert_eq!(
+        provenance(BoardKind::B250407, "pulldown"),
+        Some(Provenance::Documented)
+    );
+    assert_eq!(provenance(BoardKind::B250469, "pulldown"), None);
 }
