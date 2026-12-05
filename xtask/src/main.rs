@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 type Check = fn(&Path) -> Result<(), String>;
 
-const USAGE: &str = "usage: cargo xtask <check-toolchain|check-core|check-licenses|check-determinism|check-structure|check|quality|oracles|spread <rerun|record|check>|verify [t0|t1|t2|browser]|params --provisional|fit [--check]>";
+const USAGE: &str = "usage: cargo xtask <check-toolchain|check-core|check-licenses|check-determinism|check-structure|check|quality|oracles|spread <rerun|record|check>|verify [t0|t1|t2|browser]|params --provisional|fit [--check]|fit-capture>";
 
 fn quality(root: &Path) -> Result<(), String> {
     xtask::check_quality(root, &xtask::CORE_CRATES)
@@ -78,6 +78,15 @@ fn main() -> ExitCode {
                 println!("{line}");
             }
             return ExitCode::SUCCESS;
+        }
+        "fit-capture" => {
+            return match xtask::fit::capture_all(root) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(err) => {
+                    eprintln!("fit-capture: {err}");
+                    ExitCode::FAILURE
+                }
+            };
         }
         "fit" => {
             println!("fit: not implemented until M5");

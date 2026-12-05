@@ -1,5 +1,12 @@
 //! Fit-stage targets (spec §3.10): the loss each `xtask fit` stage must reach
-//! before its parameters are tagged `fitted` rather than `placeholder`.
+//! before its parameters are tagged `fitted` rather than `placeholder`, the stimuli that
+//! drive them, and the oracle captures of those stimuli.
+
+mod capture;
+mod stimuli;
+
+pub use capture::{CACHE_DIR, Capture, HARNESS_BIN, capture, capture_all};
+pub use stimuli::{Command, Group, NTSC, PAL, Stimulus, stimuli};
 
 /// A fit stage, run in this order with each stage freezing its parameters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
