@@ -1,0 +1,508 @@
+//! The fit stages (issue 46): each tunes its free parameters until sidra's response to the
+//! stage's stimuli matches the references, then freezes them for the stages after it.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use argmin::core::{CostFunction, Error, Executor};
+use argmin::solver::neldermead::NelderMead;
+use sidra_sid::registry::{self, DieFilter, Filter, Params, Pulldown};
+use sidra_sid::{BoardKind, Model};
+
+use super::Segment;
+use super::loss::{log_psd_db, raw_snr_db, snr_db};
+use super::{Group, Run, Stage, Stimulus, simulate};
+
+/// One stimulus and the oracle's response to it.
+#[derive(Clone, Debug)]
+pub struct Reference {
+    pub stimulus: Stimulus,
+    /// The oracle's 16-bit output, one sample per φ2 cycle.
+    pub output: Vec<f64>,
+    pub osc3: Vec<u8>,
+}
+
+/// Everything a fit can change: the chip's parameters, its board's, the oracle's output
+/// level per board volt, and the corner of the high-pass the comparison applies in place of
+/// the board's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Candidate {
+    pub params: Params,
+    pub board: registry::Board,
+    pub output_gain: f64,
+    /// The oracle's external DC-blocking corner, in Hz: a nuisance parameter that only the
+    /// comparison uses; the board keeps its documented high-pass.
+    pub comparison_highpass: f64,
+}
+
+impl Candidate {
+    /// The registry's values with a unit output gain; for the 6581, every fitted value is
+    /// reset to its documented or placeholder pre-fit value, so a fit, and `--check`, starts
+    /// from the same point whatever `fitted.rs` holds.
+    pub fn initial(model: Model) -> Self {
+        let board = *registry::Board::of(BoardKind::for_model(model));
+        let mut c = Self {
+            params: *Params::of(model),
+            board,
+            output_gain: 1.0,
+            comparison_highpass: board.highpass.value,
+        };
+        if model == Model::Mos6581 {
+            c.params.voice_dc.value = 0x380;
+            for k in 0..4 {
+                *combination(&mut c, k) = AND;
+            }
+            let die = die(&mut c);
+            (die.vcr.value.vt, die.vcr.value.kp, die.vcr.value.n) = (0.5, 15e-6, 1.0);
+            (die.amp.value.gain, die.amp.value.swing) = (20.0, 4.5);
+            let volts = &mut c.params.voice_volts.value;
+            (volts.zero, volts.range) = (5.0, 1.5);
+        }
+        c
+    }
+}
+
+/// The values `fitted.rs` records from a fitted 6581 candidate.
+pub fn fitted(c: &Candidate) -> super::render::Fitted {
+    let mut c = *c;
+    let combined = c.params.combined;
+    let die = *die(&mut c);
+    super::render::Fitted {
+        comparison_highpass: c.comparison_highpass,
+        voice_dc: c.params.voice_dc.value,
+        output_gain: c.output_gain,
+        combined: [
+            combined.saw_tri.value,
+            combined.pulse_tri.value,
+            combined.pulse_saw.value,
+            combined.pulse_saw_tri.value,
+        ],
+        vcr: die.vcr.value,
+        amp: die.amp.value,
+        voice_volts: c.params.voice_volts.value,
+    }
+}
+
+/// The fit was interrupted; nothing it found may be written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cancelled;
+
+/// Nelder–Mead iterations per optimisation.
+const MAX_ITERS: u64 = 200;
+/// Nelder–Mead runs, each restarted from the last's best while that still improves.
+const RESTARTS: usize = 4;
+/// Alternations of the dac_dc stage's two parameters.
+const ROUNDS: usize = 4;
+/// Samples at the start of each filter segment left out while the filter settles.
+const TRANSIENT: usize = 1024;
+
+/// Fits `stage`'s parameters in `candidate` to the references in its groups and returns the
+/// stage's loss in its metric.
+pub fn fit_stage(
+    stage: Stage,
+    candidate: &mut Candidate,
+    references: &[Reference],
+    cancel: &AtomicBool,
+) -> Result<f64, Cancelled> {
+    let groups: &[Group] = match stage {
+        Stage::DacDc => &[Group::Dac, Group::Dc],
+        Stage::Combined => &[Group::Combined],
+        Stage::Filter => &[Group::Filter],
+        Stage::Distortion => &[Group::Distortion],
+    };
+    let references: Vec<&Reference> = references
+        .iter()
+        .filter(|r| groups.contains(&r.stimulus.group))
+        .collect();
+    let fit = Fit {
+        references: &references,
+        cancel,
+    };
+    match stage {
+        Stage::DacDc => fit.dac_dc(candidate),
+        Stage::Combined => fit.combined(candidate),
+        Stage::Filter => fit.filter(candidate),
+        Stage::Distortion => fit.distortion(candidate),
+    }
+}
+
+struct Fit<'a> {
+    references: &'a [&'a Reference],
+    cancel: &'a AtomicBool,
+}
+
+impl Fit<'_> {
+    /// Runs every reference's stimulus through `candidate` in parallel.
+    fn runs(&self, candidate: &Candidate) -> Result<Vec<Run>, Cancelled> {
+        if self.cancel.load(Ordering::Relaxed) {
+            return Err(Cancelled);
+        }
+        let mut board = candidate.board;
+        board.highpass.value = candidate.comparison_highpass;
+        Ok(std::thread::scope(|s| {
+            let handles: Vec<_> = self
+                .references
+                .iter()
+                .map(|r| s.spawn(|| simulate(&candidate.params, &board, &r.stimulus)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("simulation panicked"))
+                .collect()
+        }))
+    }
+
+    /// The mean level-matched SNR past each stimulus's settle period, and the mean gain.
+    fn snr(&self, candidate: &Candidate) -> Result<(f64, f64), Cancelled> {
+        let runs = self.runs(candidate)?;
+        let (mut db, mut gain) = (0.0, 0.0);
+        for (r, run) in self.references.iter().zip(&runs) {
+            let skip = settled(&r.stimulus);
+            let level = snr_db(&r.output[skip..], &run.output[skip..]);
+            db += level.db;
+            gain += level.gain;
+        }
+        let n = self.references.len() as f64;
+        Ok((db / n, gain / n))
+    }
+
+    /// The comparison's high-pass corner by a log grid then Nelder–Mead and the voice DC by a scan of the 12-bit
+    /// DAC code, alternately until the code holds; then the mean gain.
+    fn dac_dc(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
+        let mut scan = (0, 0xFFF, 0x80);
+        for _ in 0..ROUNDS {
+            self.highpass(c)?;
+            let code = self.voice_dc(c, scan)?;
+            let held = code == c.params.voice_dc.value;
+            c.params.voice_dc.value = code;
+            if held {
+                break;
+            }
+            scan = (code.saturating_sub(0x40), (code + 0x40).min(0xFFF), 8);
+        }
+        self.highpass(c)?;
+        let (db, gain) = self.snr(c)?;
+        c.output_gain = gain;
+        Ok(db)
+    }
+
+    /// The corner, searched in log10 Hz: the SNR is sharply peaked about it, so a grid over
+    /// 0.1–100 Hz in sixth-decade steps (and the current corner) seeds Nelder–Mead.
+    fn highpass(&self, c: &mut Candidate) -> Result<(), Cancelled> {
+        let base = *c;
+        let place = |x: &[f64]| {
+            let mut t = base;
+            t.comparison_highpass = 10f64.powf(x[0].clamp(-2.0, 3.0));
+            t
+        };
+        let mut best = (c.comparison_highpass.log10(), f64::INFINITY);
+        for x in (-6..=18).map(|k| f64::from(k) / 6.0).chain([best.0]) {
+            let cost = -self.snr(&place(&[x]))?.0;
+            if cost < best.1 {
+                best = (x, cost);
+            }
+        }
+        let x = self.minimise(vec![best.0], |x| Ok(-self.snr(&place(x))?.0))?;
+        *c = place(&x);
+        Ok(())
+    }
+
+    /// The best code from `lo` to `hi` at `step`, refining the step eightfold to 1 about it.
+    fn voice_dc(
+        &self,
+        c: &Candidate,
+        (mut lo, mut hi, mut step): (u16, u16, u16),
+    ) -> Result<u16, Cancelled> {
+        let mut best = (c.params.voice_dc.value, f64::NEG_INFINITY);
+        loop {
+            let mut code = lo;
+            while code <= hi {
+                let mut t = *c;
+                t.params.voice_dc.value = code;
+                let (db, _) = self.snr(&t)?;
+                if db > best.1 {
+                    best = (code, db);
+                }
+                code += step;
+            }
+            if step == 1 {
+                return Ok(best.0);
+            }
+            lo = best.0.saturating_sub(step);
+            hi = (best.0 + step).min(0xFFF);
+            step = (step / 8).max(1);
+        }
+    }
+
+    /// Each combination's pull-down, from one run at a plain AND: the pull-down is a pure
+    /// function of the 12-bit AND, which the run records, so every candidate is scored
+    /// without re-simulating. Only `threshold / strength` matters, so strength stays 1; for
+    /// each falloff on a grid, a sweep finds the threshold with the fewest OSC3 bit errors
+    /// exactly, and the best falloff is refined sixteenfold.
+    fn combined(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
+        let mut plain = *c;
+        for k in 0..4 {
+            *combination(&mut plain, k) = AND;
+        }
+        let runs = self.runs(&plain)?;
+        for k in 0..4 {
+            let mut counts = std::collections::BTreeMap::new();
+            for (r, run) in self.references.iter().zip(&runs) {
+                for s in r.stimulus.segments().iter().skip(1) {
+                    if combination_of(s) == Some(k) {
+                        for i in s.range() {
+                            *counts.entry((run.wave3[i], r.osc3[i])).or_insert(0u64) += 1;
+                        }
+                    }
+                }
+            }
+            let counts: Vec<_> = counts.into_iter().collect();
+            let mut best = (u64::MAX, AND);
+            for step in 0..=256 {
+                best = best.min_by_errors(sweep(&counts, f64::from(step) / 256.0));
+            }
+            let centre = best.1.falloff;
+            for step in -16..=16 {
+                let falloff = centre + f64::from(step) / 4096.0;
+                if (0.0..=1.0).contains(&falloff) {
+                    best = best.min_by_errors(sweep(&counts, falloff));
+                }
+            }
+            *combination(c, k) = best.1;
+        }
+        let runs = self.runs(c)?;
+        let mut db = 0.0;
+        for (r, run) in self.references.iter().zip(&runs) {
+            let (mut reference, mut model) = (Vec::new(), Vec::new());
+            for s in r.stimulus.segments().iter().skip(1) {
+                if combination_of(s).is_some() {
+                    reference.extend(r.osc3[s.range()].iter().map(|&v| f64::from(v)));
+                    model.extend(run.osc3[s.range()].iter().map(|&v| f64::from(v)));
+                }
+            }
+            db += raw_snr_db(&reference, &model);
+        }
+        Ok(db / self.references.len() as f64)
+    }
+
+    /// The VCR's threshold, transconductance and slope factor by Nelder–Mead on the
+    /// log-PSD error.
+    fn filter(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
+        let base = *c;
+        let place = |x: &[f64]| {
+            let mut t = base;
+            let vcr = &mut die(&mut t).vcr.value;
+            vcr.vt = x[0];
+            vcr.kp = x[1].max(f64::MIN_POSITIVE);
+            vcr.n = x[2].max(f64::MIN_POSITIVE);
+            t
+        };
+        let vcr = die(c).vcr.value;
+        let x = self.minimise(vec![vcr.vt, vcr.kp, vcr.n], |x| self.psd(&place(x)))?;
+        *c = place(&x);
+        self.psd(c)
+    }
+
+    /// The mean over references of the log-PSD error across their segments, each past the
+    /// settle period and its first `TRANSIENT` samples.
+    fn psd(&self, c: &Candidate) -> Result<f64, Cancelled> {
+        let runs = self.runs(c)?;
+        let mut db = 0.0;
+        for (r, run) in self.references.iter().zip(&runs) {
+            let blocks: Vec<_> = r
+                .stimulus
+                .segments()
+                .iter()
+                .skip(1)
+                .filter(|s| s.len > TRANSIENT)
+                .map(|s| {
+                    let range = s.start + TRANSIENT..s.start + s.len;
+                    (&r.output[range.clone()], &run.output[range])
+                })
+                .collect();
+            db += log_psd_db(&blocks);
+        }
+        Ok(db / self.references.len() as f64)
+    }
+
+    /// The amp's gain and swing and the voices' zero level and range by Nelder–Mead on the
+    /// level-matched SNR.
+    fn distortion(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
+        let base = *c;
+        let place = |x: &[f64]| {
+            let mut t = base;
+            let amp = &mut die(&mut t).amp.value;
+            amp.gain = x[0].max(f64::MIN_POSITIVE);
+            amp.swing = x[1].max(f64::MIN_POSITIVE);
+            let volts = &mut t.params.voice_volts.value;
+            volts.zero = x[2];
+            volts.range = x[3];
+            t
+        };
+        let amp = die(c).amp.value;
+        let volts = c.params.voice_volts.value;
+        let x0 = vec![amp.gain, amp.swing, volts.zero, volts.range];
+        let x = self.minimise(x0, |x| Ok(-self.snr(&place(x))?.0))?;
+        *c = place(&x);
+        Ok(self.snr(c)?.0)
+    }
+
+    /// Nelder–Mead from a simplex ±10 % about `x0` on each axis (an absolute 0.1 for zero),
+    /// until the costs at its vertices spread by under 0.001; restarted while that improves the
+    /// cost by over 0.001.
+    fn minimise(
+        &self,
+        x0: Vec<f64>,
+        cost: impl Fn(&[f64]) -> Result<f64, Cancelled>,
+    ) -> Result<Vec<f64>, Cancelled> {
+        let problem = Problem(cost);
+        let (mut x, mut best) = (x0.clone(), f64::INFINITY);
+        for _ in 0..RESTARTS {
+            let mut simplex = vec![x.clone()];
+            for i in 0..x.len() {
+                let mut v = x.clone();
+                v[i] += if v[i] == 0.0 { 0.1 } else { v[i] * 0.1 };
+                simplex.push(v);
+            }
+            let solver = NelderMead::new(simplex)
+                .with_sd_tolerance(1e-3)
+                .expect("a positive tolerance");
+            let result = Executor::new(&problem, solver)
+                .configure(|state| state.max_iters(MAX_ITERS))
+                .run();
+            let state = result.expect("Nelder–Mead runs on finite costs").state;
+            if self.cancel.load(Ordering::Relaxed) {
+                return Err(Cancelled);
+            }
+            let improved = best - state.best_cost > 1e-3;
+            if state.best_cost < best {
+                (x, best) = (state.best_param.unwrap_or(x), state.best_cost);
+            }
+            if !improved {
+                break;
+            }
+        }
+        Ok(x)
+    }
+}
+
+struct Problem<F>(F);
+
+impl<F: Fn(&[f64]) -> Result<f64, Cancelled>> CostFunction for &Problem<F> {
+    type Param = Vec<f64>;
+    type Output = f64;
+
+    /// argmin's Nelder–Mead unwraps cost errors, so a cancelled evaluation costs +∞ instead,
+    /// every later one returns at once, and `minimise` reports the cancellation.
+    fn cost(&self, x: &Vec<f64>) -> Result<f64, Error> {
+        Ok((self.0)(x).unwrap_or(f64::INFINITY))
+    }
+}
+
+/// The first sample past the stimulus's settle period.
+fn settled(stimulus: &Stimulus) -> usize {
+    stimulus.segments().first().map_or(0, |s| s.len)
+}
+
+/// Voice 3's waveform bits for each combination, in `registry::Combined` field order.
+const COMBINATIONS: [u8; 4] = [0x30, 0x50, 0x60, 0x70];
+
+/// The combination voice 3 plays during `segment`, if any.
+fn combination_of(segment: &Segment) -> Option<usize> {
+    COMBINATIONS
+        .iter()
+        .position(|&w| segment.regs[0x12] & 0xF0 == w)
+}
+
+fn combination(c: &mut Candidate, k: usize) -> &mut Pulldown {
+    let combined = &mut c.params.combined;
+    let p = match k {
+        0 => &mut combined.saw_tri,
+        1 => &mut combined.pulse_tri,
+        2 => &mut combined.pulse_saw,
+        _ => &mut combined.pulse_saw_tri,
+    };
+    &mut p.value
+}
+
+/// A plain AND: no pull-down.
+const AND: Pulldown = Pulldown {
+    strength: 0.0,
+    falloff: 0.0,
+    threshold: 1.0,
+};
+
+trait MinByErrors {
+    fn min_by_errors(self, other: Self) -> Self;
+}
+
+impl MinByErrors for (u64, Pulldown) {
+    /// The candidate with fewer errors, the earlier on a tie.
+    fn min_by_errors(self, other: Self) -> Self {
+        if other.0 < self.0 { other } else { self }
+    }
+}
+
+/// The unit-strength pull-down at `falloff` whose threshold gives the fewest OSC3 bit errors
+/// over `counts` of (12-bit AND, reference OSC3) pairs, and those errors. A visible bit that
+/// is set in the AND survives iff its pull is below the threshold, so the errors only change
+/// as the threshold crosses a pull: sweeping the sorted pulls finds the minimum exactly.
+fn sweep(counts: &[((u16, u8), u64)], falloff: f64) -> (u64, Pulldown) {
+    let mut weights = [0.0; 12];
+    let mut weight = 1.0;
+    for w in &mut weights[1..] {
+        *w = weight;
+        weight *= falloff;
+    }
+    // At a zero threshold no bit survives: every set reference bit is an error.
+    let mut errors = 0;
+    let mut events = Vec::new();
+    for &((and, osc3), n) in counts {
+        let bit = |i: usize| and >> i & 1 != 0;
+        for i in 4..12 {
+            let reference = osc3 >> (i - 4) & 1 != 0;
+            if reference {
+                errors += n;
+            }
+            if bit(i) {
+                let pull: f64 = (0..12)
+                    .filter(|&j| !bit(j))
+                    .map(|j| weights[i.abs_diff(j)])
+                    .sum();
+                // Once the threshold passes `pull` the bit survives: a set reference bit
+                // stops being an error and a clear one starts.
+                events.push((pull, if reference { -(n as i64) } else { n as i64 }));
+            }
+        }
+    }
+    events.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut best = (errors, 0.0);
+    let mut running = errors as i64;
+    for (e, &(pull, delta)) in events.iter().enumerate() {
+        running += delta;
+        match events.get(e + 1) {
+            Some(&(next, _)) if next == pull => {}
+            next => {
+                let threshold = next.map_or(pull + 1.0, |&(next, _)| (pull + next) / 2.0);
+                if (running as u64) < best.0 {
+                    best = (running as u64, threshold);
+                }
+            }
+        }
+    }
+    (
+        best.0,
+        Pulldown {
+            strength: 1.0,
+            falloff,
+            threshold: best.1,
+        },
+    )
+}
+
+/// The candidate's die filter; fitting covers the 6581 only.
+fn die(c: &mut Candidate) -> &mut DieFilter {
+    match &mut c.params.filter {
+        Filter::Die(die) => die,
+        Filter::Linear(_) => panic!("only the 6581's die filter is fitted"),
+    }
+}

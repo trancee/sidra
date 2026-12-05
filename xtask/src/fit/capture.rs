@@ -105,9 +105,8 @@ pub const HARNESS_BIN: &str = ".tools/fit-oracle/fit-oracle";
 /// Where captures are cached, keyed by content hash.
 pub const CACHE_DIR: &str = ".cache/fit-oracle";
 
-/// `cargo xtask fit-capture`: builds the harness if absent, then captures every stimulus
-/// group for both models at PAL and NTSC into the cache.
-pub fn capture_all(root: &Path) -> Result<(), String> {
+/// The harness binary, built by `scripts/fit-oracle/build.sh` if absent.
+pub fn harness(root: &Path) -> Result<std::path::PathBuf, String> {
     let harness = root.join(HARNESS_BIN);
     if !harness.is_file() {
         let status = Command::new(root.join("scripts/fit-oracle/build.sh"))
@@ -118,6 +117,13 @@ pub fn capture_all(root: &Path) -> Result<(), String> {
             return Err(format!("scripts/fit-oracle/build.sh: {status}"));
         }
     }
+    Ok(harness)
+}
+
+/// `cargo xtask fit-capture`: builds the harness if absent, then captures every stimulus
+/// group for both models at PAL and NTSC into the cache.
+pub fn capture_all(root: &Path) -> Result<(), String> {
+    let harness = harness(root)?;
     let cache = root.join(CACHE_DIR);
     for model in [Model::Mos6581, Model::Mos8580] {
         for clock in [super::PAL, super::NTSC] {

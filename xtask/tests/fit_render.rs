@@ -1,0 +1,100 @@
+//! Rendering `fitted.rs` (issue 46, seam c).
+
+use sidra_sid::registry::{Amp, Pulldown, Vcr, VoiceVolts};
+use xtask::fit::Stage;
+use xtask::fit::render::{Fitted, Header, Report, recorded, render};
+
+fn fitted() -> Fitted {
+    let pulldown = Pulldown {
+        strength: 0.1 + 0.2,
+        falloff: 1e-300,
+        threshold: 1.0,
+    };
+    Fitted {
+        comparison_highpass: 1.25,
+        voice_dc: 0x380,
+        output_gain: -4066.5,
+        combined: [pulldown; 4],
+        vcr: Vcr {
+            vt: 0.5,
+            kp: 15e-6,
+            n: 1.0,
+            ut: 0.026,
+        },
+        amp: Amp {
+            centre: 6.0,
+            gain: 20.0,
+            swing: 4.5,
+        },
+        voice_volts: VoiceVolts {
+            zero: 5.0,
+            range: 1.5,
+        },
+    }
+}
+
+fn reports(filter_met: bool) -> [Report; 4] {
+    Stage::ALL.map(|stage| Report {
+        stage,
+        loss: if stage == Stage::Filter { 1.25 } else { 41.5 },
+        target: if stage == Stage::Filter { 0.6 } else { 40.0 },
+        met: stage != Stage::Filter || filter_met,
+    })
+}
+
+fn header() -> Header {
+    Header {
+        harness: "ab".repeat(32),
+        stimuli: "cd".repeat(32),
+    }
+}
+
+/// Literals are Rust's shortest round-trip form, so the compiled value is bit-identical.
+#[test]
+fn literals_are_exact() {
+    let text = render(&fitted(), &reports(true), &header());
+
+    assert!(text.contains("strength: 0.30000000000000004,"), "{text}");
+    assert!(text.contains("falloff: 1e-300,"), "{text}");
+    assert!(text.contains("kp: 1.5e-5,"), "{text}");
+}
+
+#[test]
+fn a_missed_stage_is_written_as_placeholder() {
+    let text = render(&fitted(), &reports(false), &header());
+    let vcr = &text[text.find("pub const VCR").unwrap()..];
+    let vcr = &vcr[..vcr.find(';').unwrap()];
+
+    assert!(vcr.contains("Provenance::Placeholder"), "{vcr}");
+    assert!(
+        vcr.contains("\"fit:filter (missed: 1.250 log_psd_db vs target 0.6)\""),
+        "{vcr}"
+    );
+    assert!(text.contains("source: \"fit:dac_dc\""), "{text}");
+}
+
+#[test]
+fn the_header_records_hashes_and_losses() {
+    let text = render(&fitted(), &reports(false), &header());
+
+    assert!(text.contains(&format!("harness: sha256 {}", "ab".repeat(32))));
+    assert!(text.contains(&format!("stimuli: sha256 {}", "cd".repeat(32))));
+    assert!(text.contains("libsidplayfp 2.16.1"));
+    assert!(text.contains("//! comparison high-pass: 1.25 Hz"), "{text}");
+    assert!(
+        !text.contains("HIGHPASS"),
+        "the board's corner is not fitted: {text}"
+    );
+    let losses = recorded(&text).unwrap();
+    assert_eq!(losses[Stage::Filter as usize], (1.25, false));
+    assert_eq!(losses[Stage::DacDc as usize], (41.5, true));
+}
+
+/// Frozen fields of a fitted struct pass through untouched.
+#[test]
+fn frozen_fields_keep_their_values() {
+    let text = render(&fitted(), &reports(true), &header());
+
+    assert!(text.contains("centre: 6.0,"), "{text}");
+    assert!(text.contains("ut: 0.026,"), "{text}");
+}

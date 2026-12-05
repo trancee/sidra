@@ -48,6 +48,7 @@ pub fn check_structure(root: &Path) -> Result<(), String> {
             ));
         }
     }
+    check_fitted(root)?;
     check_harness(root)?;
     check_crates_unlinked(root)
 }
@@ -77,6 +78,18 @@ fn check_harness(root: &Path) -> Result<(), String> {
 
 /// Rejects any file under `crates/` that names the oracle harness or library: they are never
 /// linked into sidra (ADR 0001).
+/// `fitted.rs` is regenerated only by `cargo xtask fit` (E6): its body must still match the
+/// hash in its header.
+fn check_fitted(root: &Path) -> Result<(), String> {
+    let path = root.join(crate::fit::render::FITTED_RS);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => {
+            crate::fit::render::verify(&text).map_err(|e| format!("{}: {e}", path.display()))
+        }
+        Err(_) => Ok(()),
+    }
+}
+
 fn check_crates_unlinked(root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
     all_files(&root.join("crates"), &mut files);

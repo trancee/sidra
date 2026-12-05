@@ -69,6 +69,25 @@ impl Stimulus {
             .collect()
     }
 
+    /// One segment per `Clock` command, with the registers written before it. The first is
+    /// the settle period every stimulus opens with; losses skip it.
+    pub fn segments(&self) -> Vec<Segment> {
+        let mut regs = [0u8; 0x19];
+        let mut start = 0;
+        let mut out = Vec::new();
+        for command in &self.commands {
+            match *command {
+                Command::Write(reg, value) => regs[usize::from(reg)] = value,
+                Command::Clock(n) => {
+                    let len = n as usize;
+                    out.push(Segment { start, len, regs });
+                    start += len;
+                }
+            }
+        }
+        out
+    }
+
     /// The φ2 cycles the stimulus runs for, one captured sample each.
     pub fn cycles(&self) -> u64 {
         self.commands
@@ -80,6 +99,25 @@ impl Stimulus {
             .sum()
     }
 }
+
+/// A run of samples under one register state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Segment {
+    pub start: usize,
+    pub len: usize,
+    /// `$D400`–`$D418` as last written.
+    pub regs: [u8; 0x19],
+}
+
+impl Segment {
+    pub fn range(&self) -> std::ops::Range<usize> {
+        self.start..self.start + self.len
+    }
+}
+
+/// The idle period every stimulus opens with, so the oracle's start-up transients and output
+/// high-pass settle before anything is measured.
+pub const SETTLE_MS: u32 = 1000;
 
 const FREQ_LO: u8 = 0x00;
 const FREQ_HI: u8 = 0x01;
@@ -155,6 +193,7 @@ pub fn stimuli(model: Model, clock: u32) -> Vec<Stimulus> {
                 clock,
                 commands: Vec::new(),
             };
+            b.ms(SETTLE_MS);
             match group {
                 Group::Dac => dac(&mut b),
                 Group::Dc => dc(&mut b),

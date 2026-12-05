@@ -9,6 +9,11 @@ pub mod dac;
 mod envelope;
 mod filter;
 pub mod math;
+/// Generated parameter sets; `fitted.rs` is hashed (E6), so rustfmt must leave it alone.
+#[rustfmt::skip]
+pub mod params {
+    pub mod fitted;
+}
 pub mod registry;
 
 use alloc::vec::Vec;
@@ -99,7 +104,13 @@ impl Default for Voice {
     }
 }
 
-/// Applies `p`'s neighbour pull-down to the AND of a combined waveform.
+impl Pulldown {
+    /// Applies the neighbour pull-down to the 12-bit AND of a combined waveform.
+    pub fn apply(&self, and: u16) -> u16 {
+        pull_down(and, self)
+    }
+}
+
 fn pull_down(and: u16, p: &Pulldown) -> u16 {
     // weights[d] is the pull of a 0-bit d places away.
     let mut weights = [0.0; 12];
@@ -205,7 +216,7 @@ impl Sid {
     pub fn with_params(model: Model, params: &Params) -> Self {
         let c = &params.combined;
         let combined = [c.saw_tri, c.pulse_tri, c.pulse_saw, c.pulse_saw_tri]
-            .map(|p| (0..0x1000).map(|and| pull_down(and, &p.value)).collect());
+            .map(|p| (0..0x1000).map(|and| p.value.apply(and)).collect());
         Self {
             model,
             params: *params,

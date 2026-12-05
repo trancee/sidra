@@ -37,8 +37,13 @@ pub struct Board {
 }
 
 impl Board {
+    /// A `kind` board with the registry's parameters.
     pub fn new(kind: BoardKind) -> Self {
-        let p = registry::Board::of(kind);
+        Self::with_params(kind, registry::Board::of(kind))
+    }
+
+    /// A `kind` board with `p` in place of the registry's (fitting).
+    pub fn with_params(kind: BoardKind, p: &registry::Board) -> Self {
         let rc = p.lowpass.value;
         let tau = rc.r * 1e3 * rc.c;
         let corner = 2.0 * core::f64::consts::PI * p.highpass.value;
