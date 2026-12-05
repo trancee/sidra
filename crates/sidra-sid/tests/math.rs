@@ -92,3 +92,24 @@ fn huge_arguments_saturate_instead_of_wrapping() {
     assert_eq!(math::tanh(f64::NEG_INFINITY), -1.0);
     assert!(math::tanh(f64::NAN).is_nan());
 }
+
+/// Absolute error, since sin's relative error is unbounded at its zeros.
+#[test]
+fn sin_matches_std_over_a_thousand_radians_either_way() {
+    for x in grid(-1000.0, 1000.0, 200_000).chain([1e-300, -0.0, 0.5, 1e-8]) {
+        let err = (math::sin(x) - x.sin()).abs();
+        assert!(
+            err <= 1e-14,
+            "sin({x:e}) = {:e}, want {:e}",
+            math::sin(x),
+            x.sin()
+        );
+    }
+}
+
+#[test]
+fn sin_of_a_non_finite_argument_is_nan() {
+    for x in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        assert!(math::sin(x).is_nan(), "sin({x})");
+    }
+}

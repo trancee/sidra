@@ -97,6 +97,36 @@ pub fn tanh(x: f64) -> f64 {
     t / (t + 2.0)
 }
 
+// π/2 = PIO2_1 + PIO2_2 + PIO2_3 to ~2^-150: the first two carry 33 bits each, so
+// `k * PIO2_1` and `k * PIO2_2` are exact for |k| < 2^20.
+const PIO2_1: f64 = f64::from_bits(0x3FF9_21FB_5440_0000);
+const PIO2_2: f64 = f64::from_bits(0x3DD0_B461_1A60_0000);
+const PIO2_3: f64 = f64::from_bits(0x3BA3_198A_2E03_7073);
+
+/// The sine of x: NaN for a non-finite x; accurate for |x| < 2^20·π/2.
+pub fn sin(x: f64) -> f64 {
+    if !x.is_finite() {
+        return f64::NAN;
+    }
+    // x = k·π/2 + r with |r| ≤ π/4.
+    let k = round(x * core::f64::consts::FRAC_2_PI);
+    let kf = k as f64;
+    let r = ((x - kf * PIO2_1) - kf * PIO2_2) - kf * PIO2_3;
+    let r2 = r * r;
+    // Taylor series to r^19 and r^18; the next terms are below 1e-19 at |r| = π/4.
+    let (mut s, mut c) = (1.0, 1.0);
+    for n in (1..=9).rev() {
+        s = 1.0 - s * r2 / ((2 * n) * (2 * n + 1)) as f64;
+        c = 1.0 - c * r2 / ((2 * n - 1) * (2 * n)) as f64;
+    }
+    match k & 3 {
+        0 => r * s,
+        1 => c,
+        2 => -(r * s),
+        _ => -c,
+    }
+}
+
 /// The square root of x: NaN below 0; subnormal x is not supported.
 pub fn sqrt(x: f64) -> f64 {
     if x.is_nan() || x < 0.0 {

@@ -795,6 +795,7 @@ dependencies = [
 name = "sidra-det-probe"
 version = "0.0.0"
 dependencies = [
+ "sidra-player",
  "sidra-sid",
 ]
 
