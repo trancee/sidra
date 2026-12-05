@@ -4,12 +4,16 @@
 
 extern crate alloc;
 
+mod dither;
+mod player;
 mod resampler;
 
+pub use dither::Dither;
+pub use player::{Config, Player};
 pub use resampler::Resampler;
 
 use alloc::vec::Vec;
-use sidra_sid::{Model, Sid};
+use sidra_sid::{Board, BoardKind, Model, Sid, registry};
 
 /// The most cycles clocked per call into a chip; `Sid::clock` takes a `u32`.
 const CATCH_UP_CHUNK: u64 = 0x1_0000;
@@ -22,6 +26,18 @@ pub struct SidBank {
     chips: Vec<Sid>,
     /// The cycle every chip has been clocked up to.
     cycle: u64,
+    audio: Option<Audio>,
+}
+
+/// Each chip's board stage and resampler, and the stereo frames rendered but not yet taken.
+#[derive(Clone)]
+struct Audio {
+    boards: Vec<Board>,
+    resamplers: Vec<Resampler>,
+    /// One chip's resampled output, reused per cycle.
+    stem: Vec<f32>,
+    /// Interleaved L, R.
+    frames: Vec<f32>,
 }
 
 impl SidBank {
@@ -30,7 +46,39 @@ impl SidBank {
         Self {
             chips: models.iter().map(|&model| Sid::new(model)).collect(),
             cycle: 0,
+            audio: None,
         }
+    }
+
+    /// From the next cycle on, also runs each chip's board stage and resamples it from
+    /// `clock` Hz to `rate` Hz into stereo frames, for [`SidBank::take_frames`].
+    pub fn start_audio(&mut self, clock: u32, rate: u32) {
+        self.audio = Some(Audio {
+            boards: self
+                .chips
+                .iter()
+                .map(|chip| Board::new(BoardKind::for_model(chip.model())))
+                .collect(),
+            resamplers: self
+                .chips
+                .iter()
+                .map(|_| Resampler::new(clock, rate))
+                .collect(),
+            stem: Vec::new(),
+            frames: Vec::new(),
+        });
+    }
+
+    /// Moves the oldest rendered frames into `out` (interleaved L, R) and returns how many;
+    /// none before [`SidBank::start_audio`].
+    pub fn take_frames(&mut self, out: &mut [f32]) -> usize {
+        let Some(audio) = &mut self.audio else {
+            return 0;
+        };
+        let n = out.len().min(audio.frames.len()) & !1;
+        out[..n].copy_from_slice(&audio.frames[..n]);
+        audio.frames.drain(..n);
+        n / 2
     }
 
     /// Chip `chip`, for its outputs.
@@ -41,6 +89,27 @@ impl SidBank {
 
 impl sidra_machine::Sid for SidBank {
     fn catch_up(&mut self, cycle: u64) {
+        if let Some(audio) = &mut self.audio {
+            let gain = registry::OUTPUT_GAIN.value;
+            for _ in self.cycle..cycle {
+                let mut sum = 0.0;
+                for (c, chip) in self.chips.iter_mut().enumerate() {
+                    chip.clock(1);
+                    let volts = audio.boards[c].clock(chip.output());
+                    audio.stem.clear();
+                    audio.resamplers[c].push(&[(f64::from(volts) * gain) as f32], &mut audio.stem);
+                    sum += audio.stem.first().copied().unwrap_or(0.0);
+                }
+                // Every chip is centered until panning (M8), each channel divided by the chip
+                // count; the chips' resamplers emit in lock-step.
+                if !audio.stem.is_empty() {
+                    let mix = sum / self.chips.len() as f32;
+                    audio.frames.extend([mix, mix]);
+                }
+            }
+            self.cycle = self.cycle.max(cycle);
+            return;
+        }
         while self.cycle < cycle {
             let step = (cycle - self.cycle).min(CATCH_UP_CHUNK);
             for chip in &mut self.chips {

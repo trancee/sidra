@@ -10,3 +10,4 @@ publish.workspace = true
 [dependencies]
 sidra-machine = { path = "../sidra-machine" }
 sidra-sid = { path = "../sidra-sid" }
+sidra-sidfile = { path = "../sidra-sidfile" }

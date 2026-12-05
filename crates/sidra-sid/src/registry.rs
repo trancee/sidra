@@ -452,6 +452,15 @@ pub struct Rc {
     pub c: f64,
 }
 
+/// The player's full scale per board-output volt: the oracle's 16-bit units per volt over
+/// 32768. The level is a least-squares fit, meaningful even while the dac_dc stage misses its
+/// waveform target, so it is used whatever its provenance; the 8580 shares the 6581's until
+/// its own fit (M7).
+pub const OUTPUT_GAIN: Param<f64> = Param {
+    value: fitted::OUTPUT_GAIN.value / 32768.0,
+    ..fitted::OUTPUT_GAIN
+};
+
 /// One C64 board's per-chip output stage (spec §3.10).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Board {
