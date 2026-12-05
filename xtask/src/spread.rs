@@ -165,7 +165,7 @@ pub struct Rerun<'a> {
 }
 
 /// Runs `cmd` in its own process group; when `cancel` is set, kills the whole group (Q11).
-fn run_cancellable(cmd: &mut Command, cancel: &AtomicBool) -> Result<(), String> {
+pub(crate) fn run_cancellable(cmd: &mut Command, cancel: &AtomicBool) -> Result<(), String> {
     let mut child = cmd
         .process_group(0)
         .spawn()

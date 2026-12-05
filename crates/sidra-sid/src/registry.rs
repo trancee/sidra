@@ -455,9 +455,10 @@ pub struct Rc {
 /// The player's full scale per board-output volt: the oracle's 16-bit units per volt over
 /// 32768. The level is a least-squares fit, meaningful even while the dac_dc stage misses its
 /// waveform target, so it is used whatever its provenance; the 8580 shares the 6581's until
-/// its own fit (M7).
+/// its own fit (M7). The fit's oracle is reSIDfp's chip output, but sidplayfp's renders, T2's
+/// reference, have the opposite sign (a rising saw ramps up), so the player negates it.
 pub const OUTPUT_GAIN: Param<f64> = Param {
-    value: fitted::OUTPUT_GAIN.value / 32768.0,
+    value: -fitted::OUTPUT_GAIN.value / 32768.0,
     ..fitted::OUTPUT_GAIN
 };
 

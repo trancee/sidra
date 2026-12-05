@@ -151,3 +151,45 @@ fn render_defaults_to_three_minutes() {
     let (_, samples) = wav(&std::fs::read(&out).unwrap());
     assert_eq!(samples.len(), 2 * 180 * 48_000);
 }
+
+#[test]
+fn mono_writes_one_channel_and_mute_silences_a_voice() {
+    let dir = scratch("render-mono-mute");
+    let rms = |samples: &[i16]| {
+        let tail = &samples[samples.len() / 2..];
+        (tail.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / tail.len() as f64).sqrt()
+    };
+    for (extra, loud) in [(&[][..], true), (&["--mute", "1"][..], false)] {
+        let out = dir.join("out.wav");
+        let args = [
+            &["-o", out.to_str().unwrap(), "--duration", "0.1", "--mono"],
+            extra,
+        ]
+        .concat();
+        succeeded(&render(&dir, "saw.sid", &args));
+
+        let (spec, samples) = wav(&std::fs::read(&out).unwrap());
+        assert_eq!((spec.channels, samples.len()), (1, 4800));
+        // The saw is near full scale; a muted voice leaves only the dither.
+        assert_eq!(
+            rms(&samples) > 1000.0,
+            loud,
+            "{extra:?}: rms {}",
+            rms(&samples)
+        );
+    }
+}
+
+#[test]
+fn muting_a_voice_the_tune_lacks_is_a_usage_error() {
+    let dir = scratch("render-mute-range");
+    let out = dir.join("out.wav");
+    for voice in ["0", "4"] {
+        let output = render(
+            &dir,
+            "saw.sid",
+            &["-o", out.to_str().unwrap(), "--mute", voice],
+        );
+        assert_eq!(output.status.code(), Some(2), "--mute {voice}");
+    }
+}

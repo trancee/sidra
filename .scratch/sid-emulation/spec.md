@@ -542,6 +542,7 @@ Sources: [Crate layout](issues/09-crate-layout-and-public-api.md), [CLI UX detai
 | `--combined [chip=]weak\|average\|strong` | combined-waveform preset, repeatable | — |
 | `--mono` | mix down to (L+R)/2 | — |
 | `--stems` | one WAV per chip | — |
+| `--mute N` | mute voice N, repeatable; numbered like sidplayfp `-u` (1–3 on SID #1, 4–6 on SID #2, 7–9 on SID #3). A muted voice sounds as if its envelope were 0 but still syncs and ring-modulates. Out of range is a usage error (exit 2). Used for the T2 voice stems (§4.3). | — |
 | `--songlengths` | database path | — |
 | `--roms` | ROM directory | — |
 
@@ -721,6 +722,8 @@ Both the relative and the absolute envelope gates use `env_act_*`. See [Spec rev
 **Corpus medians:** SNR ≥ 10.7 dB and LSD ≤ 2.75 dB.
 
 **Exclusions:** degenerate subtunes are excluded from every T2 gate. See [Spec review gaps](issues/25-spec-review-gaps.md).
+
+**Harness:** `cargo xtask verify t2` renders the mix and the solo voice stems (other voices `--mute`d) with sidra, scores them with `scripts/t2-calibrate/metrics.py --sidra`, and applies the gates above to the non-degenerate PSID rows of `spread-6581.csv`. Failures tracked by an open issue are listed in `verification/t2-known.toml`. A listed failure passes; a listed entry that passes fails the gate. sidra's player output has the polarity of sidplayfp's renders: a rising saw ramps up.
 
 **Self-regression** against reSIDfp: SNR ≥ 40 dB and LSD ≤ 0.6 dB (ticket 24, superseding ticket 13's 45 dB / 0.3 dB).
 

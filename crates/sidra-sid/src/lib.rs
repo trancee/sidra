@@ -204,6 +204,8 @@ pub struct Sid {
     filter_regs: filter::Registers,
     /// The audio output after the last cycle, in volts.
     out: f64,
+    /// Voices heard as if at envelope 0; their oscillators still run.
+    muted: [bool; 3],
 }
 
 impl Sid {
@@ -236,7 +238,14 @@ impl Sid {
             filter: Filter::new(&params.filter),
             filter_regs: filter::Registers::default(),
             out: 0.0,
+            muted: [false; 3],
         }
+    }
+
+    /// Mutes or unmutes voice `voice` (0–2): a muted voice reaches the filter and mixer as if
+    /// at envelope 0, while its oscillator still syncs and ring-modulates its neighbour.
+    pub fn set_muted(&mut self, voice: usize, muted: bool) {
+        self.muted[voice] = muted;
     }
 
     /// Writes register `reg` (`$00–$1F`); it takes effect from the next cycle.
@@ -388,7 +397,10 @@ impl Sid {
         let volts = self.params.voice_volts.value;
         let voices = core::array::from_fn(|v| {
             let wave = self.wave_dac[usize::from(self.waveform(v))];
-            let env = self.env_dac[usize::from(self.envelope(v))];
+            let env = match self.muted[v] {
+                true => self.env_dac[0],
+                false => self.env_dac[usize::from(self.envelope(v))],
+            };
             volts.zero + volts.range * (wave - zero) * env
         });
         self.filter.clock(voices, self.filter_regs)

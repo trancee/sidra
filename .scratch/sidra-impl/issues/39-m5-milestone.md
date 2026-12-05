@@ -14,7 +14,7 @@ Milestone issue for M5. It closes when its gate passes.
 
 Closed by its gate (spec §5). Gate:
 
-- [ ] T2: every non-degenerate PSID subtune of the 6581 baseline (`spread-6581.csv`) passes the per-subtune relative gates and the 6581 corpus floors and medians of spec §4.3.
+- [ ] T2: every non-degenerate PSID subtune of the 6581 baseline (`spread-6581.csv`) passes the per-subtune relative gates and the 6581 corpus floors and medians of spec §4.3. `verification/t2-known.toml` is empty (issue 49 seeded it with 102 subtunes and both medians).
 - [ ] `cargo xtask fit --check` passes.
 - [ ] Required output: the fit-stage targets are set ([40-m5-fit-targets.md](40-m5-fit-targets.md)).
 

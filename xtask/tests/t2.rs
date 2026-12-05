@@ -1,0 +1,250 @@
+//! The T2 gates (spec §4.3): sidra's metrics against reSIDfp, judged per subtune relative to the
+//! reSID-vs-reSIDfp spread, with 6581 floors and corpus medians.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use xtask::spread::{self, Row};
+use xtask::t2::{self, List};
+
+const SPREAD: &str = "\
+tune,subtune,format,degenerate,snr_db,lsd_db,env_act_max_db,env_act_p95_max_db
+A,1,PSID,,12.0,2.0,1.0,4.0
+A,2,PSID,,14.0,2.5,2.0,6.0
+B,1,PSID,,11.0,2.2,1.5,5.0
+C,1,PSID,silent,0.0,9.0,0.0,0.0
+D,1,RSID,,13.0,2.0,1.0,4.0
+";
+
+/// sidra's metrics for subtunes A#1, A#2 and B#1 as `(snr, lsd, env_act, env_act_p95)`.
+fn ours(rows: [(f64, f64, f64, f64); 3]) -> Vec<Row> {
+    let mut csv = String::from("tune,subtune,snr_db,lsd_db,env_act_max_db,env_act_p95_max_db\n");
+    for ((tune, n), (snr, lsd, env, p95)) in [("A", 1), ("A", 2), ("B", 1)].into_iter().zip(rows) {
+        csv += &format!("{tune},{n},{snr},{lsd},{env},{p95}\n");
+    }
+    spread::parse(&csv).unwrap()
+}
+
+/// Metrics exactly at each subtune's spread.
+fn at_spread() -> [(f64, f64, f64, f64); 3] {
+    [
+        (12.0, 2.0, 1.0, 4.0),
+        (14.0, 2.5, 2.0, 6.0),
+        (11.0, 2.2, 1.5, 5.0),
+    ]
+}
+
+fn judge(ours: &[Row], known: &str) -> (Vec<String>, bool) {
+    let list = List::parse(known).unwrap();
+    t2::judge(&spread::parse(SPREAD).unwrap(), ours, &list).unwrap()
+}
+
+#[test]
+fn subtunes_within_the_spread_margins_pass_and_ungated_rows_need_no_metrics() {
+    let mut rows = at_spread();
+    rows[0] = (12.0 - 3.0, 2.0 + 0.5, 1.0 + 1.0, 4.0 + 2.0);
+
+    let (lines, passed) = judge(&ours(rows), "");
+
+    assert!(passed, "{lines:#?}");
+    assert_eq!(
+        lines.len(),
+        3 + 2,
+        "one line per gated subtune, then one per median"
+    );
+}
+
+#[test]
+fn each_relative_gate_fails_just_past_its_margin() {
+    let gates = [
+        ((12.0 - 3.1, 2.0, 1.0, 4.0), "snr_db"),
+        ((12.0, 2.0 + 0.6, 1.0, 4.0), "lsd_db"),
+        ((12.0, 2.0, 1.0 + 1.1, 4.0), "env_act_max_db"),
+        ((12.0, 2.0, 1.0, 4.0 + 2.1), "env_act_p95_max_db"),
+    ];
+    for (row, gate) in gates {
+        let mut rows = at_spread();
+        rows[0] = row;
+
+        let (lines, passed) = judge(&ours(rows), "");
+
+        assert!(!passed, "{gate}");
+        assert!(lines[0].starts_with("verify t2: A #1: ") && lines[0].contains(gate));
+        assert!(!lines[0].contains("ok"), "{}", lines[0]);
+    }
+}
+
+#[test]
+fn the_6581_floors_fail_a_subtune_within_its_spread_margin() {
+    let spread = SPREAD.replace("B,1,PSID,,11.0,2.2,1.5,5.0", "B,1,PSID,,3.0,5.2,4.5,13.0");
+    let floors = [
+        ((1.4, 5.2, 4.5, 13.0), "snr_db"),
+        ((3.0, 5.5, 4.5, 13.0), "lsd_db"),
+        ((3.0, 5.2, 5.1, 13.0), "env_act_max_db"),
+        ((3.0, 5.2, 4.5, 14.6), "env_act_p95_max_db"),
+    ];
+    for (row, gate) in floors {
+        let mut rows = at_spread();
+        rows[2] = row;
+        let list = List::parse("").unwrap();
+
+        let (lines, passed) =
+            t2::judge(&spread::parse(&spread).unwrap(), &ours(rows), &list).unwrap();
+
+        assert!(!passed, "{gate}");
+        assert!(lines[2].contains(gate), "{}", lines[2]);
+    }
+}
+
+#[test]
+fn corpus_medians_below_the_limits_fail_the_tier() {
+    let rows = [
+        (10.0, 2.0, 1.0, 4.0),
+        (10.0, 2.5, 2.0, 6.0),
+        (11.0, 2.2, 1.5, 5.0),
+    ];
+    let spread = SPREAD
+        .replace(",12.0,", ",10.0,")
+        .replace(",14.0,", ",10.0,");
+    let list = List::parse("").unwrap();
+
+    let (lines, passed) = t2::judge(&spread::parse(&spread).unwrap(), &ours(rows), &list).unwrap();
+
+    assert!(!passed);
+    assert!(lines[..3].iter().all(|l| l.ends_with("ok")), "{lines:#?}");
+    assert!(
+        lines[3].contains("median snr_db") && !lines[3].ends_with("ok"),
+        "{}",
+        lines[3]
+    );
+    assert!(
+        lines[4].contains("median lsd_db") && lines[4].ends_with("ok"),
+        "{}",
+        lines[4]
+    );
+}
+
+#[test]
+fn a_subtune_without_sidra_metrics_fails() {
+    let mut rows = ours(at_spread());
+    rows.remove(1);
+
+    let (lines, passed) = judge(&rows, "");
+
+    assert!(!passed);
+    assert!(
+        lines[1].contains("A #2") && lines[1].contains("no metrics"),
+        "{}",
+        lines[1]
+    );
+}
+
+#[test]
+fn known_failures_pass_until_they_are_fixed() {
+    let known = r#"
+        [[known]]
+        tune = "A"
+        subtune = 1
+        issue = "87"
+
+        [[known]]
+        tune = "A"
+        subtune = 2
+        issue = "87"
+
+        [[known]]
+        median = "snr_db"
+        issue = "88"
+    "#;
+    let mut rows = at_spread();
+    rows[0].0 = 0.0;
+    rows[1].0 = 0.0;
+
+    let (lines, passed) = judge(&ours(rows), known);
+    assert!(passed, "{lines:#?}");
+    assert!(lines[0].contains("known failure") && lines[0].contains("87"));
+    assert!(lines[3].contains("known failure") && lines[3].contains("88"));
+
+    let (lines, passed) = judge(&ours(at_spread()), known);
+    assert!(!passed);
+    assert!(
+        lines[0].contains("remove it from the known failures"),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        lines[3].contains("remove it from the known failures"),
+        "{}",
+        lines[3]
+    );
+}
+
+#[test]
+fn a_known_entry_missing_a_field_is_rejected() {
+    for entry in [
+        "subtune = 1\nissue = \"87\"",
+        "tune = \"A\"\nissue = \"87\"",
+        "tune = \"A\"\nsubtune = 1",
+        "median = \"snr_db\"",
+    ] {
+        let error = List::parse(&format!("[[known]]\n{entry}")).unwrap_err();
+
+        assert!(error.contains("known 1: missing"), "{error}");
+    }
+}
+
+/// A workspace whose one gated subtune has its references, with a `sidra` that writes its
+/// output file, then hangs.
+fn hanging_workspace() -> (PathBuf, PathBuf) {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("t2-cancel");
+    let _ = std::fs::remove_dir_all(&root);
+    let write = |path: &str, text: &str| {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    write("scripts/t2-calibrate/spread-6581.csv", SPREAD);
+    write("verification/t2-known.toml", "");
+    write(
+        ".cache/t2/corpus.csv",
+        "tune,path,sids\nA,files/A.sid,1\nB,files/B.sid,1\nC,files/C.sid,1\nD,files/D.sid,1\n",
+    );
+    for (tune, n) in [("A", 1), ("A", 2), ("B", 1)] {
+        for part in ["mix", "v1", "v2", "v3"] {
+            write(
+                &format!(".cache/t2/render/{tune}-{n}-residfp-{part}.wav"),
+                "",
+            );
+        }
+    }
+    let sidra = write(
+        "sidra",
+        "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && touch \"$2\"; shift; done\nexec sleep 30\n",
+    );
+    std::fs::set_permissions(&sidra, std::fs::Permissions::from_mode(0o755)).unwrap();
+    (root, sidra)
+}
+
+#[test]
+fn cancelling_stops_the_renders_and_leaves_no_partial_output() {
+    let (root, sidra) = hanging_workspace();
+    let cancel = AtomicBool::new(false);
+    let started = Instant::now();
+
+    let result = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(500));
+            cancel.store(true, Ordering::SeqCst);
+        });
+        t2::run(&root, &sidra, &cancel)
+    });
+
+    assert_eq!(result.unwrap_err(), "cancelled");
+    assert!(started.elapsed() < Duration::from_secs(10));
+    let dir = root.join(".cache/t2/sidra");
+    let left: Vec<_> = std::fs::read_dir(&dir).map_or(vec![], |d| d.collect());
+    assert!(left.is_empty(), "{left:?}");
+}
