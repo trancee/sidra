@@ -60,3 +60,63 @@ fn the_filter_tables_may_use_the_math_module() {
 
     structure::check_structure(&dir).unwrap();
 }
+
+/// A throwaway repository holding the given root-relative files.
+fn repo(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "sidra-structure-repo-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    for (path, source) in files {
+        let path = dir.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, source).unwrap();
+    }
+    dir
+}
+
+const HARNESS: &str = "scripts/fit-oracle/fit-oracle.cpp";
+
+#[test]
+fn the_fit_harness_may_include_the_public_sid_headers_and_the_standard_library() {
+    let dir = repo(
+        "harness-ok",
+        &[(
+            HARNESS,
+            "#include \"SID.h\"\n#include \"siddefs-fp.h\"\n#include <cstdio>\n#include <vector>\n",
+        )],
+    );
+
+    structure::check_structure(&dir).unwrap();
+}
+
+#[test]
+fn the_fit_harness_including_a_resid_fp_internal_header_is_rejected() {
+    let dir = repo(
+        "harness-internal",
+        &[(HARNESS, "#include \"SID.h\"\n#include \"Filter6581.h\"\n")],
+    );
+
+    let err = structure::check_structure(&dir).unwrap_err();
+
+    assert!(
+        err.contains("fit-oracle.cpp") && err.contains("Filter6581.h"),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_sidra_crate_referencing_the_oracle_is_rejected() {
+    let dir = repo(
+        "crate-links",
+        &[(
+            "crates/sidra-player/build.rs",
+            "fn main() { println!(\"cargo:rustc-link-lib=residfp\"); }\n",
+        )],
+    );
+
+    let err = structure::check_structure(&dir).unwrap_err();
+
+    assert!(err.contains("build.rs") && err.contains("residfp"), "{err}");
+}

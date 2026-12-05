@@ -1,4 +1,5 @@
-//! Structural checks on the core crates (spec §3.10).
+//! Structural checks on the core crates (spec §3.10) and on the fit-oracle harness's
+//! clean-room boundary (ADR 0001).
 
 use std::path::{Path, PathBuf};
 
@@ -6,6 +7,13 @@ use crate::determinism::rust_files;
 
 /// The filter's per-cycle step; its tables are built in submodules from `sidra_sid::math`.
 const FILTER_STEP: &str = "sidra-sid/src/filter.rs";
+
+/// The fit-oracle harness, which may reach reSIDfp only through its public chip API.
+const HARNESS: &str = "scripts/fit-oracle/fit-oracle.cpp";
+/// The reSIDfp headers declaring that API; every other quoted include is internal.
+const PUBLIC_HEADERS: [&str; 2] = ["SID.h", "siddefs-fp.h"];
+/// Names that would tie a sidra crate to the oracle harness or library.
+const ORACLE_NAMES: [&str; 3] = ["residfp", "fit-oracle", "fit_oracle"];
 
 /// Whether `source` uses the `dyn` keyword.
 fn has_trait_object(source: &str) -> bool {
@@ -40,5 +48,64 @@ pub fn check_structure(root: &Path) -> Result<(), String> {
             ));
         }
     }
+    check_harness(root)?;
+    check_crates_unlinked(root)
+}
+
+/// Rejects a quoted `#include` in the harness other than the public reSIDfp headers; angle
+/// includes are the standard library.
+fn check_harness(root: &Path) -> Result<(), String> {
+    let file = root.join(HARNESS);
+    let Ok(source) = std::fs::read_to_string(&file) else {
+        return Ok(());
+    };
+    for line in source.lines() {
+        let Some(rest) = line.trim().strip_prefix("#include") else {
+            continue;
+        };
+        let header = rest.trim();
+        let quoted = header.trim_matches('"');
+        if header.starts_with('"') && !PUBLIC_HEADERS.contains(&quoted) {
+            return Err(format!(
+                "{}: includes reSIDfp internal header `{quoted}`; only {PUBLIC_HEADERS:?} are public",
+                file.display()
+            ));
+        }
+    }
     Ok(())
+}
+
+/// Rejects any file under `crates/` that names the oracle harness or library: they are never
+/// linked into sidra (ADR 0001).
+fn check_crates_unlinked(root: &Path) -> Result<(), String> {
+    let mut files = Vec::new();
+    all_files(&root.join("crates"), &mut files);
+    for file in files {
+        let Ok(source) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        if let Some(name) = ORACLE_NAMES.iter().find(|n| source.contains(*n)) {
+            return Err(format!(
+                "{}: names `{name}`; the fit oracle is never part of sidra",
+                file.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn all_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if path.file_name().is_some_and(|n| n != "target") {
+                all_files(&path, out);
+            }
+        } else {
+            out.push(path);
+        }
+    }
 }
