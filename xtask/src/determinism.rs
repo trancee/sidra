@@ -46,8 +46,17 @@ pub fn wasm_hash(root: &Path) -> Result<u64, String> {
         .map_err(|e| format!("node output: {e}"))
 }
 
-/// Crates that would bring a platform or third-party float math library into the core.
-const FORBIDDEN_CRATES: [&str; 3] = ["libm", "micromath", "num-traits"];
+/// Crates that would bring a platform or third-party float math library, or a resampler whose
+/// arithmetic sidra does not own (spec §3.13), into the core.
+const FORBIDDEN_CRATES: [&str; 7] = [
+    "libm",
+    "micromath",
+    "num-traits",
+    "rubato",
+    "samplerate",
+    "soxr",
+    "dasp",
+];
 
 /// Float methods that call platform `libm` or may fuse into an FMA.
 const FORBIDDEN_METHODS: [&str; 22] = [
@@ -101,7 +110,8 @@ pub fn check_determinism(root: &Path) -> Result<(), String> {
                 .find(|d| FORBIDDEN_CRATES.contains(&d.as_str()))
             {
                 return Err(format!(
-                    "{krate}: `{dep}` brings float math into the core; use sidra_sid::math"
+                    "{krate}: `{dep}` brings outside float arithmetic into the core; \
+                     use sidra_sid::math or sidra_player::Resampler"
                 ));
             }
         }

@@ -37,6 +37,15 @@ fn a_libm_dependency_in_a_core_crate_is_rejected() {
 }
 
 #[test]
+fn a_resampler_crate_in_a_core_crate_is_rejected() {
+    let dir = fixture("rubato", "rubato = \"0.16\"\n", "lib.rs", "");
+
+    let err = determinism::check_determinism(&dir).unwrap_err();
+
+    assert!(err.contains("rubato"), "{err}");
+}
+
+#[test]
 fn a_float_math_call_outside_the_math_module_is_rejected() {
     for call in ["x.exp()", "a.mul_add(b, c)", "f64::tanh(x)"] {
         let dir = fixture("call", "", "filter.rs", &format!("fn f() {{ {call}; }}\n"));

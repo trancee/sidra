@@ -4,6 +4,10 @@
 
 extern crate alloc;
 
+mod resampler;
+
+pub use resampler::Resampler;
+
 use alloc::vec::Vec;
 use sidra_sid::{Model, Sid};
 

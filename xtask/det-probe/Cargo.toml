@@ -1,6 +1,6 @@
 [package]
 name = "sidra-det-probe"
-description = "Hashes sidra-sid's deterministic math over a fixed grid, natively and as wasm32 (ADR 0002)."
+description = "Hashes sidra-sid's deterministic math and the resampler over fixed inputs, natively and as wasm32 (ADR 0002)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,4 +11,5 @@ publish.workspace = true
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
+sidra-player = { path = "../../crates/sidra-player" }
 sidra-sid = { path = "../../crates/sidra-sid" }

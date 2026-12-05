@@ -497,6 +497,8 @@ Sources: [Rust audio stack and resampling](issues/04-rust-audio-and-resampling.m
 - **Resampler:** two stages, both hand-rolled in `sidra-player`:
   1. a fixed FIR decimator from φ2 by M = 8 (about 70–90 taps);
   2. a polyphase sinc stage to the output rate.
+
+  Both are Kaiser-windowed sincs for 96 dB rejection, flat to 20 kHz within ±0.1 dB. Stage 2's stopband starts at the output rate − 20 kHz, so aliases land only above 20 kHz. It interpolates linearly between 256 phases, driven by an exact integer clock accumulator. The resampler is causal with a fixed group delay: after N cycles exactly ⌊N·rate/clock⌋ samples exist. Coefficients come from `sidra_sid::math`, so output is bit-identical on every target.
 - **Native real-time path:**
   - `cpal` (CoreAudio/ALSA/WASAPI) drives the output.
   - The emulation thread produces f32 frames into an `rtrb` SPSC ring (100–200 ms capacity, ~50 ms target fill).

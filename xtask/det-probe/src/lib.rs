@@ -1,6 +1,8 @@
-//! Hashes `sidra_sid::math` over a fixed input grid. The same hash computed natively and in
-//! wasm32 proves the functions are bit-identical across targets (ADR 0002).
+//! Hashes `sidra_sid::math` over a fixed input grid, and the resampler over a fixed input.
+//! The same hash computed natively and in wasm32 proves both are bit-identical across targets
+//! (ADR 0002).
 
+use sidra_player::Resampler;
 use sidra_sid::math;
 
 const STEPS: u32 = 20_000;
@@ -41,6 +43,24 @@ pub fn hash() -> u64 {
     }
     for x in grid(-20.0, 20.0).chain(grid(-1e-6, 1e-6)).chain(edges) {
         fnv.add(math::tanh(x));
+    }
+    for x in grid(-1000.0, 1000.0).chain(edges) {
+        fnv.add(math::sin(x));
+    }
+    // A pseudo-random full-scale signal through both clocks and both common rates.
+    let mut seed = 1_u32;
+    let input: Vec<f32> = (0..50_000)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1 << 23) as f32 - 1.0
+        })
+        .collect();
+    for (clock, rate) in [(985_248, 48_000), (1_022_730, 44_100)] {
+        let mut out = Vec::new();
+        Resampler::new(clock, rate).push(&input, &mut out);
+        for y in out {
+            fnv.add(f64::from(y));
+        }
     }
     fnv.0
 }
