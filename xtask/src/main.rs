@@ -89,8 +89,45 @@ fn main() -> ExitCode {
             };
         }
         "fit" => {
-            println!("fit: not implemented until M5");
-            return ExitCode::SUCCESS;
+            let check = match std::env::args().nth(2).as_deref() {
+                None => false,
+                Some("--check") => true,
+                Some(_) => {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                }
+            };
+            if let Err(err) = xtask::fit::load_targets(root) {
+                eprintln!("{err}");
+                return ExitCode::FAILURE;
+            }
+            // The fit simulates billions of cycles: hand over to an optimised build.
+            if cfg!(debug_assertions) {
+                let status = std::process::Command::new(env!("CARGO"))
+                    .args(["run", "--quiet", "--release", "--package", "xtask", "--"])
+                    .args(std::env::args().skip(1))
+                    .current_dir(env!("CARGO_MANIFEST_DIR"))
+                    .status();
+                return match status {
+                    Ok(s) if s.success() => ExitCode::SUCCESS,
+                    Ok(s) => ExitCode::from(u8::try_from(s.code().unwrap_or(1)).unwrap_or(1)),
+                    Err(err) => {
+                        eprintln!("fit: {err}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
+            if let Err(err) = ctrlc::set_handler(|| CANCEL.store(true, Ordering::SeqCst)) {
+                eprintln!("fit: {err}");
+                return ExitCode::FAILURE;
+            }
+            return match xtask::fit::run(root, check, &CANCEL) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(err) => {
+                    eprintln!("{err}");
+                    ExitCode::FAILURE
+                }
+            };
         }
         _ => {}
     }

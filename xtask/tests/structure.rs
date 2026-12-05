@@ -120,3 +120,65 @@ fn a_sidra_crate_referencing_the_oracle_is_rejected() {
 
     assert!(err.contains("build.rs") && err.contains("residfp"), "{err}");
 }
+
+const FITTED: &str = "crates/sidra-sid/src/params/fitted.rs";
+
+fn generated() -> String {
+    use sidra_sid::registry::{Amp, Pulldown, Vcr, VoiceVolts};
+    use xtask::fit::Stage;
+    use xtask::fit::render::{Fitted, Header, Report, render};
+    let pulldown = Pulldown {
+        strength: 0.0,
+        falloff: 0.0,
+        threshold: 1.0,
+    };
+    let fitted = Fitted {
+        comparison_highpass: 1.25,
+        voice_dc: 0x380,
+        output_gain: 4000.0,
+        combined: [pulldown; 4],
+        vcr: Vcr {
+            vt: 0.5,
+            kp: 15e-6,
+            n: 1.0,
+            ut: 0.026,
+        },
+        amp: Amp {
+            centre: 6.0,
+            gain: 20.0,
+            swing: 4.5,
+        },
+        voice_volts: VoiceVolts {
+            zero: 5.0,
+            range: 1.5,
+        },
+    };
+    let reports = Stage::ALL.map(|stage| Report {
+        stage,
+        loss: 41.0,
+        target: 40.0,
+        met: true,
+    });
+    let header = Header {
+        harness: "0".repeat(64),
+        stimuli: "1".repeat(64),
+    };
+    render(&fitted, &reports, &header)
+}
+
+#[test]
+fn a_generated_fitted_rs_passes() {
+    let dir = repo("fitted-ok", &[(FITTED, &generated())]);
+
+    assert_eq!(structure::check_structure(&dir), Ok(()));
+}
+
+#[test]
+fn a_hand_edited_fitted_rs_is_rejected() {
+    let edited = generated().replace("gain: 20.0", "gain: 21.0");
+    let dir = repo("fitted-edited", &[(FITTED, &edited)]);
+
+    let err = structure::check_structure(&dir).unwrap_err();
+
+    assert!(err.contains("E6"), "{err}");
+}

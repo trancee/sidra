@@ -2,11 +2,111 @@
 //! before its parameters are tagged `fitted` rather than `placeholder`, the stimuli that
 //! drive them, and the oracle captures of those stimuli.
 
+use std::sync::atomic::AtomicBool;
+
+use sidra_sid::Model;
+
 mod capture;
+pub mod loss;
+pub mod render;
+mod simulate;
+pub mod stage;
 mod stimuli;
 
-pub use capture::{CACHE_DIR, Capture, HARNESS_BIN, capture, capture_all};
-pub use stimuli::{Command, Group, NTSC, PAL, Stimulus, stimuli};
+pub use capture::{CACHE_DIR, Capture, HARNESS_BIN, capture, capture_all, harness};
+pub use simulate::{Run, simulate};
+pub use stimuli::{Command, Group, NTSC, PAL, SETTLE_MS, Segment, Stimulus, stimuli};
+
+/// `cargo xtask fit [--check]`: captures the 6581 stimuli at PAL and NTSC, fits each stage in
+/// order, and writes `fitted.rs`. With `check`, it re-fits in memory and passes if every loss
+/// is within 0.1 of the recorded one and no stage changed between met and missed; it writes
+/// nothing. A cancelled fit writes nothing either.
+pub fn run(root: &std::path::Path, check: bool, cancel: &AtomicBool) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let targets = load_targets(root)?;
+    let harness = harness(root)?;
+    let cache = root.join(CACHE_DIR);
+    let (mut references, mut texts) = (Vec::new(), Sha256::new());
+    for clock in [PAL, NTSC] {
+        for stimulus in stimuli(Model::Mos6581, clock) {
+            texts.update(stimulus.text());
+            let captured = capture(&harness, &stimulus, &cache)?;
+            references.push(stage::Reference {
+                output: captured.output.iter().map(|&v| f64::from(v)).collect(),
+                osc3: captured.osc3,
+                stimulus,
+            });
+        }
+    }
+    let mut candidate = stage::Candidate::initial(Model::Mos6581);
+    let mut reports = Vec::new();
+    for s in Stage::ALL {
+        let started = std::time::Instant::now();
+        let loss = stage::fit_stage(s, &mut candidate, &references, cancel)
+            .map_err(|stage::Cancelled| "fit: cancelled; nothing written".to_string())?;
+        let met = targets.met(s, loss);
+        println!(
+            "fit {}: {loss:.3} {} (target {}, {}) in {:.0?}",
+            s.key(),
+            render::metric(s),
+            targets.target(s),
+            if met { "met" } else { "missed" },
+            started.elapsed()
+        );
+        reports.push(render::Report {
+            stage: s,
+            loss,
+            target: targets.target(s),
+            met,
+        });
+    }
+    let reports: [render::Report; 4] = reports.try_into().expect("four stages");
+    let header = render::Header {
+        harness: hex(&Sha256::digest(
+            std::fs::read(&harness).map_err(|e| e.to_string())?,
+        )),
+        stimuli: hex(&texts.finalize()),
+    };
+    let path = root.join(render::FITTED_RS);
+    if check {
+        let recorded = render::recorded(&read(&path)?)?;
+        for (r, (loss, met)) in reports.iter().zip(recorded) {
+            if (r.loss - loss).abs() > 0.1 || r.met != met {
+                return Err(format!(
+                    "fit --check: {} gave {:.3} ({}) but fitted.rs records {loss:.3} ({})",
+                    r.stage.key(),
+                    r.loss,
+                    if r.met { "met" } else { "missed" },
+                    if met { "met" } else { "missed" }
+                ));
+            }
+        }
+        return Ok(());
+    }
+    println!(
+        "fit: comparison high-pass {:.3} Hz",
+        candidate.comparison_highpass
+    );
+    let text = render::render(&stage::fitted(&candidate), &reports, &header);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The workspace's `verification/fit-targets.toml`.
+pub fn load_targets(root: &std::path::Path) -> Result<Targets, String> {
+    let path = root.join("verification/fit-targets.toml");
+    targets(&read(&path)?).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn read(path: &std::path::Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
 
 /// A fit stage, run in this order with each stage freezing its parameters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

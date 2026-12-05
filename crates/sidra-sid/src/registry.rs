@@ -3,6 +3,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::params::fitted;
 use crate::{BoardKind, Model};
 
 /// Where a parameter's value comes from (spec §3.10).
@@ -34,6 +35,17 @@ pub struct Entry {
     pub name: &'static str,
     pub provenance: Provenance,
     pub source: &'static str,
+}
+
+impl<T: Copy> Param<T> {
+    /// This fitted value if its stage met its target (`Fitted`), else `prefit`: a missed
+    /// stage's best guess never displaces a documented or placeholder value.
+    pub const fn fitted_or(self, prefit: Self) -> Self {
+        match self.provenance {
+            Provenance::Fitted => self,
+            _ => prefit,
+        }
+    }
 }
 
 impl<T> Param<T> {
@@ -82,6 +94,14 @@ const COMBINED_AND_ONLY: Combined = Combined {
     pulse_tri: AND_ONLY,
     pulse_saw: AND_ONLY,
     pulse_saw_tri: AND_ONLY,
+};
+
+/// The 6581's pull-downs: each fitted one once the combined stage meets its target.
+const COMBINED_6581: Combined = Combined {
+    saw_tri: fitted::COMBINED.saw_tri.fitted_or(AND_ONLY),
+    pulse_tri: fitted::COMBINED.pulse_tri.fitted_or(AND_ONLY),
+    pulse_saw: fitted::COMBINED.pulse_saw.fitted_or(AND_ONLY),
+    pulse_saw_tri: fitted::COMBINED.pulse_saw_tri.fitted_or(AND_ONLY),
 };
 
 /// An R/2R resistor ladder DAC. `two_r` includes the bit driver's output resistance; an
@@ -225,7 +245,7 @@ const ATTACK_STEP_DELAY: Param<u8> = Param {
 
 /// The 6581's die filter, shared with the filter's in-crate unit tests.
 pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
-    amp: Param {
+    amp: fitted::AMP.fitted_or(Param {
         value: Amp {
             centre: 6.0,
             gain: 20.0,
@@ -233,8 +253,8 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
         },
         provenance: Provenance::Placeholder,
         source: "centre: the schematic's ~6 V audio DC; gain and swing until fitted (M5)",
-    },
-    vcr: Param {
+    }),
+    vcr: fitted::VCR.fitted_or(Param {
         value: Vcr {
             vt: 0.5,
             kp: 15e-6,
@@ -243,7 +263,7 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
         },
         provenance: Provenance::Placeholder,
         source: "tuned for a ~400 Hz-8.5 kHz cutoff span until fitted (M5)",
-    },
+    }),
     cap: Param {
         value: 470e-12,
         provenance: Provenance::Documented,
@@ -302,7 +322,7 @@ pub const MOS6581: Params = Params {
         source: "VICE testprogs SID/bitfade README (delayfrq0): 6581 ~$1D00 cycles",
     },
     attack_step_delay: ATTACK_STEP_DELAY,
-    combined: COMBINED_AND_ONLY,
+    combined: COMBINED_6581,
     dac: Dac {
         // kΩ; 2R = leg + mean driver resistance (205.8 Ω high, 227.4 Ω low).
         wave: Param {
@@ -325,12 +345,12 @@ pub const MOS6581: Params = Params {
             source: "SID_schematics wiki, 6581 analog schematic (6581R2 die): R/2.02R, LSB end open",
         },
     },
-    voice_dc: Param {
+    voice_dc: fitted::VOICE_DC.fitted_or(Param {
         value: 0x380,
         provenance: Provenance::Documented,
         source: "VICE testprogs SID/zerolevel README: \"zero\" level 0x380 on a 6581R4AR",
-    },
-    voice_volts: VOICE_VOLTS,
+    }),
+    voice_volts: fitted::VOICE_VOLTS.fitted_or(VOICE_VOLTS),
     filter: Filter::Die(DIE_6581_FILTER),
 };
 

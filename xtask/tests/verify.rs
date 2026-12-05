@@ -332,15 +332,23 @@ fn cli_verify_rejects_an_unknown_tier_with_usage() {
 }
 
 #[test]
-fn cli_fit_is_a_stub_that_verify_does_not_call() {
+fn cli_fit_runs_only_when_asked_and_verify_does_not_call_it() {
     let dir = fixture("cli-fit");
 
-    let (code, stdout, _) = xtask(&dir, &["fit", "--check"]);
+    let (code, _, stderr) = xtask(&dir, &["fit", "--check"]);
     let (_, verify_out, _) = xtask(&dir, &["verify"]);
 
-    assert_eq!(code, 0);
-    assert_eq!(stdout, "fit: not implemented until M5\n");
+    assert_eq!(code, 1);
+    assert!(stderr.contains("fit-targets.toml"), "{stderr}");
     assert!(!verify_out.contains("fit"), "{verify_out}");
+}
+
+#[test]
+fn cli_fit_rejects_an_unknown_flag() {
+    let (code, _, stderr) = xtask(&scratch("cli-fit-flag"), &["fit", "--chek"]);
+
+    assert_eq!(code, 2);
+    assert!(stderr.contains("usage"), "{stderr}");
 }
 
 /// A workspace holding the real T1 suites (Dormann, verified nestest) and `suites.toml`, edited

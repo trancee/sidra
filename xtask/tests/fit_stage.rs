@@ -1,0 +1,229 @@
+//! Seam (a): each fit stage recovers parameters from references sidra synthesised itself.
+
+use std::sync::atomic::AtomicBool;
+
+use sidra_sid::Model;
+use sidra_sid::registry::Filter;
+use xtask::fit::stage::{Cancelled, Candidate, Reference, fit_stage};
+use xtask::fit::{Command, Group, PAL, Stage, Stimulus, simulate};
+
+const TARGETS: &str = include_str!("../../verification/fit-targets.toml");
+
+fn stimulus(group: Group, commands: Vec<Command>) -> Stimulus {
+    Stimulus {
+        group,
+        model: Model::Mos6581,
+        clock: PAL,
+        commands,
+    }
+}
+
+/// The oracle's form: 16-bit samples of an inverted, scaled output.
+fn synthesise(truth: &Candidate, stimulus: Stimulus) -> Reference {
+    let run = simulate(&truth.params, &truth.board, &stimulus);
+    Reference {
+        output: run.output.iter().map(|v| (v * -20_000.0).round()).collect(),
+        osc3: run.osc3,
+        stimulus,
+    }
+}
+
+fn met(stage: Stage, loss: f64) -> bool {
+    xtask::fit::targets(TARGETS).unwrap().met(stage, loss)
+}
+
+#[test]
+fn dac_dc_recovers_the_voice_dc_and_the_oracles_high_pass_without_touching_the_board() {
+    use Command::{Clock, Write};
+    // The `dac` group in small: a saw ramp at full envelope, then a held pulse whose envelope
+    // walks up and down; then `dc`'s volume steps.
+    let mut commands = vec![Clock(2000)];
+    commands.extend([Write(0x18, 0x0F), Write(0x05, 0x00), Write(0x06, 0xF0)]);
+    commands.extend([Write(0x01, 0x10), Write(0x04, 0x21), Clock(4200)]);
+    commands.extend([Write(0x04, 0x08), Write(0x01, 0x00), Write(0x04, 0x41)]);
+    commands.extend([Clock(3000), Write(0x04, 0x40), Clock(6000)]);
+    for vol in [0, 8, 15] {
+        commands.extend([Write(0x18, vol), Clock(5000)]);
+    }
+    let mut truth = Candidate::initial(Model::Mos6581);
+    truth.params.voice_dc.value = 0x300;
+    // The reference is rendered through a 30 Hz board: the stand-in for the oracle's own
+    // external filter.
+    truth.board.highpass.value = 30.0;
+    let references = [synthesise(&truth, stimulus(Group::Dc, commands))];
+
+    let mut fitted = Candidate::initial(Model::Mos6581);
+    let loss = fit_stage(
+        Stage::DacDc,
+        &mut fitted,
+        &references,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    assert!(met(Stage::DacDc, loss), "{loss}");
+    assert!(
+        fitted.params.voice_dc.value.abs_diff(0x300) <= 2,
+        "{:#X}",
+        fitted.params.voice_dc.value
+    );
+    assert!(
+        (fitted.comparison_highpass / 30.0 - 1.0).abs() < 0.05,
+        "{}",
+        fitted.comparison_highpass
+    );
+    assert_eq!(
+        fitted.board,
+        Candidate::initial(Model::Mos6581).board,
+        "the board keeps its documented high-pass"
+    );
+    assert!(fitted.output_gain < 0.0, "{}", fitted.output_gain);
+}
+
+#[test]
+fn combined_recovers_each_combinations_pull_down() {
+    use Command::{Clock, Write};
+    use sidra_sid::registry::Pulldown;
+    // Voice 3 from a reset accumulator through one period of each combination.
+    let mut commands = vec![Clock(100), Write(0x13, 0x00), Write(0x14, 0xF0)];
+    commands.extend([Write(0x10, 0x00), Write(0x11, 0x08), Write(0x0F, 0x10)]);
+    for waveform in [0x30, 0x50, 0x60, 0x70] {
+        commands.extend([Write(0x12, 0x08), Clock(16), Write(0x12, waveform | 1)]);
+        commands.push(Clock(4200));
+    }
+    let mut truth = Candidate::initial(Model::Mos6581);
+    let c = &mut truth.params.combined;
+    for (p, (strength, falloff, threshold)) in [
+        &mut c.saw_tri,
+        &mut c.pulse_tri,
+        &mut c.pulse_saw,
+        &mut c.pulse_saw_tri,
+    ]
+    .into_iter()
+    .zip([
+        (1.0, 0.5, 1.4),
+        (0.8, 0.3, 1.1),
+        (1.2, 0.6, 2.0),
+        (1.0, 0.4, 1.0),
+    ]) {
+        p.value = Pulldown {
+            strength,
+            falloff,
+            threshold,
+        };
+    }
+    let references = [synthesise(&truth, stimulus(Group::Combined, commands))];
+
+    let mut fitted = Candidate::initial(Model::Mos6581);
+    let loss = fit_stage(
+        Stage::Combined,
+        &mut fitted,
+        &references,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    assert!(
+        met(Stage::Combined, loss),
+        "{loss} {:?}",
+        fitted.params.combined
+    );
+}
+
+#[test]
+fn filter_recovers_the_vcr() {
+    use Command::{Clock, Write};
+    // Voice 1 noise into the low-pass at two cutoffs, then the band-pass with resonance.
+    let mut commands = vec![Clock(2000), Write(0x05, 0x00), Write(0x06, 0xF0)];
+    commands.extend([Write(0x00, 0xFF), Write(0x01, 0xFF), Write(0x04, 0x81)]);
+    for (mode, res, fc) in [(0x10, 0x0, 400u16), (0x10, 0x0, 1200), (0x20, 0xC, 800)] {
+        commands.extend([Write(0x18, mode | 0x0F), Write(0x17, res << 4 | 1)]);
+        commands.extend([Write(0x15, (fc & 7) as u8), Write(0x16, (fc >> 3) as u8)]);
+        commands.push(Clock(6144));
+    }
+    let mut truth = Candidate::initial(Model::Mos6581);
+    let vcr = &mut die(&mut truth).vcr.value;
+    (vcr.vt, vcr.kp, vcr.n) = (0.45, 17e-6, 1.1);
+    let references = [synthesise(&truth, stimulus(Group::Filter, commands))];
+
+    let mut fitted = Candidate::initial(Model::Mos6581);
+    let loss = fit_stage(
+        Stage::Filter,
+        &mut fitted,
+        &references,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    assert!(
+        met(Stage::Filter, loss),
+        "{loss} {:?}",
+        die(&mut fitted).vcr.value
+    );
+}
+
+#[test]
+fn distortion_recovers_the_amp_and_the_voice_levels() {
+    use Command::{Clock, Write};
+    // Three full-scale saws at two volumes, direct and through the low-pass.
+    let mut commands = vec![Clock(2000), Write(0x15, 0x00), Write(0x16, 0x80)];
+    for v in 0..3u8 {
+        let base = v * 7;
+        commands.extend([Write(base + 5, 0x00), Write(base + 6, 0xF0)]);
+        commands.extend([Write(base + 1, 0x1D + v * 7), Write(base + 4, 0x21)]);
+    }
+    for filt in [0x00, 0x07] {
+        for vol in [0x0F, 0x07] {
+            commands.extend([Write(0x17, filt), Write(0x18, 0x10 | vol), Clock(5000)]);
+        }
+    }
+    let mut truth = Candidate::initial(Model::Mos6581);
+    let amp = &mut die(&mut truth).amp.value;
+    (amp.gain, amp.swing) = (18.0, 4.0);
+    let volts = &mut truth.params.voice_volts.value;
+    (volts.zero, volts.range) = (5.2, 1.4);
+    let references = [synthesise(&truth, stimulus(Group::Distortion, commands))];
+
+    let mut fitted = Candidate::initial(Model::Mos6581);
+    let loss = fit_stage(
+        Stage::Distortion,
+        &mut fitted,
+        &references,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    let volts = fitted.params.voice_volts.value;
+    assert!(
+        met(Stage::Distortion, loss),
+        "{loss} {:?} {volts:?}",
+        die(&mut fitted).amp.value
+    );
+}
+
+#[test]
+fn a_fit_cancelled_midway_stops_with_cancelled() {
+    use Command::{Clock, Write};
+    let commands = vec![Clock(2000), Write(0x18, 0x0F), Clock(20_000)];
+    let truth = Candidate::initial(Model::Mos6581);
+    let references = [synthesise(&truth, stimulus(Group::Distortion, commands))];
+    let cancel = AtomicBool::new(false);
+
+    let result = std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        let mut fitted = truth;
+        fit_stage(Stage::Distortion, &mut fitted, &references, &cancel)
+    });
+
+    assert_eq!(result, Err(Cancelled));
+}
+
+fn die(c: &mut Candidate) -> &mut sidra_sid::registry::DieFilter {
+    match &mut c.params.filter {
+        Filter::Die(die) => die,
+        Filter::Linear(_) => unreachable!(),
+    }
+}

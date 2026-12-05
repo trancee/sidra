@@ -76,3 +76,26 @@ fn the_board_rc_and_6581_pull_down_are_documented_and_the_fit_targets_are_placeh
     );
     assert_eq!(provenance(BoardKind::B250469, "pulldown"), None);
 }
+
+#[test]
+fn a_fitted_value_replaces_the_pre_fit_one_only_once_its_stage_meets_its_target() {
+    use sidra_sid::registry::Param;
+    let prefit = Param {
+        value: 0x380_u16,
+        provenance: Provenance::Documented,
+        source: "a README",
+    };
+    let missed = Param {
+        value: 0xFFF,
+        provenance: Provenance::Placeholder,
+        source: "fit:dac_dc (missed: 14.317 snr_db vs target 40)",
+    };
+    let met = Param {
+        value: 0x3A0,
+        provenance: Provenance::Fitted,
+        source: "fit:dac_dc",
+    };
+
+    assert_eq!(missed.fitted_or(prefit), prefit);
+    assert_eq!(met.fitted_or(prefit), met);
+}
