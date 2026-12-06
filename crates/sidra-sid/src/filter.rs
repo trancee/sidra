@@ -10,8 +10,8 @@ use alloc::vec::Vec;
 
 use crate::registry::{Filter as Params, Resistors};
 
-/// The φ2 period of a PAL C64, in seconds.
-pub(crate) const DT: f64 = 1.0 / 985_248.0;
+/// The φ2 period of a PAL C64, in seconds: every chip's until `Sid::set_clock`.
+pub(crate) const PAL_DT: f64 = 1.0 / 985_248.0;
 
 /// `$D418` bits 4–6 select the LP, BP and HP outputs; bit 7 disconnects unfiltered voice 3.
 const LP: u8 = 0x10;
@@ -81,8 +81,11 @@ struct Integrator {
 /// The 6581's die-structured filter state (`registry::DieFilter`).
 #[derive(Clone, Debug)]
 pub(crate) struct Die {
+    /// The mixer and volume amps.
     amp: Amp,
-    /// `vx − A(vx)` inverted: an integrator's input voltage by its capacitor voltage.
+    /// The resonance amp, the HP summer and the integrators.
+    filter_amp: Amp,
+    /// The filter amp's `vx − A(vx)` inverted: an integrator's input voltage by its capacitor voltage.
     integrator: Table,
     /// The EKV interpolation function `ln²(1 + e^(u/2))` by normalised voltage `u`.
     ekv: Table,
@@ -93,9 +96,14 @@ pub(crate) struct Die {
     vcr_ut: f64,
     vcr_is: f64,
     cap: f64,
+    /// The φ2 period, in seconds.
+    dt: f64,
     /// The amp's self-biased centre, where EXT IN sits.
     centre: f64,
     r: Resistors,
+    /// The voice input and resonance feedback resistors, in kΩ.
+    voice: f64,
+    res_feedback: f64,
     res: Node,
     hp: Node,
     bp: Integrator,
@@ -107,8 +115,10 @@ pub(crate) struct Die {
 /// An ideal linear state-variable filter (`registry::Svf`).
 #[derive(Clone, Debug)]
 pub(crate) struct Linear {
-    /// The integrator coefficient 2πf/fs by 11-bit cutoff.
+    /// The integrator coefficient 2πf·dt by 11-bit cutoff.
     w: Vec<f64>,
+    /// The φ2 period `w` is for, in seconds.
+    dt: f64,
     /// The damping 1/Q by RES.
     damping: [f64; 16],
     centre: f64,
@@ -140,6 +150,18 @@ impl Filter {
         match params {
             Params::Die(die) => Self::Die(Box::new(tables::die(die))),
             Params::Linear(svf) => Self::Linear(tables::linear(&svf.value)),
+        }
+    }
+
+    /// Integrates at a φ2 period of `dt` seconds from the next cycle; the state carries over.
+    pub(crate) fn set_dt(&mut self, dt: f64) {
+        match self {
+            Self::Die(die) => die.dt = dt,
+            Self::Linear(linear) => {
+                let scale = dt / linear.dt;
+                linear.w.iter_mut().for_each(|w| *w *= scale);
+                linear.dt = dt;
+            }
         }
     }
 
@@ -185,17 +207,17 @@ impl Die {
                 n += 1;
             }
         }
-        self.res = self.node(&inputs[..n], g(r.res_feedback));
+        self.res = Self::node(&self.filter_amp, &inputs[..n], g(self.res_feedback));
 
         // HP summer: the filtered voices, LP and the resonance feedback.
         n = 0;
         for v in filtered.into_iter().flatten() {
-            inputs[n] = (v, g(r.voice));
+            inputs[n] = (v, g(self.voice));
             n += 1;
         }
         inputs[n] = (self.lp.node.out, g(r.hp_lp));
         inputs[n + 1] = (self.res.out, g(r.hp_res));
-        self.hp = self.node(&inputs[..n + 2], g(r.hp_feedback));
+        self.hp = Self::node(&self.filter_amp, &inputs[..n + 2], g(r.hp_feedback));
 
         let vfc = self.vfc[usize::from(regs.fc)];
         self.bp = self.integrate(self.bp, self.hp.out, vfc, r.bp_gate, r.bp_leak);
@@ -217,7 +239,7 @@ impl Die {
                 n += 1;
             }
         }
-        self.mix = self.node(&inputs[..n], g(r.mix_feedback));
+        self.mix = Self::node(&self.amp, &inputs[..n], g(r.mix_feedback));
 
         // Volume: the mixer output through the VOL switches, which conduct on a 1 bit.
         n = 0;
@@ -227,15 +249,15 @@ impl Die {
                 n += 1;
             }
         }
-        self.vol = self.node(&inputs[..n], g(r.vol_feedback));
+        self.vol = Self::node(&self.amp, &inputs[..n], g(r.vol_feedback));
         self.vol.out
     }
 
-    fn node(&self, inputs: &[(f64, f64)], feedback: f64) -> Node {
-        let vx = self.amp.solve(inputs, feedback);
+    fn node(amp: &Amp, inputs: &[(f64, f64)], feedback: f64) -> Node {
+        let vx = amp.solve(inputs, feedback);
         Node {
             vx,
-            out: self.amp.out.at(vx),
+            out: amp.out.at(vx),
         }
     }
 
@@ -255,11 +277,11 @@ impl Die {
         let ut = self.vcr_ut;
         let vcr = self.vcr_is * (self.ekv.at((vp - vx) / ut) - self.ekv.at((vp - vin) / ut));
         let current = vcr + (vin - vx) * g(leak);
-        state.vc += current * DT / self.cap;
+        state.vc += current * self.dt / self.cap;
         let vx = self.integrator.at(state.vc);
         state.node = Node {
             vx,
-            out: self.amp.out.at(vx),
+            out: self.filter_amp.out.at(vx),
         };
         state
     }
@@ -297,6 +319,38 @@ mod tests {
         let at = [-1.0, 0.5, 1.5, 2.0, 5.0].map(|x| square.at(x));
 
         assert_eq!(at, [0.0, 0.5, 2.5, 4.0, 4.0]);
+    }
+
+    /// The filter amp drives the resonance amp, the summer and the integrators; the mixer and
+    /// volume stay on the output amp, so a filter amp with a narrow swing bounds the filtered
+    /// path but not the direct one.
+    #[test]
+    fn the_filter_amp_bounds_the_filtered_path_but_not_the_direct_path() {
+        let mut die = DIE_6581_FILTER;
+        die.filter_amp.value.swing = 0.05;
+        let peak = |res_filt: u8| {
+            let mut filter = Filter::new(&Params::Die(die));
+            let regs = Registers {
+                fc: 0x7FF,
+                res_filt,
+                mode_vol: LP | BP | HP | 0x0F,
+            };
+            let centre = die.amp.value.centre;
+            let mut peak: f64 = 0.0;
+            for i in 0..40_000 {
+                let v = centre + if i / 2000 % 2 == 0 { 1.0 } else { -1.0 };
+                let out = filter.clock([v, centre, centre], regs);
+                if i >= 20_000 {
+                    peak = peak.max((out - centre).abs());
+                }
+            }
+            peak
+        };
+
+        let (filtered, direct) = (peak(0x01), peak(0x00));
+
+        assert!(filtered < 0.1, "{filtered}");
+        assert!(direct > 0.5, "{direct}");
     }
 
     /// The amp's input node obeys KCL to 1 µV, even when the inputs drive it into saturation.

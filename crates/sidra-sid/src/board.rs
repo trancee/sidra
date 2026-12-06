@@ -1,6 +1,6 @@
 //! The C64 board's per-chip analog output stage (spec §3.10).
 
-use crate::filter::DT;
+use crate::filter::PAL_DT;
 use crate::{Model, math, registry};
 
 /// A C64 mainboard revision; the 250407 and 250425 carry a 6581, the 250469 an 8580.
@@ -26,7 +26,10 @@ impl BoardKind {
 #[derive(Clone, Debug)]
 pub struct Board {
     kind: BoardKind,
-    /// The low-pass's and high-pass's one-pole coefficients, 1 − e^(−DT/τ).
+    /// The low-pass's time constant (s) and the high-pass's corner (rad/s).
+    tau: f64,
+    corner: f64,
+    /// The low-pass's and high-pass's one-pole coefficients, 1 − e^(−dt/τ) at the φ2 period dt.
     lowpass_alpha: f64,
     highpass_alpha: f64,
     vbe: f64,
@@ -47,14 +50,29 @@ impl Board {
         let rc = p.lowpass.value;
         let tau = rc.r * 1e3 * rc.c;
         let corner = 2.0 * core::f64::consts::PI * p.highpass.value;
-        Self {
+        let mut board = Self {
             kind,
-            lowpass_alpha: 1.0 - math::exp(-DT / tau),
-            highpass_alpha: 1.0 - math::exp(-DT * corner),
+            tau,
+            corner,
+            lowpass_alpha: 0.0,
+            highpass_alpha: 0.0,
             vbe: p.vbe.value,
             lowpass: 0.0,
             blocked: 0.0,
-        }
+        };
+        board.set_dt(PAL_DT);
+        board
+    }
+
+    fn set_dt(&mut self, dt: f64) {
+        self.lowpass_alpha = 1.0 - math::exp(-dt / self.tau);
+        self.highpass_alpha = 1.0 - math::exp(-dt * self.corner);
+    }
+
+    /// Sets the φ2 clock, in Hz, the board runs at, so its corners stay in hertz; PAL's until
+    /// set.
+    pub fn set_clock(&mut self, hz: u32) {
+        self.set_dt(1.0 / f64::from(hz));
     }
 
     pub fn kind(&self) -> BoardKind {

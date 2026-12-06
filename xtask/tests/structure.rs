@@ -124,7 +124,7 @@ fn a_sidra_crate_referencing_the_oracle_is_rejected() {
 const FITTED: &str = "crates/sidra-sid/src/params/fitted.rs";
 
 fn generated() -> String {
-    use sidra_sid::registry::{Amp, Pulldown, Vcr, VoiceVolts};
+    use sidra_sid::registry::{Amp, Ladder, Pulldown, Vcr, VoiceVolts};
     use xtask::fit::Stage;
     use xtask::fit::render::{Fitted, Header, Report, render};
     let pulldown = Pulldown {
@@ -143,6 +143,19 @@ fn generated() -> String {
             n: 1.0,
             ut: 0.026,
         },
+        filter_amp: Amp {
+            centre: 6.0,
+            gain: 20.0,
+            swing: 4.5,
+        },
+        fc_dac: Ladder {
+            r: 21.78,
+            two_r: 40.915,
+            terminated: false,
+        },
+        fc_volts: 12.0,
+        voice_resistor: 328.79,
+        res_feedback: 38.667,
         amp: Amp {
             centre: 6.0,
             gain: 20.0,

@@ -196,3 +196,43 @@ fn a_muted_voice_sounds_like_one_never_gated_but_still_modulates() {
         assert_ne!(muted.output(), silent.output(), "{model:?} unmuted");
     }
 }
+
+/// Seconds for the low-pass at mid cutoff to cover half of a step on voice 1 (a pulse whose
+/// TEST bit holds it high), with the chip clocked at `clock` Hz.
+fn half_step_seconds(model: Model, clock: u32) -> f64 {
+    let mut sid = Sid::new(model);
+    sid.set_clock(clock);
+    sid.write(SR, 0xF0);
+    sid.write(CONTROL, 0x01);
+    sid.write(0x16, 0x40);
+    sid.write(RES_FILT, 0x01);
+    sid.write(MODE_VOL, 0x1F);
+    sid.clock(SETTLE);
+    let low = sid.output();
+    sid.write(CONTROL, 0x49);
+    let mut trace = Vec::new();
+    for _ in 0..SETTLE {
+        sid.clock(1);
+        trace.push(sid.output());
+    }
+    let high = *trace.last().unwrap();
+    let half = trace
+        .iter()
+        .position(|&v| (v - low).abs() >= (high - low).abs() / 2.0)
+        .unwrap();
+    half as f64 / f64::from(clock)
+}
+
+/// The filter's cutoffs are set in hertz: an NTSC chip, clocked faster, filters like a PAL one.
+#[test]
+fn an_ntsc_chip_filters_like_a_pal_one() {
+    for model in [Model::Mos6581, Model::Mos8580] {
+        let pal = half_step_seconds(model, 985_248);
+        let ntsc = half_step_seconds(model, 1_022_727);
+
+        assert!(
+            (ntsc / pal - 1.0).abs() < 0.01,
+            "{model:?} PAL {pal} s, NTSC {ntsc} s"
+        );
+    }
+}

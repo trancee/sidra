@@ -1,5 +1,5 @@
 use sidra_sid::registry;
-use sidra_sid::registry::{Params, Provenance};
+use sidra_sid::registry::{Filter, Params, Provenance};
 use sidra_sid::{BoardKind, Model};
 
 #[test]
@@ -44,6 +44,17 @@ fn the_6581_filter_resistors_come_from_the_die_its_amp_from_the_fit_and_its_vcr_
     assert_eq!(provenance("filter.cap"), Some(Provenance::Documented));
     assert_eq!(provenance("filter.amp"), Some(Provenance::Fitted));
     assert_eq!(provenance("filter.vcr"), Some(Provenance::Placeholder));
+}
+
+/// While the filter stage misses its target, the filter amp is the fitted mixer amp, so
+/// the filter sounds as it did before the amps were split (issue 89).
+#[test]
+fn an_unfitted_6581_filter_amp_is_the_mixer_amp() {
+    let Filter::Die(die) = Params::of(Model::Mos6581).filter else {
+        panic!("the 6581 has a die filter");
+    };
+
+    assert_eq!(die.filter_amp, die.amp);
 }
 
 #[test]

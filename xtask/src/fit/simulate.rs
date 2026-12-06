@@ -17,9 +17,14 @@ pub struct Run {
 
 /// Replays `stimulus`: each cycle clocks the chip and the board once, then reads OSC3 and ENV3,
 /// in the harness's order.
+///
+/// The chip's filter keeps its PAL step at every clock: the oracle's filter steps per cycle,
+/// so its cutoffs scale with the φ2 clock (issue 89), where the real chip's, and sidra's in
+/// play, stay in hertz. The board runs at the stimulus's clock, as the oracle's does.
 pub fn simulate(params: &Params, board: &registry::Board, stimulus: &Stimulus) -> Run {
     let mut sid = Sid::with_params(stimulus.model, params);
     let mut stage = Board::with_params(BoardKind::for_model(stimulus.model), board);
+    stage.set_clock(stimulus.clock);
     let cycles = stimulus.cycles() as usize;
     let mut run = Run {
         output: Vec::with_capacity(cycles),

@@ -19,13 +19,19 @@ const CLOCK: f64 = 985_248.0;
 /// The board's gain in dB for a 0.1 V sine at `freq` riding on a `dc` volt chip level, measured
 /// by correlation over whole periods after the DC-blocking high-pass has settled.
 fn gain_db(kind: BoardKind, freq: f64, dc: f64) -> f64 {
+    gain_db_at(kind, freq, dc, CLOCK)
+}
+
+/// `gain_db` with the board clocked at `clock` Hz.
+fn gain_db_at(kind: BoardKind, freq: f64, dc: f64, clock: f64) -> f64 {
     let mut board = Board::new(kind);
+    board.set_clock(clock as u32);
     let amplitude = 0.1;
-    let sine = |n: usize| (2.0 * core::f64::consts::PI * freq * n as f64 / CLOCK).sin();
-    let cosine = |n: usize| (2.0 * core::f64::consts::PI * freq * n as f64 / CLOCK).cos();
-    let settle = (0.2 * CLOCK) as usize;
+    let sine = |n: usize| (2.0 * core::f64::consts::PI * freq * n as f64 / clock).sin();
+    let cosine = |n: usize| (2.0 * core::f64::consts::PI * freq * n as f64 / clock).cos();
+    let settle = (0.2 * clock) as usize;
     let periods = (freq * 0.25).ceil().max(1.0);
-    let span = (periods * CLOCK / freq) as usize;
+    let span = (periods * clock / freq) as usize;
     let (mut s, mut c) = (0.0, 0.0);
     for n in 0..settle + span {
         let out = f64::from(board.clock((dc + amplitude * sine(n)) as f32));
@@ -48,6 +54,20 @@ fn the_board_passes_1_khz_flat_and_its_corners_are_3_db_down_at_16_hz_and_16_khz
         assert!(pass.abs() < 0.1, "{kind:?} 1 kHz: {pass} dB");
         assert!((low + 3.0).abs() < 0.5, "{kind:?} 16 Hz: {low} dB");
         assert!((high + 3.0).abs() < 0.5, "{kind:?} 16 kHz: {high} dB");
+    }
+}
+
+/// The corners are set in hertz: an NTSC board, clocked faster, filters like a PAL one.
+#[test]
+fn an_ntsc_board_has_the_same_corners_as_a_pal_one() {
+    for freq in [16.0, 16_000.0] {
+        let pal = gain_db_at(BoardKind::B250407, freq, 5.0, CLOCK);
+        let ntsc = gain_db_at(BoardKind::B250407, freq, 5.0, 1_022_727.0);
+
+        assert!(
+            (pal - ntsc).abs() < 0.02,
+            "{freq} Hz: PAL {pal} dB, NTSC {ntsc} dB"
+        );
     }
 }
 
