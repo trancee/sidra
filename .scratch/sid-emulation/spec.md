@@ -386,6 +386,7 @@ Sources: [SID model architecture](issues/07-sid-model-architecture.md), [Sourcin
 
   The per-cycle path is table lookups plus plain arithmetic.
 - **6581 filter:** a die-structured state-variable filter. Its integrators are NMOS inverter op-amps plus a VCR, solved per cycle through tables. It distorts, and its resonance is weak.
+- **6581 volume and voice levels:** the four VOL legs MUST be weighted binary, with the die legs' total conductance. The die values step only 0.7× at 7→8, against the datasheet's linear volume and the oracle. The voices' zero code (`voice_dc`), DC level and range, and the amp's gain and swing are fitted to the oracle (`dac_dc`), with silent voices above the amp's centre. The oracle's zero code differs from `zerolevel`'s 0x380 (6581R4AR). See [Close the 6581 dac_dc fit gap](../sidra-impl/issues/87-m5-fit-dac-dc-structure.md).
 - **8580 filter:** a near-linear state-variable filter with op-amp saturation. The cutoff comes from the 12-bit FC DAC scaled by the φ2 clock (about 4 % difference between PAL and NTSC). Resonance comes from the 8-switch network.
 - **Board stage:** a separate per-chip stage in `sidra-sid`:
   - 10 kΩ/1 nF low-pass (≈16 kHz);

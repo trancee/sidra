@@ -15,7 +15,7 @@ fn every_registry_value_of_both_models_cites_a_source() {
 }
 
 #[test]
-fn the_6581_dacs_come_from_the_die_and_its_zero_level_from_documentation() {
+fn the_6581_dacs_come_from_the_die_and_its_zero_level_from_the_fit() {
     let entries = Params::of(Model::Mos6581).entries();
     let provenance = |name: &str| {
         entries
@@ -26,11 +26,11 @@ fn the_6581_dacs_come_from_the_die_and_its_zero_level_from_documentation() {
 
     assert_eq!(provenance("dac.wave"), Some(Provenance::Die));
     assert_eq!(provenance("dac.env"), Some(Provenance::Die));
-    assert_eq!(provenance("voice_dc"), Some(Provenance::Documented));
+    assert_eq!(provenance("voice_dc"), Some(Provenance::Fitted));
 }
 
 #[test]
-fn the_6581_filter_resistors_come_from_the_die_and_its_fit_targets_are_placeholders() {
+fn the_6581_filter_resistors_come_from_the_die_its_amp_from_the_fit_and_its_vcr_is_a_placeholder() {
     let entries = Params::of(Model::Mos6581).entries();
     let provenance = |name: &str| {
         entries
@@ -42,7 +42,7 @@ fn the_6581_filter_resistors_come_from_the_die_and_its_fit_targets_are_placehold
     assert_eq!(provenance("filter.resistors"), Some(Provenance::Die));
     assert_eq!(provenance("filter.fc_dac"), Some(Provenance::Die));
     assert_eq!(provenance("filter.cap"), Some(Provenance::Documented));
-    assert_eq!(provenance("filter.amp"), Some(Provenance::Placeholder));
+    assert_eq!(provenance("filter.amp"), Some(Provenance::Fitted));
     assert_eq!(provenance("filter.vcr"), Some(Provenance::Placeholder));
 }
 

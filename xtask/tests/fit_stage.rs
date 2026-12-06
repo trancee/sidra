@@ -181,7 +181,7 @@ fn distortion_recovers_the_amp_and_the_voice_levels() {
     let amp = &mut die(&mut truth).amp.value;
     (amp.gain, amp.swing) = (18.0, 4.0);
     let volts = &mut truth.params.voice_volts.value;
-    (volts.zero, volts.range) = (5.2, 1.4);
+    (volts.zero, volts.range) = (7.2, 1.4);
     let references = [synthesise(&truth, stimulus(Group::Distortion, commands))];
 
     let mut fitted = Candidate::initial(Model::Mos6581);

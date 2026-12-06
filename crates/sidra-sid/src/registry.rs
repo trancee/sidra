@@ -244,6 +244,9 @@ const ATTACK_STEP_DELAY: Param<u8> = Param {
 };
 
 /// The 6581's die filter, shared with the filter's in-crate unit tests.
+/// The MSB VOL leg, in kΩ, of a binary ladder with the die legs' total conductance.
+const VOL_MSB_LEG: f64 = 99.001_771_496_837_29;
+
 pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
     amp: fitted::AMP.fitted_or(Param {
         value: Amp {
@@ -301,7 +304,15 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
             direct: 233.67,
             mode: 251.54,
             mix_feedback: 330.05,
-            vol: [790.109, 404.67, 189.23, 100.83],
+            // The die's VOL legs (790.109, 404.67, 189.23, 100.83 kΩ) carry at 7→8 only 0.7 of a
+            // step, against the datasheet's linear volume and the oracle (issue 87): binary
+            // weights keep the legs' total conductance.
+            vol: [
+                8.0 * VOL_MSB_LEG,
+                4.0 * VOL_MSB_LEG,
+                2.0 * VOL_MSB_LEG,
+                VOL_MSB_LEG,
+            ],
             vol_feedback: 74.592,
         },
         provenance: Provenance::Die,
@@ -455,10 +466,10 @@ pub struct Rc {
 /// The player's full scale per board-output volt: the oracle's 16-bit units per volt over
 /// 32768. The level is a least-squares fit, meaningful even while the dac_dc stage misses its
 /// waveform target, so it is used whatever its provenance; the 8580 shares the 6581's until
-/// its own fit (M7). The fit's oracle is reSIDfp's chip output, but sidplayfp's renders, T2's
-/// reference, have the opposite sign (a rising saw ramps up), so the player negates it.
+/// its own fit (M7). Its sign maps sidra's board volts onto the oracle's polarity, which
+/// sidplayfp's renders, T2's reference, share (a rising saw ramps up).
 pub const OUTPUT_GAIN: Param<f64> = Param {
-    value: -fitted::OUTPUT_GAIN.value / 32768.0,
+    value: fitted::OUTPUT_GAIN.value / 32768.0,
     ..fitted::OUTPUT_GAIN
 };
 

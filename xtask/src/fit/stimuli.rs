@@ -217,7 +217,7 @@ pub fn stimuli(model: Model, clock: u32) -> Vec<Stimulus> {
 fn dac(b: &mut Builder) {
     b.w(MODE_VOL, 0x0F).sustain(0).freq(0, 0x0040);
     b.w(CONTROL, SAWTOOTH | GATE).ms(270);
-    b.w(CONTROL, TEST).freq(0, 0).pw(0, 0);
+    b.w(CONTROL, TEST).freq(0, 0).pw(0, 0).ms(20);
     b.w(AD, 0x80).w(SR, 0xF8).w(CONTROL, PULSE | GATE).ms(150);
     b.w(CONTROL, PULSE).ms(450);
 }

@@ -39,6 +39,29 @@ fn every_group_is_generated_for_both_models_and_clocks() {
 }
 
 #[test]
+fn no_stimulus_writes_a_register_twice_in_one_cycle() {
+    // A CPU writes at most once a cycle; the oracle acts on each write at once, but the chip
+    // only sees the last, so a gate toggled within one cycle would split the two.
+    for model in MODELS {
+        for clock in [PAL, NTSC] {
+            for stimulus in stimuli(model, clock) {
+                let mut written = BTreeSet::new();
+                for command in &stimulus.commands {
+                    match *command {
+                        Command::Write(reg, _) => assert!(
+                            written.insert(reg),
+                            "{model:?} {clock} {:?}: ${reg:02X} twice",
+                            stimulus.group
+                        ),
+                        Command::Clock(_) => written.clear(),
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn the_filter_sweep_covers_fc_0_and_2047_at_every_resonance_in_every_mode() {
     for model in MODELS {
         let seen: BTreeSet<(u16, u8, u8)> = spans(&group(model, PAL, Group::Filter))

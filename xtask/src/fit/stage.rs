@@ -54,8 +54,10 @@ impl Candidate {
             let die = die(&mut c);
             (die.vcr.value.vt, die.vcr.value.kp, die.vcr.value.n) = (0.5, 15e-6, 1.0);
             (die.amp.value.gain, die.amp.value.swing) = (20.0, 4.5);
+            // Silent voices start above the amp's 6 V centre: the oracle's volume steps move
+            // its DC the way a rising voice moves its output (issue 87).
             let volts = &mut c.params.voice_volts.value;
-            (volts.zero, volts.range) = (5.0, 1.5);
+            (volts.zero, volts.range) = (7.0, 1.5);
         }
         c
     }
@@ -92,6 +94,9 @@ const MAX_ITERS: u64 = 200;
 const RESTARTS: usize = 4;
 /// Alternations of the dac_dc stage's two parameters.
 const ROUNDS: usize = 4;
+
+/// The 6581's supply, in volts.
+const VDD: f64 = 12.0;
 /// Samples at the start of each filter segment left out while the filter settles.
 const TRANSIENT: usize = 1024;
 
@@ -165,12 +170,16 @@ impl Fit<'_> {
         Ok((db / n, gain / n))
     }
 
-    /// The comparison's high-pass corner by a log grid then Nelder–Mead and the voice DC by a scan of the 12-bit
-    /// DAC code, alternately until the code holds; then the mean gain.
+    /// The comparison's high-pass corner by a log grid then Nelder–Mead, the voice levels and
+    /// amp by Nelder–Mead, and the voice DC by a scan of the 12-bit DAC code, in turn until the
+    /// code holds; then the mean gain. The silent voices' DC through the volume steps fixes the
+    /// zero level against the amp's centre and its compression; the saw and the envelope walk fix
+    /// the range and the waveform DAC's zero code.
     fn dac_dc(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
         let mut scan = (0, 0xFFF, 0x80);
         for _ in 0..ROUNDS {
             self.highpass(c)?;
+            self.levels(c)?;
             let code = self.voice_dc(c, scan)?;
             let held = code == c.params.voice_dc.value;
             c.params.voice_dc.value = code;
@@ -324,15 +333,23 @@ impl Fit<'_> {
         Ok(db / self.references.len() as f64)
     }
 
-    /// The amp's gain and swing and the voices' zero level and range by Nelder–Mead on the
-    /// level-matched SNR.
+    /// The voice levels and amp again, against the distortion references.
     fn distortion(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
+        self.levels(c)?;
+        Ok(self.snr(c)?.0)
+    }
+
+    /// The amp's gain and swing and the voices' zero level and range, by Nelder–Mead on the
+    /// level-matched SNR.
+    fn levels(&self, c: &mut Candidate) -> Result<(), Cancelled> {
         let base = *c;
         let place = |x: &[f64]| {
             let mut t = base;
             let amp = &mut die(&mut t).amp.value;
             amp.gain = x[0].max(f64::MIN_POSITIVE);
-            amp.swing = x[1].max(f64::MIN_POSITIVE);
+            // The amp swings within its supply rails, 0 V and VDD.
+            let rail = amp.centre.min(VDD - amp.centre);
+            amp.swing = x[1].clamp(f64::MIN_POSITIVE, rail);
             let volts = &mut t.params.voice_volts.value;
             volts.zero = x[2];
             volts.range = x[3];
@@ -343,7 +360,7 @@ impl Fit<'_> {
         let x0 = vec![amp.gain, amp.swing, volts.zero, volts.range];
         let x = self.minimise(x0, |x| Ok(-self.snr(&place(x))?.0))?;
         *c = place(&x);
-        Ok(self.snr(c)?.0)
+        Ok(())
     }
 
     /// Nelder–Mead from a simplex ±10 % about `x0` on each axis (an absolute 0.1 for zero),

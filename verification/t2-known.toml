@@ -40,11 +40,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Green_Beret"
-subtune = 3
-issue = "87-90"
-
-[[known]]
-tune = "Green_Beret"
 subtune = 4
 issue = "87-90"
 
@@ -71,11 +66,6 @@ issue = "87-90"
 [[known]]
 tune = "Green_Beret"
 subtune = 10
-issue = "87-90"
-
-[[known]]
-tune = "Green_Beret"
-subtune = 12
 issue = "87-90"
 
 [[known]]
@@ -426,11 +416,6 @@ issue = "87-90"
 [[known]]
 tune = "Rambo_First_Blood_Part_II"
 subtune = 21
-issue = "87-90"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II"
-subtune = 22
 issue = "87-90"
 
 [[known]]

@@ -163,7 +163,7 @@ fn generated() -> String {
         harness: "0".repeat(64),
         stimuli: "1".repeat(64),
     };
-    render(&fitted, &reports, &header)
+    render(&[fitted; 4], &reports, &header)
 }
 
 #[test]
