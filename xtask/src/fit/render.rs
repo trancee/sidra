@@ -11,8 +11,9 @@ pub const FITTED_RS: &str = "crates/sidra-sid/src/params/fitted.rs";
 const ORACLE: &str = "libsidplayfp 2.16.1 reSIDfp, captured by the fit harness";
 const BODY: &str = "//! body: sha256 ";
 
-/// The 6581 values the fit sets, by stage: dac_dc (`comparison_highpass`, `voice_dc`, `output_gain`),
-/// combined, filter (`vcr`) and distortion (`amp`, `voice_volts`).
+/// The 6581 values the fit sets, by stage: dac_dc (`comparison_highpass`, `voice_dc`, `output_gain`,
+/// and first `amp` and `voice_volts`), combined, filter (`vcr`) and distortion (`amp` and
+/// `voice_volts` again).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fitted {
     /// The oracle's external DC-blocking corner, in Hz; recorded in the header only, since
@@ -53,7 +54,14 @@ pub fn metric(stage: Stage) -> &'static str {
     }
 }
 
-pub fn render(fitted: &Fitted, reports: &[Report; 4], header: &Header) -> String {
+/// `after` holds the values after each stage, in `Stage::ALL` order. Each value comes from the
+/// last stage, but `amp` and `voice_volts` come from the last of dac_dc and distortion that met
+/// its target (distortion's if neither did).
+pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> String {
+    let levels = [Stage::Distortion, Stage::DacDc]
+        .into_iter()
+        .find(|&s| reports[s as usize].met)
+        .unwrap_or(Stage::Distortion);
     let param = |stage: Stage, value: String| {
         let r = &reports[stage as usize];
         let (provenance, source) = if r.met {
@@ -77,7 +85,11 @@ pub fn render(fitted: &Fitted, reports: &[Report; 4], header: &Header) -> String
             ],
         )
     };
-    let f = fitted;
+    let f = &after[Stage::Distortion as usize];
+    let (amp, voice_volts) = (
+        after[levels as usize].amp,
+        after[levels as usize].voice_volts,
+    );
     let pulldowns = ["saw_tri", "pulse_tri", "pulse_saw", "pulse_saw_tri"]
         .iter()
         .zip(&f.combined)
@@ -129,13 +141,13 @@ pub fn render(fitted: &Fitted, reports: &[Report; 4], header: &Header) -> String
             "The filter's NMOS inverter op-amp.",
             "AMP: Param<Amp>",
             param(
-                Stage::Distortion,
+                levels,
                 literal(
                     "Amp",
                     &[
-                        ("centre", format!("{:?}", f.amp.centre)),
-                        ("gain", format!("{:?}", f.amp.gain)),
-                        ("swing", format!("{:?}", f.amp.swing)),
+                        ("centre", format!("{:?}", amp.centre)),
+                        ("gain", format!("{:?}", amp.gain)),
+                        ("swing", format!("{:?}", amp.swing)),
                     ],
                 ),
             ),
@@ -144,12 +156,12 @@ pub fn render(fitted: &Fitted, reports: &[Report; 4], header: &Header) -> String
             "A voice's output in volts.",
             "VOICE_VOLTS: Param<VoiceVolts>",
             param(
-                Stage::Distortion,
+                levels,
                 literal(
                     "VoiceVolts",
                     &[
-                        ("zero", format!("{:?}", f.voice_volts.zero)),
-                        ("range", format!("{:?}", f.voice_volts.range)),
+                        ("zero", format!("{:?}", voice_volts.zero)),
+                        ("range", format!("{:?}", voice_volts.range)),
                     ],
                 ),
             ),

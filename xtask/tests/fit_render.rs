@@ -52,7 +52,7 @@ fn header() -> Header {
 /// Literals are Rust's shortest round-trip form, so the compiled value is bit-identical.
 #[test]
 fn literals_are_exact() {
-    let text = render(&fitted(), &reports(true), &header());
+    let text = render(&[fitted(); 4], &reports(true), &header());
 
     assert!(text.contains("strength: 0.30000000000000004,"), "{text}");
     assert!(text.contains("falloff: 1e-300,"), "{text}");
@@ -61,7 +61,7 @@ fn literals_are_exact() {
 
 #[test]
 fn a_missed_stage_is_written_as_placeholder() {
-    let text = render(&fitted(), &reports(false), &header());
+    let text = render(&[fitted(); 4], &reports(false), &header());
     let vcr = &text[text.find("pub const VCR").unwrap()..];
     let vcr = &vcr[..vcr.find(';').unwrap()];
 
@@ -75,7 +75,7 @@ fn a_missed_stage_is_written_as_placeholder() {
 
 #[test]
 fn the_header_records_hashes_and_losses() {
-    let text = render(&fitted(), &reports(false), &header());
+    let text = render(&[fitted(); 4], &reports(false), &header());
 
     assert!(text.contains(&format!("harness: sha256 {}", "ab".repeat(32))));
     assert!(text.contains(&format!("stimuli: sha256 {}", "cd".repeat(32))));
@@ -93,8 +93,39 @@ fn the_header_records_hashes_and_losses() {
 /// Frozen fields of a fitted struct pass through untouched.
 #[test]
 fn frozen_fields_keep_their_values() {
-    let text = render(&fitted(), &reports(true), &header());
+    let text = render(&[fitted(); 4], &reports(true), &header());
 
     assert!(text.contains("centre: 6.0,"), "{text}");
     assert!(text.contains("ut: 0.026,"), "{text}");
+}
+
+/// The amp and voice levels are fitted by dac_dc and refined by distortion: they come from the
+/// last of the two that met its target, so a missed refinement never displaces a met fit.
+#[test]
+fn the_voice_levels_come_from_the_last_stage_that_met() {
+    let dac_dc = fitted();
+    let mut distortion = fitted();
+    distortion.amp.gain = 3000.0;
+    distortion.voice_volts.zero = 9.0;
+    let after = [dac_dc, dac_dc, dac_dc, distortion];
+    let mut reports = reports(true);
+    let item = |text: &str, name: &str| {
+        let item = &text[text.find(name).unwrap()..];
+        item[..item.find(';').unwrap()].to_string()
+    };
+
+    reports[Stage::Distortion as usize].met = false;
+    let missed = render(&after, &reports, &header());
+    reports[Stage::Distortion as usize].met = true;
+    let met = render(&after, &reports, &header());
+
+    for name in ["pub const AMP", "pub const VOICE_VOLTS"] {
+        let item = item(&missed, name);
+        assert!(item.contains("Provenance::Fitted"), "{item}");
+        assert!(item.contains("source: \"fit:dac_dc\""), "{item}");
+    }
+    assert!(item(&missed, "pub const AMP").contains("gain: 20.0,"));
+    assert!(item(&missed, "pub const VOICE_VOLTS").contains("zero: 5.0,"));
+    assert!(item(&met, "pub const AMP").contains("gain: 3000.0,"));
+    assert!(item(&met, "pub const VOICE_VOLTS").contains("source: \"fit:distortion\""));
 }

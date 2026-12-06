@@ -9,15 +9,17 @@ const CONTROL: u8 = 4;
 const SR: u8 = 6;
 const RES_FILT: u8 = 0x17;
 const MODE_VOL: u8 = 0x18;
-const OSC3: u8 = 0x1B;
 
 /// φ2 cycles for the filter to settle (~50 ms).
 const SETTLE: u32 = 50_000;
 
-/// VICE testprogs r46460 SID/zerolevel: voice 3's output at envelope 0 equals its output at
-/// full sustain with the waveform frozen at 0x380 (6581R4AR). The filtered voices settle first.
+/// After VICE testprogs r46460 SID/zerolevel: voice 3's output at envelope 0 equals its output
+/// at full sustain with the waveform frozen at the zero code. That testprog reads 0x380 on a
+/// 6581R4AR; the registry carries the oracle's fitted code (issue 87). The filtered voices
+/// settle first.
 #[test]
-fn a_silent_6581_voice_sits_at_the_waveform_0x380_level() {
+fn a_silent_6581_voice_sits_at_the_waveform_zero_level() {
+    let zero = Params::of(Model::Mos6581).voice_dc.value;
     let mut sid = Sid::new(Model::Mos6581);
     sid.write(RES_FILT, 0x0B);
     sid.write(MODE_VOL, 0x0F);
@@ -27,13 +29,13 @@ fn a_silent_6581_voice_sits_at_the_waveform_0x380_level() {
     sid.write(V3 + SR, 0xF0);
     sid.write(V3 + CONTROL, 0x21);
     sid.write(V3 + FREQ_HI, 0x01);
-    while sid.read(OSC3) != 0x38 {
+    while sid.waveform(2) != zero {
         sid.clock(1);
     }
     sid.write(V3 + FREQ_HI, 0x00);
     sid.clock(SETTLE);
 
-    assert_eq!((sid.waveform(2), sid.envelope(2)), (0x380, 0xFF));
+    assert_eq!((sid.waveform(2), sid.envelope(2)), (zero, 0xFF));
     assert!(
         (sid.output() - silent).abs() < 1e-6,
         "{} {silent}",
@@ -42,8 +44,8 @@ fn a_silent_6581_voice_sits_at_the_waveform_0x380_level() {
 }
 
 /// The volume amp's output, in volts: at volume 0 no input reaches it, so it sits at the amp's
-/// self-biased centre. Three silent voices sit below that centre, so volume writes step the DC
-/// level: the classic digi path.
+/// self-biased centre. Three silent voices sit off that centre (above it, as fitted), so volume
+/// writes step the DC level away from it: the classic digi path.
 #[test]
 fn volume_writes_step_the_dc_level_of_silent_voices() {
     let mut sid = Sid::new(Model::Mos6581);
@@ -60,7 +62,33 @@ fn volume_writes_step_the_dc_level_of_silent_voices() {
     let (v0, v5, v15) = (level(&mut sid, 0), level(&mut sid, 5), level(&mut sid, 15));
 
     assert!((f64::from(v0) - centre).abs() < 1e-3, "{v0}");
-    assert!(v0 > v5 + 0.05 && v5 > v15 + 0.05, "{v0} {v5} {v15}");
+    let (step5, step15) = (v5 - v0, v15 - v5);
+    assert!(
+        step5.abs() > 0.05 && step15.abs() > 0.05 && step5.signum() == step15.signum(),
+        "{v0} {v5} {v15}"
+    );
+}
+
+/// The volume DAC is linear in the 4-bit code (datasheet): the 7→8 carry, where every bit
+/// flips, steps the silent-voice DC by as much as its neighbours.
+#[test]
+fn every_volume_step_moves_the_silent_voice_dc_alike() {
+    let mut sid = Sid::new(Model::Mos6581);
+    let levels: Vec<f64> = (0..16)
+        .map(|vol| {
+            sid.write(MODE_VOL, vol);
+            sid.clock(20);
+            f64::from(sid.output())
+        })
+        .collect();
+    let steps: Vec<f64> = levels.windows(2).map(|w| w[1] - w[0]).collect();
+
+    assert!(
+        steps.iter().all(|s| s.signum() == steps[0].signum()),
+        "{steps:?}"
+    );
+    let neighbours = (steps[6] + steps[8]) / 2.0;
+    assert!((steps[7] / neighbours - 1.0).abs() < 0.05, "{steps:?}");
 }
 
 /// Noise on voice 3: maximum frequency, full sustain.

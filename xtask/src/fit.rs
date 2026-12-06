@@ -39,12 +39,13 @@ pub fn run(root: &std::path::Path, check: bool, cancel: &AtomicBool) -> Result<(
         }
     }
     let mut candidate = stage::Candidate::initial(Model::Mos6581);
-    let mut reports = Vec::new();
+    let (mut reports, mut after) = (Vec::new(), Vec::new());
     for s in Stage::ALL {
         let started = std::time::Instant::now();
         let loss = stage::fit_stage(s, &mut candidate, &references, cancel)
             .map_err(|stage::Cancelled| "fit: cancelled; nothing written".to_string())?;
         let met = targets.met(s, loss);
+        after.push(stage::fitted(&candidate));
         println!(
             "fit {}: {loss:.3} {} (target {}, {}) in {:.0?}",
             s.key(),
@@ -87,7 +88,8 @@ pub fn run(root: &std::path::Path, check: bool, cancel: &AtomicBool) -> Result<(
         "fit: comparison high-pass {:.3} Hz",
         candidate.comparison_highpass
     );
-    let text = render::render(&stage::fitted(&candidate), &reports, &header);
+    let after: [render::Fitted; 4] = after.try_into().expect("four stages");
+    let text = render::render(&after, &reports, &header);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
