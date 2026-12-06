@@ -83,6 +83,8 @@ pub fn fitted(c: &Candidate) -> super::render::Fitted {
         voice_resistor: die.voice_resistor.value,
         res_feedback: die.res_feedback.value,
         amp: die.amp.value,
+        vol_amp: die.vol_amp.value,
+        ext_in: die.ext_in.value,
         voice_volts: c.params.voice_volts.value,
     }
 }
@@ -362,25 +364,42 @@ impl Fit<'_> {
         Ok(self.snr(c)?.0)
     }
 
-    /// The amp's gain and swing and the voices' zero level and range, by Nelder–Mead on the
-    /// level-matched SNR.
+    /// The mixer and volume amps' centres, gains and swings, EXT IN's bias and the voices' zero
+    /// level and range, by Nelder–Mead on the level-matched SNR.
     fn levels(&self, c: &mut Candidate) -> Result<(), Cancelled> {
         let base = *c;
         let place = |x: &[f64]| {
             let mut t = base;
-            let amp = &mut die(&mut t).amp.value;
-            amp.gain = x[0].max(f64::MIN_POSITIVE);
-            // The amp swings within its supply rails, 0 V and VDD.
-            let rail = amp.centre.min(VDD - amp.centre);
-            amp.swing = x[1].clamp(f64::MIN_POSITIVE, rail);
+            let die = die(&mut t);
+            for (amp, x) in [
+                (&mut die.amp.value, &x[0..3]),
+                (&mut die.vol_amp.value, &x[3..6]),
+            ] {
+                // The amp swings within its supply rails, 0 V and VDD.
+                amp.centre = x[0].clamp(f64::MIN_POSITIVE, VDD - f64::EPSILON);
+                amp.gain = x[1].max(f64::MIN_POSITIVE);
+                let rail = amp.centre.min(VDD - amp.centre);
+                amp.swing = x[2].clamp(f64::MIN_POSITIVE, rail);
+            }
+            die.ext_in.value = x[6].clamp(0.0, VDD);
             let volts = &mut t.params.voice_volts.value;
-            volts.zero = x[2];
-            volts.range = x[3];
+            volts.zero = x[7];
+            volts.range = x[8];
             t
         };
-        let amp = die(c).amp.value;
-        let volts = c.params.voice_volts.value;
-        let x0 = vec![amp.gain, amp.swing, volts.zero, volts.range];
+        let die = *die(c);
+        let (amp, vol, volts) = (die.amp.value, die.vol_amp.value, c.params.voice_volts.value);
+        let x0 = vec![
+            amp.centre,
+            amp.gain,
+            amp.swing,
+            vol.centre,
+            vol.gain,
+            vol.swing,
+            die.ext_in.value,
+            volts.zero,
+            volts.range,
+        ];
         let x = self.minimise(x0, |x| Ok(-self.snr(&place(x))?.0))?;
         *c = place(&x);
         Ok(())

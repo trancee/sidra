@@ -39,6 +39,12 @@ fn fitted() -> Fitted {
             gain: 20.0,
             swing: 4.5,
         },
+        vol_amp: Amp {
+            centre: 7.0,
+            gain: 20.0,
+            swing: 4.5,
+        },
+        ext_in: 5.5,
         voice_volts: VoiceVolts {
             zero: 5.0,
             range: 1.5,
@@ -112,14 +118,17 @@ fn frozen_fields_keep_their_values() {
     assert!(text.contains("ut: 0.026,"), "{text}");
 }
 
-/// The amp and voice levels are fitted by dac_dc and refined by distortion: they come from the
-/// last of the two that met its target, so a missed refinement never displaces a met fit.
+/// The amps, EXT IN's bias and the voice levels are fitted by dac_dc and refined by
+/// distortion: they come from the last of the two that met its target, so a missed refinement
+/// never displaces a met fit.
 #[test]
 fn the_voice_levels_come_from_the_last_stage_that_met() {
     let dac_dc = fitted();
     let mut distortion = fitted();
     distortion.amp.gain = 3000.0;
     distortion.voice_volts.zero = 9.0;
+    distortion.vol_amp.gain = 2000.0;
+    distortion.ext_in = 9.5;
     let after = [dac_dc, dac_dc, dac_dc, distortion];
     let mut reports = reports(true);
     let item = |text: &str, name: &str| {
@@ -132,13 +141,21 @@ fn the_voice_levels_come_from_the_last_stage_that_met() {
     reports[Stage::Distortion as usize].met = true;
     let met = render(&after, &reports, &header());
 
-    for name in ["pub const AMP", "pub const VOICE_VOLTS"] {
+    for name in [
+        "pub const AMP",
+        "pub const VOL_AMP",
+        "pub const EXT_IN",
+        "pub const VOICE_VOLTS",
+    ] {
         let item = item(&missed, name);
         assert!(item.contains("Provenance::Fitted"), "{item}");
         assert!(item.contains("source: \"fit:dac_dc\""), "{item}");
     }
     assert!(item(&missed, "pub const AMP").contains("gain: 20.0,"));
     assert!(item(&missed, "pub const VOICE_VOLTS").contains("zero: 5.0,"));
+    assert!(item(&missed, "pub const EXT_IN").contains("value: 5.5,"));
     assert!(item(&met, "pub const AMP").contains("gain: 3000.0,"));
+    assert!(item(&met, "pub const VOL_AMP").contains("gain: 2000.0,"));
+    assert!(item(&met, "pub const EXT_IN").contains("value: 9.5,"));
     assert!(item(&met, "pub const VOICE_VOLTS").contains("source: \"fit:distortion\""));
 }

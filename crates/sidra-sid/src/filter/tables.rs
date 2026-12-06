@@ -74,6 +74,7 @@ pub(super) fn die(p: &DieFilter) -> Die {
     };
     Die {
         amp: amp_tables(&a),
+        vol_amp: amp_tables(&p.vol_amp.value),
         filter_amp: amp_tables(&p.filter_amp.value),
         integrator,
         ekv,
@@ -84,7 +85,7 @@ pub(super) fn die(p: &DieFilter) -> Die {
         vcr_is: 2.0 * v.n * v.kp * v.ut * v.ut,
         cap: p.cap.value,
         dt: super::PAL_DT,
-        centre: a.centre,
+        ext: p.ext_in.value,
         r: p.resistors.value,
         voice: p.voice_resistor.value,
         res_feedback: p.res_feedback.value,
@@ -99,7 +100,10 @@ pub(super) fn die(p: &DieFilter) -> Die {
             node: rest,
         },
         mix: rest,
-        vol: rest,
+        vol: Node {
+            vx: p.vol_amp.value.centre,
+            out: p.vol_amp.value.centre,
+        },
     }
 }
 
