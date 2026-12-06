@@ -43,18 +43,20 @@ fn the_6581_filter_resistors_come_from_the_die_its_amp_from_the_fit_and_its_vcr_
     assert_eq!(provenance("filter.fc_dac"), Some(Provenance::Die));
     assert_eq!(provenance("filter.cap"), Some(Provenance::Documented));
     assert_eq!(provenance("filter.amp"), Some(Provenance::Fitted));
+    assert_eq!(provenance("filter.vol_amp"), Some(Provenance::Fitted));
+    assert_eq!(provenance("filter.ext_in"), Some(Provenance::Fitted));
     assert_eq!(provenance("filter.vcr"), Some(Provenance::Placeholder));
 }
 
-/// While the filter stage misses its target, the filter amp is the fitted mixer amp, so
-/// the filter sounds as it did before the amps were split (issue 89).
+/// While the filter stage misses its target, the filter amp keeps its pre-fit value like the
+/// rest of that stage, rather than following the mixer amp's fitted centre (issue 90).
 #[test]
-fn an_unfitted_6581_filter_amp_is_the_mixer_amp() {
+fn an_unfitted_6581_filter_amp_is_the_prefit_amp() {
     let Filter::Die(die) = Params::of(Model::Mos6581).filter else {
         panic!("the 6581 has a die filter");
     };
 
-    assert_eq!(die.filter_amp, die.amp);
+    assert_eq!(die.filter_amp, registry::DIE_6581_PREFIT.filter_amp);
 }
 
 #[test]

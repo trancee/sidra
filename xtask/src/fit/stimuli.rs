@@ -17,7 +17,8 @@ pub enum Group {
     Combined,
     /// Noise into LP/BP/HP across FC × resonance.
     Filter,
-    /// 1–3 full-scale voices across volume steps, unfiltered and filtered.
+    /// 1–3 full-scale voices across volume steps, unfiltered and filtered, and static levels
+    /// across routings.
     Distortion,
 }
 
@@ -264,7 +265,7 @@ fn filter(b: &mut Builder) {
 }
 
 /// One to three full-scale sawtooth voices at each volume step, direct and through the
-/// low-pass at mid FC.
+/// low-pass at mid FC; then the mixer's and volume amp's DC structure (issue 90).
 fn distortion(b: &mut Builder) {
     b.fc(1024);
     for v in 0..3 {
@@ -281,6 +282,43 @@ fn distortion(b: &mut Builder) {
             for vol in [0x0F, 0x0B, 0x07, 0x03] {
                 b.w(MODE_VOL, 0x10 | vol).ms(20);
             }
+        }
+    }
+    dc_structure(b);
+}
+
+/// Zero to three voices at a static full level (pulse at PW 0) under direct, low-pass,
+/// mode-off, 3OFF and volume-7 routings; then volume steps with silent voices and EXT IN
+/// direct, filtered, and down to an empty mixer.
+fn dc_structure(b: &mut Builder) {
+    for v in 0..3 {
+        b.freq(v, 0).pw(v, 0);
+    }
+    for full in 0..=3 {
+        for v in 0..3 {
+            b.w(voice(v) + CONTROL, if v < full { PULSE | GATE } else { 0 });
+        }
+        for (filt, mode) in [
+            (0x00, 0x1F),
+            (0x07, 0x1F),
+            (0x07, 0x0F),
+            (0x00, 0x9F),
+            (0x01, 0x0F),
+            (0x00, 0x1F),
+            (0x07, 0x1F),
+            (0x00, 0x17),
+            (0x07, 0x17),
+        ] {
+            b.w(RES_FILT, filt).w(MODE_VOL, mode).ms(50);
+        }
+    }
+    for v in 0..3 {
+        b.w(voice(v) + CONTROL, 0);
+    }
+    for filt in [0x07, 0x00, 0x0F, 0x08] {
+        b.w(RES_FILT, filt);
+        for vol in [0x00, 0x0F, 0x00, 0x08, 0x00, 0x0F] {
+            b.w(MODE_VOL, vol).ms(50);
         }
     }
 }

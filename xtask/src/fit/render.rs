@@ -11,10 +11,10 @@ pub const FITTED_RS: &str = "crates/sidra-sid/src/params/fitted.rs";
 const ORACLE: &str = "libsidplayfp 2.16.1 reSIDfp, captured by the fit harness";
 const BODY: &str = "//! body: sha256 ";
 
-/// The 6581 values the fit sets, by stage: dac_dc (`comparison_highpass`, `voice_dc`, `output_gain`,
-/// and first `amp` and `voice_volts`), combined, filter (`vcr`, `filter_amp`, `fc_dac`,
-/// `fc_volts`, `voice_resistor` and `res_feedback`) and distortion (`amp` and `voice_volts`
-/// again).
+/// The 6581 values the fit sets, by stage: dac_dc (`comparison_highpass`, `voice_dc`,
+/// `output_gain`, and first `amp`, `vol_amp`, `ext_in` and `voice_volts`), combined, filter
+/// (`vcr`, `filter_amp`, `fc_dac`, `fc_volts`, `voice_resistor` and `res_feedback`) and
+/// distortion (`amp`, `vol_amp`, `ext_in` and `voice_volts` again).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fitted {
     /// The oracle's external DC-blocking corner, in Hz; recorded in the header only, since
@@ -34,6 +34,9 @@ pub struct Fitted {
     /// kΩ.
     pub res_feedback: f64,
     pub amp: Amp,
+    pub vol_amp: Amp,
+    /// Volts.
+    pub ext_in: f64,
     pub voice_volts: VoiceVolts,
 }
 
@@ -63,8 +66,8 @@ pub fn metric(stage: Stage) -> &'static str {
 }
 
 /// `after` holds the values after each stage, in `Stage::ALL` order. Each value comes from the
-/// last stage, but `amp` and `voice_volts` come from the last of dac_dc and distortion that met
-/// its target (distortion's if neither did).
+/// last stage, but `amp`, `vol_amp`, `ext_in` and `voice_volts` come from the last of dac_dc and
+/// distortion that met its target (distortion's if neither did).
 pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> String {
     let levels = [Stage::Distortion, Stage::DacDc]
         .into_iter()
@@ -94,10 +97,7 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
         )
     };
     let f = &after[Stage::Distortion as usize];
-    let (amp, voice_volts) = (
-        after[levels as usize].amp,
-        after[levels as usize].voice_volts,
-    );
+    let l = &after[levels as usize];
     let pulldowns = ["saw_tri", "pulse_tri", "pulse_saw", "pulse_saw_tri"]
         .iter()
         .zip(&f.combined)
@@ -181,9 +181,19 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
             param(Stage::Filter, format!("{:?}", f.res_feedback)),
         ),
         (
-            "The mixer and volume op-amp.",
+            "The mixer op-amp.",
             "AMP: Param<Amp>",
-            param(levels, amp_literal(&amp)),
+            param(levels, amp_literal(&l.amp)),
+        ),
+        (
+            "The volume op-amp.",
+            "VOL_AMP: Param<Amp>",
+            param(levels, amp_literal(&l.vol_amp)),
+        ),
+        (
+            "EXT IN's DC bias, in volts.",
+            "EXT_IN: Param<f64>",
+            param(levels, format!("{:?}", l.ext_in)),
         ),
         (
             "A voice's output in volts.",
@@ -193,8 +203,8 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
                 literal(
                     "VoiceVolts",
                     &[
-                        ("zero", format!("{:?}", voice_volts.zero)),
-                        ("range", format!("{:?}", voice_volts.range)),
+                        ("zero", format!("{:?}", l.voice_volts.zero)),
+                        ("range", format!("{:?}", l.voice_volts.range)),
                     ],
                 ),
             ),

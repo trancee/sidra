@@ -81,8 +81,9 @@ struct Integrator {
 /// The 6581's die-structured filter state (`registry::DieFilter`).
 #[derive(Clone, Debug)]
 pub(crate) struct Die {
-    /// The mixer and volume amps.
+    /// The mixer amp.
     amp: Amp,
+    vol_amp: Amp,
     /// The resonance amp, the HP summer and the integrators.
     filter_amp: Amp,
     /// The filter amp's `vx − A(vx)` inverted: an integrator's input voltage by its capacitor voltage.
@@ -98,8 +99,8 @@ pub(crate) struct Die {
     cap: f64,
     /// The φ2 period, in seconds.
     dt: f64,
-    /// The amp's self-biased centre, where EXT IN sits.
-    centre: f64,
+    /// EXT IN's bias, in volts.
+    ext: f64,
     r: Resistors,
     /// The voice input and resonance feedback resistors, in kΩ.
     voice: f64,
@@ -194,7 +195,7 @@ fn g(kohm: f64) -> f64 {
 impl Die {
     fn clock(&mut self, voices: [f64; 3], regs: Registers) -> f64 {
         let r = self.r;
-        let (filtered, direct) = route(voices, self.centre, regs);
+        let (filtered, direct) = route(voices, self.ext, regs);
 
         // Resonance: BP through the RES switches, which conduct on a 0 bit.
         let res = regs.res_filt >> 4;
@@ -249,7 +250,7 @@ impl Die {
                 n += 1;
             }
         }
-        self.vol = Self::node(&self.amp, &inputs[..n], g(r.vol_feedback));
+        self.vol = Self::node(&self.vol_amp, &inputs[..n], g(r.vol_feedback));
         self.vol.out
     }
 
@@ -336,21 +337,61 @@ mod tests {
                 mode_vol: LP | BP | HP | 0x0F,
             };
             let centre = die.amp.value.centre;
-            let mut peak: f64 = 0.0;
+            let (mut lo, mut hi) = (f64::MAX, f64::MIN);
             for i in 0..40_000 {
                 let v = centre + if i / 2000 % 2 == 0 { 1.0 } else { -1.0 };
                 let out = filter.clock([v, centre, centre], regs);
                 if i >= 20_000 {
-                    peak = peak.max((out - centre).abs());
+                    (lo, hi) = (lo.min(out), hi.max(out));
                 }
             }
-            peak
+            (hi - lo) / 2.0
         };
 
         let (filtered, direct) = (peak(0x01), peak(0x00));
 
         assert!(filtered < 0.1, "{filtered}");
         assert!(direct > 0.5, "{direct}");
+    }
+
+    /// The settled output with silent voices at the mixer amp's centre.
+    fn settled(die: crate::registry::DieFilter, res_filt: u8, mode_vol: u8) -> f64 {
+        let mut filter = Filter::new(&Params::Die(die));
+        let regs = Registers {
+            fc: 0x400,
+            res_filt,
+            mode_vol,
+        };
+        let centre = die.amp.value.centre;
+        let mut out = 0.0;
+        for _ in 0..20_000 {
+            out = filter.clock([centre; 3], regs);
+        }
+        out
+    }
+
+    /// The volume amp biases itself apart from the mixer amp, so a volume step moves the
+    /// output's DC even with nothing routed into the mixer.
+    #[test]
+    fn a_volume_step_moves_the_dc_of_an_empty_mixer_by_the_volume_amps_offset() {
+        let mut die = DIE_6581_FILTER;
+        die.vol_amp.value.centre = die.amp.value.centre + 1.0;
+
+        let step = settled(die, 0x0F, 0x0F) - settled(die, 0x0F, 0x00);
+
+        assert!(step > 0.5, "{step}");
+    }
+
+    /// EXT IN sits at its bias, not at the mixer amp's centre: routed to the mixer it shifts
+    /// the output's DC; routed to the filter with no mode selected it doesn't reach it.
+    #[test]
+    fn ext_in_routed_direct_shifts_the_dc_by_its_bias() {
+        let mut die = DIE_6581_FILTER;
+        die.ext_in.value = die.amp.value.centre + 1.0;
+
+        let shift = settled(die, 0x00, 0x0F) - settled(die, 0x08, 0x0F);
+
+        assert!(shift > 0.5, "{shift}");
     }
 
     /// The amp's input node obeys KCL to 1 µV, even when the inputs drive it into saturation.

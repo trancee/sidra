@@ -161,6 +161,12 @@ fn generated() -> String {
             gain: 20.0,
             swing: 4.5,
         },
+        vol_amp: Amp {
+            centre: 6.0,
+            gain: 20.0,
+            swing: 4.5,
+        },
+        ext_in: 6.0,
         voice_volts: VoiceVolts {
             zero: 5.0,
             range: 1.5,

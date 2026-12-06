@@ -43,8 +43,8 @@ fn a_silent_6581_voice_sits_at_the_waveform_zero_level() {
     );
 }
 
-/// The volume amp's output, in volts: at volume 0 no input reaches it, so it sits at the amp's
-/// self-biased centre. Three silent voices sit off that centre (above it, as fitted), so volume
+/// The volume amp's output, in volts: at volume 0 no input reaches it, so it sits at its own
+/// self-biased centre, apart from the mixer amp's. Three silent voices sit off that centre (above it, as fitted), so volume
 /// writes step the DC level away from it: the classic digi path.
 #[test]
 fn volume_writes_step_the_dc_level_of_silent_voices() {
@@ -52,7 +52,7 @@ fn volume_writes_step_the_dc_level_of_silent_voices() {
     let Filter::Die(die) = Params::of(Model::Mos6581).filter else {
         panic!("the 6581 has the die filter");
     };
-    let centre = die.amp.value.centre;
+    let centre = die.vol_amp.value.centre;
     let level = |sid: &mut Sid, vol: u8| {
         sid.write(MODE_VOL, vol);
         sid.clock(20);
@@ -144,15 +144,15 @@ fn a_full_scale_voice_raises_the_output() {
     assert!(sid.output() > silent + 0.5, "{} {silent}", sid.output());
 }
 
-/// EXT IN is grounded on the board (spec §3.10): routing it through the filter, at full
-/// resonance in every mode, adds no signal once the filter settles.
+/// EXT IN carries only its DC bias on the board (spec §3.10): routing it through the filter, at
+/// full resonance in every mode, adds no signal once the filter settles from that step.
 #[test]
 fn a_filtered_ext_in_adds_no_signal() {
     for model in [Model::Mos6581, Model::Mos8580] {
         let mut sid = Sid::new(model);
         sid.write(RES_FILT, 0xF8);
         sid.write(MODE_VOL, 0x7F);
-        sid.clock(SETTLE);
+        sid.clock(4 * SETTLE);
 
         assert!(spread(&mut sid, 10_000) < 1e-6, "{model:?}");
     }
