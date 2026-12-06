@@ -1,0 +1,6 @@
+fit dac_dc: 40.741 snr_db (target 40, met) in 711s
+fit combined: 15.258 snr_db (target 40, missed) in 928ms
+fit filter: 0.895 log_psd_db (target 0.6, missed) in 2279s
+fit distortion: 11.829 snr_db (target 40, missed) in 103s
+fit: comparison high-pass 1.237 Hz
+cargo xtask fit  6968.40s user 8.63s system 225% cpu 51:35.83 total
