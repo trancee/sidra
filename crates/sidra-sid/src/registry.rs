@@ -168,8 +168,12 @@ pub struct Resistors {
 /// The 6581's die-structured filter, mixer and volume amp.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DieFilter {
-    /// The mixer and volume amps.
+    /// The mixer amp.
     pub amp: Param<Amp>,
+    /// The volume amp.
+    pub vol_amp: Param<Amp>,
+    /// EXT IN's bias voltage.
+    pub ext_in: Param<f64>,
     /// The resonance amp, the HP summer and the integrators.
     pub filter_amp: Param<Amp>,
     pub vcr: Param<Vcr>,
@@ -256,6 +260,7 @@ const MIXER_AMP: Param<Amp> = fitted::AMP.fitted_or(DIE_6581_PREFIT.amp);
 
 pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
     amp: MIXER_AMP,
+    vol_amp: MIXER_AMP,
     // Until the filter stage meets its target, the filter shares the mixer amp, as it did
     // before the two were split (issue 89).
     filter_amp: fitted::FILTER_AMP.fitted_or(MIXER_AMP),
@@ -287,6 +292,20 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
         },
         provenance: Provenance::Placeholder,
         source: "the mixer amp's pre-fit values until fitted (M5)",
+    },
+    vol_amp: Param {
+        value: Amp {
+            centre: 6.0,
+            gain: 20.0,
+            swing: 4.5,
+        },
+        provenance: Provenance::Placeholder,
+        source: "PROTOTYPE issue 90",
+    },
+    ext_in: Param {
+        value: 6.0,
+        provenance: Provenance::Placeholder,
+        source: "PROTOTYPE issue 90",
     },
     vcr: Param {
         value: Vcr {

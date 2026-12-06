@@ -74,6 +74,8 @@ pub(super) fn die(p: &DieFilter) -> Die {
     };
     Die {
         amp: amp_tables(&a),
+        vol_amp: amp_tables(&p.vol_amp.value),
+        ext: p.ext_in.value,
         filter_amp: amp_tables(&p.filter_amp.value),
         integrator,
         ekv,
@@ -99,7 +101,10 @@ pub(super) fn die(p: &DieFilter) -> Die {
             node: rest,
         },
         mix: rest,
-        vol: rest,
+        vol: Node {
+            vx: p.vol_amp.value.centre,
+            out: p.vol_amp.value.centre,
+        },
     }
 }
 

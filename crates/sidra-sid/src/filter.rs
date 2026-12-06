@@ -81,8 +81,10 @@ struct Integrator {
 /// The 6581's die-structured filter state (`registry::DieFilter`).
 #[derive(Clone, Debug)]
 pub(crate) struct Die {
-    /// The mixer and volume amps.
+    /// The mixer amp.
     amp: Amp,
+    vol_amp: Amp,
+    ext: f64,
     /// The resonance amp, the HP summer and the integrators.
     filter_amp: Amp,
     /// The filter amp's `vx − A(vx)` inverted: an integrator's input voltage by its capacitor voltage.
@@ -194,7 +196,7 @@ fn g(kohm: f64) -> f64 {
 impl Die {
     fn clock(&mut self, voices: [f64; 3], regs: Registers) -> f64 {
         let r = self.r;
-        let (filtered, direct) = route(voices, self.centre, regs);
+        let (filtered, direct) = route(voices, self.ext, regs);
 
         // Resonance: BP through the RES switches, which conduct on a 0 bit.
         let res = regs.res_filt >> 4;
@@ -249,7 +251,7 @@ impl Die {
                 n += 1;
             }
         }
-        self.vol = Self::node(&self.amp, &inputs[..n], g(r.vol_feedback));
+        self.vol = Self::node(&self.vol_amp, &inputs[..n], g(r.vol_feedback));
         self.vol.out
     }
 
