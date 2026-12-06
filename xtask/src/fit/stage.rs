@@ -51,9 +51,7 @@ impl Candidate {
             for k in 0..4 {
                 *combination(&mut c, k) = AND;
             }
-            let die = die(&mut c);
-            (die.vcr.value.vt, die.vcr.value.kp, die.vcr.value.n) = (0.5, 15e-6, 1.0);
-            (die.amp.value.gain, die.amp.value.swing) = (20.0, 4.5);
+            *die(&mut c) = registry::DIE_6581_PREFIT;
             // Silent voices start above the amp's 6 V centre: the oracle's volume steps move
             // its DC the way a rising voice moves its output (issue 87).
             let volts = &mut c.params.voice_volts.value;
@@ -79,6 +77,11 @@ pub fn fitted(c: &Candidate) -> super::render::Fitted {
             combined.pulse_saw_tri.value,
         ],
         vcr: die.vcr.value,
+        filter_amp: die.filter_amp.value,
+        fc_dac: die.fc_dac.value,
+        fc_volts: die.fc_volts.value,
+        voice_resistor: die.voice_resistor.value,
+        res_feedback: die.res_feedback.value,
         amp: die.amp.value,
         voice_volts: c.params.voice_volts.value,
     }
@@ -94,6 +97,15 @@ const MAX_ITERS: u64 = 200;
 const RESTARTS: usize = 4;
 /// Alternations of the dac_dc stage's two parameters.
 const ROUNDS: usize = 4;
+
+/// Where the filter stage's search starts: VCR vt, kp and n, the filter amp's gain and swing,
+/// the cutoff DAC's drive (V) and 2R leg (kΩ), and the voice input and resonance feedback
+/// resistors (kΩ). From the die and documented values the nine-parameter search stalls far
+/// from the optimum (0.895 log_psd_db); this is the optimum of issue 89's staged prototype
+/// searches (0.706).
+const FILTER_SEED: [f64; 9] = [
+    0.582, 5.85e-5, 0.762, 6.56, 3.955, 7.50, 45.05, 200.0, 30.82,
+];
 
 /// The 6581's supply, in volts.
 const VDD: f64 = 12.0;
@@ -293,20 +305,31 @@ impl Fit<'_> {
         Ok(db / self.references.len() as f64)
     }
 
-    /// The VCR's threshold, transconductance and slope factor by Nelder–Mead on the
-    /// log-PSD error.
+    /// The VCR's threshold, transconductance and slope factor, the filter amp's gain and swing,
+    /// the cutoff DAC's drive and 2R leg, and the voice input and resonance feedback resistors,
+    /// by Nelder–Mead on the log-PSD error from [`FILTER_SEED`].
     fn filter(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
         let base = *c;
+        let positive = |v: f64| v.max(f64::MIN_POSITIVE);
         let place = |x: &[f64]| {
             let mut t = base;
-            let vcr = &mut die(&mut t).vcr.value;
+            let d = die(&mut t);
+            let vcr = &mut d.vcr.value;
             vcr.vt = x[0];
-            vcr.kp = x[1].max(f64::MIN_POSITIVE);
-            vcr.n = x[2].max(f64::MIN_POSITIVE);
+            vcr.kp = positive(x[1]);
+            vcr.n = positive(x[2]);
+            let amp = &mut d.filter_amp.value;
+            amp.gain = positive(x[3]);
+            // The amp swings within its supply rails, 0 V and VDD.
+            amp.swing = x[4].clamp(f64::MIN_POSITIVE, amp.centre.min(VDD - amp.centre));
+            d.fc_volts.value = x[5].clamp(f64::MIN_POSITIVE, VDD);
+            d.fc_dac.value.two_r = positive(x[6]);
+            d.voice_resistor.value = positive(x[7]);
+            d.res_feedback.value = positive(x[8]);
             t
         };
-        let vcr = die(c).vcr.value;
-        let x = self.minimise(vec![vcr.vt, vcr.kp, vcr.n], |x| self.psd(&place(x)))?;
+        let x0 = FILTER_SEED.to_vec();
+        let x = self.minimise(x0, |x| self.psd(&place(x)))?;
         *c = place(&x);
         self.psd(c)
     }

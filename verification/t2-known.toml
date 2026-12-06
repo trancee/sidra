@@ -465,11 +465,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Warhawk"
-subtune = 9
-issue = "87-90"
-
-[[known]]
-tune = "Warhawk"
 subtune = 11
 issue = "87-90"
 

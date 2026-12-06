@@ -150,7 +150,6 @@ pub struct Vcr {
 /// `res` and `vol` are indexed by register bit (RES0–RES3, VOL0–VOL3).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Resistors {
-    pub voice: f64,
     pub hp_feedback: f64,
     pub hp_lp: f64,
     pub hp_res: f64,
@@ -159,7 +158,6 @@ pub struct Resistors {
     pub bp_gate: (f64, f64),
     pub lp_gate: (f64, f64),
     pub res: [f64; 4],
-    pub res_feedback: f64,
     pub direct: f64,
     pub mode: f64,
     pub mix_feedback: f64,
@@ -170,13 +168,20 @@ pub struct Resistors {
 /// The 6581's die-structured filter, mixer and volume amp.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DieFilter {
+    /// The mixer and volume amps.
     pub amp: Param<Amp>,
+    /// The resonance amp, the HP summer and the integrators.
+    pub filter_amp: Param<Amp>,
     pub vcr: Param<Vcr>,
     /// Integrator capacitors, in farads.
     pub cap: Param<f64>,
     /// The cutoff DAC, MSB tied high, driven between 0 V and `fc_volts`.
     pub fc_dac: Param<Ladder>,
     pub fc_volts: Param<f64>,
+    /// A filtered voice's input resistor to the HP summer, in kΩ.
+    pub voice_resistor: Param<f64>,
+    /// The resonance amp's feedback resistor, in kΩ.
+    pub res_feedback: Param<f64>,
     pub resistors: Param<Resistors>,
 }
 
@@ -247,8 +252,25 @@ const ATTACK_STEP_DELAY: Param<u8> = Param {
 /// The MSB VOL leg, in kΩ, of a binary ladder with the die legs' total conductance.
 const VOL_MSB_LEG: f64 = 99.001_771_496_837_29;
 
+const MIXER_AMP: Param<Amp> = fitted::AMP.fitted_or(DIE_6581_PREFIT.amp);
+
 pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
-    amp: fitted::AMP.fitted_or(Param {
+    amp: MIXER_AMP,
+    // Until the filter stage meets its target, the filter shares the mixer amp, as it did
+    // before the two were split (issue 89).
+    filter_amp: fitted::FILTER_AMP.fitted_or(MIXER_AMP),
+    vcr: fitted::VCR.fitted_or(DIE_6581_PREFIT.vcr),
+    fc_dac: fitted::FC_DAC.fitted_or(DIE_6581_PREFIT.fc_dac),
+    fc_volts: fitted::FC_VOLTS.fitted_or(DIE_6581_PREFIT.fc_volts),
+    voice_resistor: fitted::VOICE_RESISTOR.fitted_or(DIE_6581_PREFIT.voice_resistor),
+    res_feedback: fitted::RES_FEEDBACK.fitted_or(DIE_6581_PREFIT.res_feedback),
+    ..DIE_6581_PREFIT
+};
+
+/// The 6581's die filter before the fit: the documented, die and placeholder values the fit
+/// starts from.
+pub const DIE_6581_PREFIT: DieFilter = DieFilter {
+    amp: Param {
         value: Amp {
             centre: 6.0,
             gain: 20.0,
@@ -256,8 +278,17 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
         },
         provenance: Provenance::Placeholder,
         source: "centre: the schematic's ~6 V audio DC; gain and swing until fitted (M5)",
-    }),
-    vcr: fitted::VCR.fitted_or(Param {
+    },
+    filter_amp: Param {
+        value: Amp {
+            centre: 6.0,
+            gain: 20.0,
+            swing: 4.5,
+        },
+        provenance: Provenance::Placeholder,
+        source: "the mixer amp's pre-fit values until fitted (M5)",
+    },
+    vcr: Param {
         value: Vcr {
             vt: 0.5,
             kp: 15e-6,
@@ -266,7 +297,7 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
         },
         provenance: Provenance::Placeholder,
         source: "tuned for a ~400 Hz-8.5 kHz cutoff span until fitted (M5)",
-    }),
+    },
     cap: Param {
         value: 470e-12,
         provenance: Provenance::Documented,
@@ -287,11 +318,20 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
         provenance: Provenance::Documented,
         source: "the 6581's 12 V VDD supply, which the FC DAC's drivers swing to",
     },
+    voice_resistor: Param {
+        value: 328.79,
+        provenance: Provenance::Die,
+        source: DIE_6581,
+    },
+    res_feedback: Param {
+        value: 38.667,
+        provenance: Provenance::Die,
+        source: DIE_6581,
+    },
     // RES switches conduct on a 0 bit: the literal reading makes more RES damp more,
     // contradicting the datasheet. Open question until fitted (M5).
     resistors: Param {
         value: Resistors {
-            voice: 328.79,
             hp_feedback: 337.21,
             hp_lp: 336.67,
             hp_res: 366.02,
@@ -300,7 +340,6 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
             bp_gate: (43.571, 35.625),
             lp_gate: (42.143, 40.174),
             res: [273.79, 138.08, 65.886, 28.385],
-            res_feedback: 38.667,
             direct: 233.67,
             mode: 251.54,
             mix_feedback: 330.05,
@@ -444,10 +483,13 @@ impl Params {
         match &self.filter {
             Filter::Die(die) => entries.extend([
                 die.amp.entry("filter.amp"),
+                die.filter_amp.entry("filter.filter_amp"),
                 die.vcr.entry("filter.vcr"),
                 die.cap.entry("filter.cap"),
                 die.fc_dac.entry("filter.fc_dac"),
                 die.fc_volts.entry("filter.fc_volts"),
+                die.voice_resistor.entry("filter.voice_resistor"),
+                die.res_feedback.entry("filter.res_feedback"),
                 die.resistors.entry("filter.resistors"),
             ]),
             Filter::Linear(svf) => entries.push(svf.entry("filter.svf")),

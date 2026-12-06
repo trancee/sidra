@@ -218,6 +218,12 @@ impl Sid {
         self.model
     }
 
+    /// Sets the φ2 clock, in Hz, the filter integrates at, so its cutoffs stay in hertz; PAL's
+    /// until set. The filter's state carries over.
+    pub fn set_clock(&mut self, hz: u32) {
+        self.filter.set_dt(1.0 / f64::from(hz));
+    }
+
     /// A `model` chip with `params` in place of the registry's (chip presets, fitting).
     pub fn with_params(model: Model, params: &Params) -> Self {
         let c = &params.combined;

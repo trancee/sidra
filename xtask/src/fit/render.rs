@@ -3,7 +3,7 @@
 
 use super::Stage;
 use sha2::{Digest, Sha256};
-use sidra_sid::registry::{Amp, Pulldown, Vcr, VoiceVolts};
+use sidra_sid::registry::{Amp, Ladder, Pulldown, Vcr, VoiceVolts};
 use std::fmt::Write;
 
 /// Where the generated file lives, relative to the workspace root.
@@ -12,8 +12,9 @@ const ORACLE: &str = "libsidplayfp 2.16.1 reSIDfp, captured by the fit harness";
 const BODY: &str = "//! body: sha256 ";
 
 /// The 6581 values the fit sets, by stage: dac_dc (`comparison_highpass`, `voice_dc`, `output_gain`,
-/// and first `amp` and `voice_volts`), combined, filter (`vcr`) and distortion (`amp` and
-/// `voice_volts` again).
+/// and first `amp` and `voice_volts`), combined, filter (`vcr`, `filter_amp`, `fc_dac`,
+/// `fc_volts`, `voice_resistor` and `res_feedback`) and distortion (`amp` and `voice_volts`
+/// again).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fitted {
     /// The oracle's external DC-blocking corner, in Hz; recorded in the header only, since
@@ -25,6 +26,13 @@ pub struct Fitted {
     /// saw+tri, pulse+tri, pulse+saw, pulse+saw+tri.
     pub combined: [Pulldown; 4],
     pub vcr: Vcr,
+    pub filter_amp: Amp,
+    pub fc_dac: Ladder,
+    pub fc_volts: f64,
+    /// kΩ.
+    pub voice_resistor: f64,
+    /// kΩ.
+    pub res_feedback: f64,
     pub amp: Amp,
     pub voice_volts: VoiceVolts,
 }
@@ -138,19 +146,44 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
             ),
         ),
         (
-            "The filter's NMOS inverter op-amp.",
-            "AMP: Param<Amp>",
+            "The filter's resonance amp, HP summer and integrators' op-amp.",
+            "FILTER_AMP: Param<Amp>",
+            param(Stage::Filter, amp_literal(&f.filter_amp)),
+        ),
+        (
+            "The cutoff DAC.",
+            "FC_DAC: Param<Ladder>",
             param(
-                levels,
+                Stage::Filter,
                 literal(
-                    "Amp",
+                    "Ladder",
                     &[
-                        ("centre", format!("{:?}", amp.centre)),
-                        ("gain", format!("{:?}", amp.gain)),
-                        ("swing", format!("{:?}", amp.swing)),
+                        ("r", format!("{:?}", f.fc_dac.r)),
+                        ("two_r", format!("{:?}", f.fc_dac.two_r)),
+                        ("terminated", format!("{:?}", f.fc_dac.terminated)),
                     ],
                 ),
             ),
+        ),
+        (
+            "The cutoff DAC's drive, in volts.",
+            "FC_VOLTS: Param<f64>",
+            param(Stage::Filter, format!("{:?}", f.fc_volts)),
+        ),
+        (
+            "A filtered voice's input resistor, in kΩ.",
+            "VOICE_RESISTOR: Param<f64>",
+            param(Stage::Filter, format!("{:?}", f.voice_resistor)),
+        ),
+        (
+            "The resonance amp's feedback resistor, in kΩ.",
+            "RES_FEEDBACK: Param<f64>",
+            param(Stage::Filter, format!("{:?}", f.res_feedback)),
+        ),
+        (
+            "The mixer and volume op-amp.",
+            "AMP: Param<Amp>",
+            param(levels, amp_literal(&amp)),
         ),
         (
             "A voice's output in volts.",
@@ -168,7 +201,7 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
         ),
     ];
     let mut body = String::from(
-        "\nuse crate::registry::{Amp, Combined, Param, Provenance, Pulldown, Vcr, VoiceVolts};\n",
+        "\nuse crate::registry::{Amp, Combined, Ladder, Param, Provenance, Pulldown, Vcr, VoiceVolts};\n",
     );
     for (doc, decl, value) in items {
         let _ = write!(body, "\n/// {doc}\npub const {decl} = {value};\n");
@@ -198,6 +231,17 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
     }
     let _ = writeln!(text, "{BODY}{}", sha256(&body));
     text + &body
+}
+
+fn amp_literal(amp: &Amp) -> String {
+    literal(
+        "Amp",
+        &[
+            ("centre", format!("{:?}", amp.centre)),
+            ("gain", format!("{:?}", amp.gain)),
+            ("swing", format!("{:?}", amp.swing)),
+        ],
+    )
 }
 
 /// A struct literal laid out like rustfmt, one field per line.

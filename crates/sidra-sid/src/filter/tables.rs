@@ -28,15 +28,28 @@ fn amp(p: &registry::Amp) -> impl Fn(f64) -> f64 {
     move |v| p.centre - p.swing * math::tanh(p.gain * (v - p.centre) / p.swing)
 }
 
-pub(super) fn die(p: &DieFilter) -> Die {
-    let a = p.amp.value;
-    let out = amp(&a);
+/// An amp's transfer and slope tables.
+fn amp_tables(a: &registry::Amp) -> Amp {
     let (lo, hi) = AMP_RANGE;
-    let slope = |v: f64| {
+    let a = *a;
+    let slope = move |v: f64| {
         let t = math::tanh(a.gain * (v - a.centre) / a.swing);
         -a.gain * (1.0 - t * t)
     };
-    // vx − A(vx) rises monotonically: invert it by bisection on a uniform grid of its values.
+    Amp {
+        out: sample(lo, hi, AMP_POINTS, amp(&a)),
+        slope: sample(lo, hi, AMP_POINTS, slope),
+        centre: a.centre,
+        gain: a.gain,
+    }
+}
+
+pub(super) fn die(p: &DieFilter) -> Die {
+    let a = p.amp.value;
+    let (lo, hi) = AMP_RANGE;
+    // vx − A(vx) rises monotonically: invert the filter amp's by bisection on a uniform grid of
+    // its values.
+    let out = amp(&p.filter_amp.value);
     let h = |v: f64| v - out(v);
     let integrator = sample(h(lo), h(hi), AMP_POINTS, |u| {
         let (mut l, mut r) = (lo, hi);
@@ -60,12 +73,8 @@ pub(super) fn die(p: &DieFilter) -> Die {
         out: a.centre,
     };
     Die {
-        amp: Amp {
-            out: sample(lo, hi, AMP_POINTS, &out),
-            slope: sample(lo, hi, AMP_POINTS, slope),
-            centre: a.centre,
-            gain: a.gain,
-        },
+        amp: amp_tables(&a),
+        filter_amp: amp_tables(&p.filter_amp.value),
         integrator,
         ekv,
         vfc,
@@ -74,8 +83,11 @@ pub(super) fn die(p: &DieFilter) -> Die {
         vcr_ut: v.ut,
         vcr_is: 2.0 * v.n * v.kp * v.ut * v.ut,
         cap: p.cap.value,
+        dt: super::PAL_DT,
         centre: a.centre,
         r: p.resistors.value,
+        voice: p.voice_resistor.value,
+        res_feedback: p.res_feedback.value,
         res: rest,
         hp: rest,
         bp: Integrator {
@@ -97,10 +109,13 @@ pub(super) fn linear(p: &Svf) -> Linear {
     Linear {
         w: (0..0x800)
             .map(|fc| {
-                2.0 * core::f64::consts::PI * (f0 + (f1 - f0) * f64::from(fc) / 2047.0) * super::DT
+                2.0 * core::f64::consts::PI
+                    * (f0 + (f1 - f0) * f64::from(fc) / 2047.0)
+                    * super::PAL_DT
             })
             .collect(),
         damping: core::array::from_fn(|res| 1.0 / (q0 + (q1 - q0) * res as f64 / 15.0)),
+        dt: super::PAL_DT,
         centre: p.centre,
         hp: 0.0,
         bp: 0.0,

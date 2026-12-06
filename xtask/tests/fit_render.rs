@@ -1,6 +1,6 @@
 //! Rendering `fitted.rs` (issue 46, seam c).
 
-use sidra_sid::registry::{Amp, Pulldown, Vcr, VoiceVolts};
+use sidra_sid::registry::{Amp, Ladder, Pulldown, Vcr, VoiceVolts};
 use xtask::fit::Stage;
 use xtask::fit::render::{Fitted, Header, Report, recorded, render};
 
@@ -21,6 +21,19 @@ fn fitted() -> Fitted {
             n: 1.0,
             ut: 0.026,
         },
+        filter_amp: Amp {
+            centre: 6.0,
+            gain: 6.0,
+            swing: 5.0,
+        },
+        fc_dac: Ladder {
+            r: 21.78,
+            two_r: 44.0,
+            terminated: false,
+        },
+        fc_volts: 7.5,
+        voice_resistor: 200.0,
+        res_feedback: 32.0,
         amp: Amp {
             centre: 6.0,
             gain: 20.0,
