@@ -6,7 +6,14 @@ fn main() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let h = harness(root).unwrap();
     let cache = root.join(CACHE_DIR);
-    let params = *Params::of(Model::Mos6581);
+    let mut params = *Params::of(Model::Mos6581);
+    if let registry::Filter::Die(d) = &mut params.filter {
+        d.amp.value = registry::Amp { centre: 4.892985419348799, gain: 0.2776407896834775, swing: 4.892985419348799, tail: 0.0 };
+        d.vol_amp.value = registry::Amp { centre: 4.683262304803392, gain: 5.7295298025869705, swing: 4.683262304803392, tail: 0.0 };
+        d.ext_in.value = 6.750853898175807;
+    }
+    params.voice_volts.value.zero = 6.333008986412583;
+    params.voice_volts.value.range = 0.8958890719723154;
     let mut board = *registry::Board::of(BoardKind::for_model(Model::Mos6581));
     board.highpass.value = 1.2372116458937017;
     let _ = f::OUTPUT_GAIN;

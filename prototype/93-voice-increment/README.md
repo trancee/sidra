@@ -27,3 +27,13 @@ structure close it?
 The tail alone does not close the gap; a local search cannot reach it. The dominant error is the empty-mixer
 level, which needs the inputs' DC far from the mixer centre (saturated first input, finite tail), seeded by a
 static-level pre-fit rather than from the current point. The die ratio ρ = 1.41 conflicts with the static levels.
+
+## Follow-up: static-level seeding (`xtask/examples/pre93.rs`)
+- Multi-start pre-fit on 60 DC-structure segment means: rms 6.0k → 1.5k (inputs ~1.5 V above mixer centre).
+- Distortion SNR from that seed is 15.6 dB; the distortion search from it ends at **19.7 dB**, the same as the
+  unseeded refit (19.8). Again the mixer collapses to near-linear (gain ~0.5) and the vol amp to a pure tail.
+- The residual of the 19.8 dB fit (`seg93.rs`) is no longer the empty mixer. It is spread out:
+  - direct saw AC is about 0.6× the oracle's, while low-pass saw AC is about 1.2× (a direct-vs-filter path gain error of about 2×);
+  - DC offsets of 1–3k remain in the full-voice static segments.
+- Verdict: seeding does not beat the local search; the remaining gap is the direct/filter path gain ratio
+  (the mode resistor and the placeholder filter levels) plus the static DC, not the amp curve.
