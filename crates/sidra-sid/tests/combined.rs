@@ -1,6 +1,6 @@
 //! Combined waveforms and waveform 0 (spec §3.9), with injected parameters.
 
-use sidra_sid::registry::{Combined, MOS8580, Param, Params, Pulldown};
+use sidra_sid::registry::{Combined, MOS8580, Param, Params, Pulldown, Reach};
 use sidra_sid::{Model, Sid};
 
 const V3: u8 = 14;
@@ -26,8 +26,14 @@ fn zeroed(mut sid: Sid) -> Sid {
 
 /// Every 1-bit next to a 0 drops; bits further away don't feel it.
 const ADJACENT: Pulldown = Pulldown {
-    strength: 1.0,
-    falloff: 0.0,
+    above: Reach {
+        strength: 1.0,
+        falloff: 0.0,
+    },
+    below: Reach {
+        strength: 1.0,
+        falloff: 0.0,
+    },
     threshold: 1.0,
 };
 
@@ -60,6 +66,25 @@ fn a_single_waveform_is_not_pulled_down() {
     assert_eq!(saw_f0f(SAW), 0xF0F);
 }
 
+/// The 6581's saw+triangle keeps bit 4 alone of a run of ones from bit 3 to bit 7: the zeros
+/// above a bit pull harder than those below. Here a 0-bit `d` above weighs `½^(d−1)` and one
+/// below `¼·½^(d−1)`, so the pulls on bits 3–7 are 0.555, 0.453, 0.578, 0.99 and over 1.
+#[test]
+fn zeros_above_a_bit_can_pull_harder_than_zeros_below() {
+    let pulldown = Pulldown {
+        above: Reach {
+            strength: 1.0,
+            falloff: 0.5,
+        },
+        below: Reach {
+            strength: 0.25,
+            falloff: 0.5,
+        },
+        threshold: 0.5,
+    };
+    assert_eq!(pulldown.apply(0x0F8), 0x010);
+}
+
 #[test]
 fn waveform_0_holds_the_last_output_until_it_fades() {
     let params = Params {
@@ -83,8 +108,14 @@ fn waveform_0_holds_the_last_output_until_it_fades() {
 
 /// Any 0-bit anywhere drops every 1-bit.
 const ALL: Pulldown = Pulldown {
-    strength: 1.0,
-    falloff: 1.0,
+    above: Reach {
+        strength: 1.0,
+        falloff: 1.0,
+    },
+    below: Reach {
+        strength: 1.0,
+        falloff: 1.0,
+    },
     threshold: 1.0,
 };
 

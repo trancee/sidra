@@ -6,12 +6,12 @@
 //! stimuli: sha256 4845858f7608ecac747188c099c8428ad16eecea2b5e781d019c9bac95066929
 //! comparison high-pass: 1.2370911117774477 Hz (the oracle's external filter; not a chip or board value)
 //! loss dac_dc: 40.865927614445916 snr_db (target 40, met)
-//! loss combined: 15.25794558160224 snr_db (target 40, missed)
+//! loss combined: 16.16832180380489 snr_db (target 40, missed)
 //! loss filter: 0.9229065928528262 log_psd_db (target 0.6, missed)
 //! loss distortion: 16.81866295930281 snr_db (target 40, missed)
-//! body: sha256 42d8707d20fab1813eb43d6236dbf4c2a4bdef8377d6e4ed2cbaef1308a510dc
+//! body: sha256 852251650446f8386f3b3c626433322a32e9198b662a9af12e4f32db55b90d0d
 
-use crate::registry::{Amp, Combined, Ladder, Param, Provenance, Pulldown, Vcr, VoiceVolts};
+use crate::registry::{Amp, Combined, Ladder, Param, Provenance, Pulldown, Reach, Vcr, VoiceVolts};
 
 /// The waveform DAC code a voice at envelope 0 outputs.
 pub const VOICE_DC: Param<u16> = Param {
@@ -31,39 +31,63 @@ pub const OUTPUT_GAIN: Param<f64> = Param {
 pub const COMBINED: Combined = Combined {
     saw_tri: Param {
         value: Pulldown {
-            strength: 1.0,
-            falloff: 0.00390625,
-            threshold: 3.0607101965791916e-5,
+            above: Reach {
+                strength: 1.0,
+                falloff: 0.0625,
+            },
+            below: Reach {
+                strength: 0.015625,
+                falloff: 0.0625,
+            },
+            threshold: 0.004060872859554365,
         },
-        provenance: Provenance::Placeholder,
-        source: "fit:combined (missed: 15.258 snr_db vs target 40)",
+        provenance: Provenance::Fitted,
+        source: "fit:combined",
     },
     pulse_tri: Param {
         value: Pulldown {
-            strength: 1.0,
-            falloff: 0.886962890625,
-            threshold: 2.6195291888883276,
+            above: Reach {
+                strength: 1.0,
+                falloff: 0.88671875,
+            },
+            below: Reach {
+                strength: 0.8876882462632606,
+                falloff: 0.88671875,
+            },
+            threshold: 2.3241667531764474,
         },
         provenance: Provenance::Placeholder,
-        source: "fit:combined (missed: 15.258 snr_db vs target 40)",
+        source: "fit:combined (missed: 15.955 snr_db vs target 40)",
     },
     pulse_saw: Param {
         value: Pulldown {
-            strength: 1.0,
-            falloff: 0.0,
+            above: Reach {
+                strength: 1.0,
+                falloff: 0.0,
+            },
+            below: Reach {
+                strength: 0.015625,
+                falloff: 0.0,
+            },
             threshold: 0.0,
         },
-        provenance: Provenance::Placeholder,
-        source: "fit:combined (missed: 15.258 snr_db vs target 40)",
+        provenance: Provenance::Fitted,
+        source: "fit:combined",
     },
     pulse_saw_tri: Param {
         value: Pulldown {
-            strength: 1.0,
-            falloff: 0.0,
+            above: Reach {
+                strength: 1.0,
+                falloff: 0.0,
+            },
+            below: Reach {
+                strength: 0.015625,
+                falloff: 0.0,
+            },
             threshold: 0.0,
         },
-        provenance: Provenance::Placeholder,
-        source: "fit:combined (missed: 15.258 snr_db vs target 40)",
+        provenance: Provenance::Fitted,
+        source: "fit:combined",
     },
 };
 

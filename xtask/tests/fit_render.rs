@@ -1,13 +1,19 @@
 //! Rendering `fitted.rs` (issue 46, seam c).
 
-use sidra_sid::registry::{Amp, Ladder, Pulldown, Vcr, VoiceVolts};
+use sidra_sid::registry::{Amp, Ladder, Pulldown, Reach, Vcr, VoiceVolts};
 use xtask::fit::Stage;
 use xtask::fit::render::{Fitted, Header, Report, recorded, render};
 
 fn fitted() -> Fitted {
     let pulldown = Pulldown {
-        strength: 0.1 + 0.2,
-        falloff: 1e-300,
+        above: Reach {
+            strength: 0.1 + 0.2,
+            falloff: 1e-300,
+        },
+        below: Reach {
+            strength: 0.25,
+            falloff: 0.5,
+        },
         threshold: 1.0,
     };
     Fitted {
@@ -15,6 +21,7 @@ fn fitted() -> Fitted {
         voice_dc: 0x380,
         output_gain: -4066.5,
         combined: [pulldown; 4],
+        combined_snr: [f64::INFINITY; 4],
         vcr: Vcr {
             vt: 0.5,
             kp: 15e-6,
@@ -76,6 +83,44 @@ fn literals_are_exact() {
     assert!(text.contains("strength: 0.30000000000000004,"), "{text}");
     assert!(text.contains("falloff: 1e-300,"), "{text}");
     assert!(text.contains("kp: 1.5e-5,"), "{text}");
+}
+
+#[test]
+fn a_pull_down_is_written_with_both_reaches() {
+    let text = render(&[fitted(); 4], &reports(true), &header());
+
+    assert!(
+        text.contains(
+            "            above: Reach {\n                strength: 0.30000000000000004,\n                falloff: 1e-300,\n            },\n            below: Reach {\n                strength: 0.25,\n                falloff: 0.5,\n            },\n            threshold: 1.0,\n"
+        ),
+        "{text}"
+    );
+}
+
+/// Each combination is held to the combined target on its own, so a stage that misses
+/// overall still ships the combinations that met it.
+#[test]
+fn a_combination_that_meets_the_target_alone_is_fitted() {
+    let fitted = Fitted {
+        combined_snr: [f64::INFINITY, 18.0, 45.0, 45.0],
+        ..fitted()
+    };
+    let mut reports = reports(true);
+    reports[Stage::Combined as usize].met = false;
+    let text = render(&[fitted; 4], &reports, &header());
+    let slot = |name: &str| {
+        let s = &text[text.find(&format!("    {name}: Param")).unwrap()..];
+        s[..s.find("\n    },").unwrap()].to_string()
+    };
+
+    assert!(slot("saw_tri").contains("Provenance::Fitted"), "{text}");
+    assert!(slot("pulse_saw").contains("Provenance::Fitted"), "{text}");
+    let pulse_tri = slot("pulse_tri");
+    assert!(pulse_tri.contains("Provenance::Placeholder"), "{pulse_tri}");
+    assert!(
+        pulse_tri.contains("\"fit:combined (missed: 18.000 snr_db vs target 40)\""),
+        "{pulse_tri}"
+    );
 }
 
 #[test]

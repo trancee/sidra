@@ -59,13 +59,22 @@ impl<T> Param<T> {
 }
 
 /// Neighbour-bit pull-down in a combined waveform. A 1-bit of the AND drops to 0 when the
-/// summed weight of the 0-bits around it reaches `threshold`. A 0-bit `d` places away weighs
-/// `strength · falloff^(d−1)`.
+/// summed weight of the 0-bits around it reaches `threshold`. The bit lines' drive is
+/// asymmetric, so the 0-bits above and below a bit pull with their own [`Reach`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pulldown {
+    /// The 0-bits of higher significance.
+    pub above: Reach,
+    /// The 0-bits of lower significance.
+    pub below: Reach,
+    pub threshold: f64,
+}
+
+/// How one side's 0-bits pull: one `d` places away weighs `strength · falloff^(d−1)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reach {
     pub strength: f64,
     pub falloff: f64,
-    pub threshold: f64,
 }
 
 /// Pull-down per waveform combination; the selector lines interconnect only when the pulse,
@@ -81,8 +90,14 @@ pub struct Combined {
 /// A plain AND until M5's fit sets the pull-down.
 const AND_ONLY: Param<Pulldown> = Param {
     value: Pulldown {
-        strength: 0.0,
-        falloff: 0.0,
+        above: Reach {
+            strength: 0.0,
+            falloff: 0.0,
+        },
+        below: Reach {
+            strength: 0.0,
+            falloff: 0.0,
+        },
         threshold: 1.0,
     },
     provenance: Provenance::Placeholder,

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use argmin::core::{CostFunction, Error, Executor};
 use argmin::solver::neldermead::NelderMead;
-use sidra_sid::registry::{self, DieFilter, Filter, Params, Pulldown};
+use sidra_sid::registry::{self, DieFilter, Filter, Params, Pulldown, Reach};
 use sidra_sid::{BoardKind, Model};
 
 use super::Segment;
@@ -32,6 +32,9 @@ pub struct Candidate {
     /// The oracle's external DC-blocking corner, in Hz: a nuisance parameter that only the
     /// comparison uses; the board keeps its documented high-pass.
     pub comparison_highpass: f64,
+    /// Each combination's OSC3 SNR in dB after the combined stage (saw+tri, pulse+tri,
+    /// pulse+saw, pulse+saw+tri).
+    pub combined_snr: [f64; 4],
 }
 
 impl Candidate {
@@ -45,6 +48,7 @@ impl Candidate {
             board,
             output_gain: 1.0,
             comparison_highpass: board.highpass.value,
+            combined_snr: [f64::NAN; 4],
         };
         if model == Model::Mos6581 {
             c.params.voice_dc.value = 0x380;
@@ -76,6 +80,7 @@ pub fn fitted(c: &Candidate) -> super::render::Fitted {
             combined.pulse_saw.value,
             combined.pulse_saw_tri.value,
         ],
+        combined_snr: c.combined_snr,
         vcr: die.vcr.value,
         filter_amp: die.filter_amp.value,
         fc_dac: die.fc_dac.value,
@@ -258,9 +263,10 @@ impl Fit<'_> {
 
     /// Each combination's pull-down, from one run at a plain AND: the pull-down is a pure
     /// function of the 12-bit AND, which the run records, so every candidate is scored
-    /// without re-simulating. Only `threshold / strength` matters, so strength stays 1; for
-    /// each falloff on a grid, a sweep finds the threshold with the fewest OSC3 bit errors
-    /// exactly, and the best falloff is refined sixteenfold.
+    /// without re-simulating. Only `threshold / strength` matters, so the strength above
+    /// stays 1. For each falloff above, falloff below and below/above strength on a grid, a
+    /// sweep finds the threshold with the least significance-weighted OSC3 bit error exactly; a pattern search
+    /// then refines the best point.
     fn combined(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
         let mut plain = *c;
         for k in 0..4 {
@@ -279,31 +285,46 @@ impl Fit<'_> {
                 }
             }
             let counts: Vec<_> = counts.into_iter().collect();
-            let mut best = (u64::MAX, AND);
-            for step in 0..=256 {
-                best = best.min_by_errors(sweep(&counts, f64::from(step) / 256.0));
-            }
-            let centre = best.1.falloff;
-            for step in -16..=16 {
-                let falloff = centre + f64::from(step) / 4096.0;
-                if (0.0..=1.0).contains(&falloff) {
-                    best = best.min_by_errors(sweep(&counts, falloff));
-                }
-            }
-            *combination(c, k) = best.1;
+            *combination(c, k) = asymmetric(&counts);
         }
         let runs = self.runs(c)?;
-        let mut db = 0.0;
-        for (r, run) in self.references.iter().zip(&runs) {
+        let osc3 = |r: &Reference, run: &Run, keep: &dyn Fn(Option<usize>) -> bool| {
             let (mut reference, mut model) = (Vec::new(), Vec::new());
             for s in r.stimulus.segments().iter().skip(1) {
-                if combination_of(s).is_some() {
+                if keep(combination_of(s)) {
                     reference.extend(r.osc3[s.range()].iter().map(|&v| f64::from(v)));
                     model.extend(run.osc3[s.range()].iter().map(|&v| f64::from(v)));
                 }
             }
-            db += raw_snr_db(&reference, &model);
-        }
+            (reference, model)
+        };
+        let mean = |keep: &dyn Fn(Option<usize>) -> bool| {
+            let db: f64 = self
+                .references
+                .iter()
+                .zip(&runs)
+                .map(|(r, run)| {
+                    let (reference, model) = osc3(r, run, keep);
+                    // An exact match is met whatever the reference's variance.
+                    if reference == model {
+                        f64::INFINITY
+                    } else {
+                        raw_snr_db(&reference, &model)
+                    }
+                })
+                .sum();
+            db / self.references.len() as f64
+        };
+        c.combined_snr = std::array::from_fn(|k| mean(&|s| s == Some(k)));
+        let db: f64 = self
+            .references
+            .iter()
+            .zip(&runs)
+            .map(|(r, run)| {
+                let (reference, model) = osc3(r, run, &|s| s.is_some());
+                raw_snr_db(&reference, &model)
+            })
+            .sum();
         Ok(db / self.references.len() as f64)
     }
 
@@ -485,33 +506,91 @@ fn combination(c: &mut Candidate, k: usize) -> &mut Pulldown {
 
 /// A plain AND: no pull-down.
 const AND: Pulldown = Pulldown {
-    strength: 0.0,
-    falloff: 0.0,
+    above: Reach {
+        strength: 0.0,
+        falloff: 0.0,
+    },
+    below: Reach {
+        strength: 0.0,
+        falloff: 0.0,
+    },
     threshold: 1.0,
 };
 
-trait MinByErrors {
-    fn min_by_errors(self, other: Self) -> Self;
+/// The pull-down with the least significance-weighted OSC3 bit error: a grid over falloff above, falloff below
+/// and the below/above strength ratio, refined by a pattern search that halves its steps.
+fn asymmetric(counts: &[((u16, u8), u64)]) -> Pulldown {
+    let at = |x: [f64; 3]| sweep(counts, x[0], x[1], x[2]);
+    let mut best = (u64::MAX, AND, [0.0; 3]);
+    let consider = |best: &mut (u64, Pulldown, [f64; 3]), x: [f64; 3]| {
+        let (errors, p) = at(x);
+        if errors < best.0 {
+            *best = (errors, p, x);
+        }
+    };
+    for above in 0..=16 {
+        for below in 0..=16 {
+            for ratio in -12..=12 {
+                let x = [
+                    f64::from(above) / 16.0,
+                    f64::from(below) / 16.0,
+                    f64::from(ratio) / 2.0,
+                ];
+                consider(&mut best, x);
+            }
+        }
+    }
+    let mut step = [1.0 / 32.0, 1.0 / 32.0, 0.25];
+    for _ in 0..10 {
+        loop {
+            let centre = best.2;
+            for d in 0..27 {
+                let offset = [d % 3, d / 3 % 3, d / 9].map(|o| f64::from(o as u8) - 1.0);
+                let mut x = centre;
+                for a in 0..3 {
+                    x[a] += offset[a] * step[a];
+                }
+                if (0.0..=1.0).contains(&x[0]) && (0.0..=1.0).contains(&x[1]) {
+                    consider(&mut best, x);
+                }
+            }
+            if best.2 == centre || best.0 == 0 {
+                break;
+            }
+        }
+        step = step.map(|s| s / 2.0);
+    }
+    best.1
 }
 
-impl MinByErrors for (u64, Pulldown) {
-    /// The candidate with fewer errors, the earlier on a tie.
-    fn min_by_errors(self, other: Self) -> Self {
-        if other.0 < self.0 { other } else { self }
-    }
-}
-
-/// The unit-strength pull-down at `falloff` whose threshold gives the fewest OSC3 bit errors
-/// over `counts` of (12-bit AND, reference OSC3) pairs, and those errors. A visible bit that
-/// is set in the AND survives iff its pull is below the threshold, so the errors only change
-/// as the threshold crosses a pull: sweeping the sorted pulls finds the minimum exactly.
-fn sweep(counts: &[((u16, u8), u64)], falloff: f64) -> (u64, Pulldown) {
-    let mut weights = [0.0; 12];
-    let mut weight = 1.0;
-    for w in &mut weights[1..] {
-        *w = weight;
-        weight *= falloff;
-    }
+/// The pull-down with unit strength above, `falloff_above`, and `2^log2_ratio` strength
+/// below at `falloff_below`, whose threshold gives the least OSC3 bit error, each weighted
+/// by its squared significance, over `counts`
+/// (AND, OSC3, samples), found exactly by sweeping every distinct pull.
+fn sweep(
+    counts: &[((u16, u8), u64)],
+    falloff_above: f64,
+    falloff_below: f64,
+    log2_ratio: f64,
+) -> (u64, Pulldown) {
+    let above = Reach {
+        strength: 1.0,
+        falloff: falloff_above,
+    };
+    let below = Reach {
+        strength: log2_ratio.exp2(),
+        falloff: falloff_below,
+    };
+    let weights = |r: Reach| {
+        let mut weights = [0.0; 12];
+        let mut weight = r.strength;
+        for w in &mut weights[1..] {
+            *w = weight;
+            weight *= r.falloff;
+        }
+        weights
+    };
+    let (up, down) = (weights(above), weights(below));
     // At a zero threshold no bit survives: every set reference bit is an error.
     let mut errors = 0;
     let mut events = Vec::new();
@@ -519,13 +598,15 @@ fn sweep(counts: &[((u16, u8), u64)], falloff: f64) -> (u64, Pulldown) {
         let bit = |i: usize| and >> i & 1 != 0;
         for i in 4..12 {
             let reference = osc3 >> (i - 4) & 1 != 0;
+            // An error weighs its squared significance, as in the SNR the stage reports.
+            let n = n << (2 * (i - 4));
             if reference {
                 errors += n;
             }
             if bit(i) {
                 let pull: f64 = (0..12)
                     .filter(|&j| !bit(j))
-                    .map(|j| weights[i.abs_diff(j)])
+                    .map(|j| if j > i { up[j - i] } else { down[i - j] })
                     .sum();
                 // Once the threshold passes `pull` the bit survives: a set reference bit
                 // stops being an error and a clear one starts.
@@ -551,8 +632,8 @@ fn sweep(counts: &[((u16, u8), u64)], falloff: f64) -> (u64, Pulldown) {
     (
         best.0,
         Pulldown {
-            strength: 1.0,
-            falloff,
+            above,
+            below,
             threshold: best.1,
         },
     )

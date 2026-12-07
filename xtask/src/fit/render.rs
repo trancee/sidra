@@ -3,7 +3,7 @@
 
 use super::Stage;
 use sha2::{Digest, Sha256};
-use sidra_sid::registry::{Amp, Ladder, Pulldown, Vcr, VoiceVolts};
+use sidra_sid::registry::{Amp, Ladder, Pulldown, Reach, Vcr, VoiceVolts};
 use std::fmt::Write;
 
 /// Where the generated file lives, relative to the workspace root.
@@ -25,6 +25,8 @@ pub struct Fitted {
     pub output_gain: f64,
     /// saw+tri, pulse+tri, pulse+saw, pulse+saw+tri.
     pub combined: [Pulldown; 4],
+    /// Each combination's own OSC3 SNR in dB; infinite where the model matches exactly.
+    pub combined_snr: [f64; 4],
     pub vcr: Vcr,
     pub filter_amp: Amp,
     pub fc_dac: Ladder,
@@ -73,15 +75,18 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
         .into_iter()
         .find(|&s| reports[s as usize].met)
         .unwrap_or(Stage::Distortion);
-    let param = |stage: Stage, value: String| {
+    // `own` holds a loss that is held to the stage's target on its own, as each combined
+    // pull-down's SNR is (higher is better).
+    let gated = |stage: Stage, own: Option<f64>, value: String| {
         let r = &reports[stage as usize];
-        let (provenance, source) = if r.met {
+        let (loss, met) = own.map_or((r.loss, r.met), |loss| (loss, loss >= r.target));
+        let (provenance, source) = if met {
             ("Fitted", format!("fit:{}", stage.key()))
         } else {
             let source = format!(
                 "fit:{} (missed: {:.3} {} vs target {})",
                 stage.key(),
-                r.loss,
+                loss,
                 metric(stage),
                 r.target
             );
@@ -96,21 +101,31 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
             ],
         )
     };
+    let param = |stage: Stage, value: String| gated(stage, None, value);
     let f = &after[Stage::Distortion as usize];
     let l = &after[levels as usize];
     let pulldowns = ["saw_tri", "pulse_tri", "pulse_saw", "pulse_saw_tri"]
         .iter()
-        .zip(&f.combined)
-        .map(|(name, p)| {
+        .zip(f.combined.iter().zip(f.combined_snr))
+        .map(|(name, (p, snr))| {
+            let reach = |r: &Reach| {
+                literal(
+                    "Reach",
+                    &[
+                        ("strength", format!("{:?}", r.strength)),
+                        ("falloff", format!("{:?}", r.falloff)),
+                    ],
+                )
+            };
             let value = literal(
                 "Pulldown",
                 &[
-                    ("strength", format!("{:?}", p.strength)),
-                    ("falloff", format!("{:?}", p.falloff)),
+                    ("above", reach(&p.above)),
+                    ("below", reach(&p.below)),
                     ("threshold", format!("{:?}", p.threshold)),
                 ],
             );
-            (*name, param(Stage::Combined, value))
+            (*name, gated(Stage::Combined, Some(snr), value))
         })
         .collect::<Vec<_>>();
     let items = [
@@ -211,7 +226,7 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
         ),
     ];
     let mut body = String::from(
-        "\nuse crate::registry::{Amp, Combined, Ladder, Param, Provenance, Pulldown, Vcr, VoiceVolts};\n",
+        "\nuse crate::registry::{Amp, Combined, Ladder, Param, Provenance, Pulldown, Reach, Vcr, VoiceVolts};\n",
     );
     for (doc, decl, value) in items {
         let _ = write!(body, "\n/// {doc}\npub const {decl} = {value};\n");
