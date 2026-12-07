@@ -1,7 +1,7 @@
 # Close the 6581 distortion fit gap
 
 Type: slice
-Status: done
+Status: resolved
 Label: needs-triage
 Milestone: M5
 Blocked by: [46-m5-fit-pipeline.md](46-m5-fit-pipeline.md)
