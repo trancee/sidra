@@ -149,6 +149,8 @@ pub struct Amp {
     pub centre: f64,
     pub gain: f64,
     pub swing: f64,
+    /// PROTOTYPE (issue 93): the open-loop slope past the knee.
+    pub tail: f64,
 }
 
 /// The integrators' voltage-controlled resistor, an EKV-model NMOS transistor: threshold `vt`
@@ -297,6 +299,7 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
             centre: 6.0,
             gain: 20.0,
             swing: 4.5,
+            tail: 0.0,
         },
         provenance: Provenance::Placeholder,
         source: "centre: the schematic's ~6 V audio DC; gain and swing until fitted (M5)",
@@ -306,6 +309,7 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
             centre: 6.0,
             gain: 20.0,
             swing: 4.5,
+            tail: 0.0,
         },
         provenance: Provenance::Placeholder,
         source: "the mixer amp's pre-fit values until fitted (M5)",
@@ -315,6 +319,7 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
             centre: 6.0,
             gain: 20.0,
             swing: 4.5,
+            tail: 0.0,
         },
         provenance: Provenance::Placeholder,
         source: "the mixer amp's pre-fit values until fitted (issue 90)",

@@ -25,7 +25,7 @@ pub(super) fn sample(lo: f64, hi: f64, points: usize, f: impl Fn(f64) -> f64) ->
 }
 
 fn amp(p: &registry::Amp) -> impl Fn(f64) -> f64 {
-    move |v| p.centre - p.swing * math::tanh(p.gain * (v - p.centre) / p.swing)
+    move |v| p.centre - p.swing * math::tanh(p.gain * (v - p.centre) / p.swing) - p.tail * (v - p.centre)
 }
 
 /// An amp's transfer and slope tables.
@@ -34,7 +34,7 @@ fn amp_tables(a: &registry::Amp) -> Amp {
     let a = *a;
     let slope = move |v: f64| {
         let t = math::tanh(a.gain * (v - a.centre) / a.swing);
-        -a.gain * (1.0 - t * t)
+        -a.gain * (1.0 - t * t) - a.tail
     };
     Amp {
         out: sample(lo, hi, AMP_POINTS, amp(&a)),

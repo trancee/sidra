@@ -403,6 +403,10 @@ impl Fit<'_> {
                 amp.swing = x[2].clamp(f64::MIN_POSITIVE, rail);
             }
             die.ext_in.value = x[6].clamp(0.0, VDD);
+            if x.len() > 9 {
+                die.amp.value.tail = x[9].max(0.0);
+                die.vol_amp.value.tail = x[10].max(0.0);
+            }
             let volts = &mut t.params.voice_volts.value;
             volts.zero = x[7];
             volts.range = x[8];
@@ -421,6 +425,10 @@ impl Fit<'_> {
             volts.zero,
             volts.range,
         ];
+        let mut x0 = x0;
+        if std::env::var("TAIL93").is_ok() {
+            x0.extend([die.amp.value.tail.max(0.05), die.vol_amp.value.tail.max(0.05)]);
+        }
         let x = self.minimise(x0, |x| Ok(-self.snr(&place(x))?.0))?;
         *c = place(&x);
         Ok(())

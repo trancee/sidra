@@ -1,0 +1,29 @@
+# PROTOTYPE — issue 93: 6581 distortion gap (throwaway)
+
+Question: why does the distortion stage stall at ~16.8 dB SNR (target 40), and does a die-justified mixer
+structure close it?
+
+## Probes
+- `xtask/examples/mix93.rs` + `mixtab.py`: static mixer levels by FILT routing, voice count and volume.
+- `xtask/examples/env93.rs`: one direct voice's level by waveform and envelope.
+- `kcl.py`, `kcl2.py`, `post.py`: one-node KCL mixer fits to the 32 static levels.
+- `xtask/examples/fit93.rs`: distortion stage alone from `fitted.rs` values (`TAIL93=1` adds amp tails).
+- `xtask/examples/seg93.rs`: residual share per stimulus segment.
+- Prototype `Amp.tail` (linear slope past the tanh knee) in registry/tables/stage.
+
+## Findings
+1. Oracle static levels (k, relative to vol 0): empty mixer −23.1; 1–4 silent inputs 6.9 / 9.9 / 12.3 / 14.2.
+   EXT IN equals a silent voice. A full voice adds ~6.2 (n ≤ 2) down to 5.3 (n = 4); the per-voice swing is
+   independent of input count (no node loading); compression tracks output level.
+2. One-node KCL fits to those 32 levels: tanh 1.63k rms; tanh + linear tail 0.25k rms, but only with
+   ρ = Rf/Rin ≈ 0.13; with the die's ρ = 1.41 it is 1.21k.
+3. Re-running only the distortion stage from `fitted.rs` reaches **19.8 dB** (no structure change): the chained
+   pipeline sits in a local minimum. With the tail it reaches 19.3 dB; Nelder–Mead collapses the mixer gain
+   to ~0.3–0.6 (near linear) instead of finding the saturated basin.
+4. ~55 % of the residual is in the **empty-mixer** segments (FILT 0F/08, no mode bit, vol F/8), where the oracle
+   drops ~23k and the sim stays flat (`Amp::solve` with no inputs self-biases at the centre).
+
+## Verdict
+The tail alone does not close the gap; a local search cannot reach it. The dominant error is the empty-mixer
+level, which needs the inputs' DC far from the mixer centre (saturated first input, finite tail), seeded by a
+static-level pre-fit rather than from the current point. The die ratio ρ = 1.41 conflicts with the static levels.
