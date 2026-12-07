@@ -37,3 +37,11 @@ static-level pre-fit rather than from the current point. The die ratio ρ = 1.41
   - DC offsets of 1–3k remain in the full-voice static segments.
 - Verdict: seeding does not beat the local search; the remaining gap is the direct/filter path gain ratio
   (the mode resistor and the placeholder filter levels) plus the static DC, not the amp curve.
+
+## Follow-up: free the mode resistor (`MODE93=1 TAIL93=1 FROM198=1 fit93`)
+- Distortion **23.16 dB** (from 19.8), mode resistor 522 kΩ vs the die's 251.5 kΩ (2.07×), which halves the
+  filtered path's gain, matching the ~2× direct/filtered ratio error above. The mixer is still near linear
+  (gain 0.17); the vol amp keeps a small tail (0.05).
+- 2× the die resistor is not die-justified on its own. The likelier cause is the filter path's absolute level
+  (placeholder filter amp / voice resistor; the filter stage fits a log-PSD and the board high-pass absorbs DC),
+  which this ratio stands in for.

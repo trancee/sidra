@@ -407,6 +407,9 @@ impl Fit<'_> {
                 die.amp.value.tail = x[9].max(0.0);
                 die.vol_amp.value.tail = x[10].max(0.0);
             }
+            if x.len() > 11 {
+                die.resistors.value.mode = x[11].max(1.0);
+            }
             let volts = &mut t.params.voice_volts.value;
             volts.zero = x[7];
             volts.range = x[8];
@@ -428,6 +431,9 @@ impl Fit<'_> {
         let mut x0 = x0;
         if std::env::var("TAIL93").is_ok() {
             x0.extend([die.amp.value.tail.max(0.05), die.vol_amp.value.tail.max(0.05)]);
+        }
+        if std::env::var("MODE93").is_ok() {
+            x0.push(die.resistors.value.mode);
         }
         let x = self.minimise(x0, |x| Ok(-self.snr(&place(x))?.0))?;
         *c = place(&x);

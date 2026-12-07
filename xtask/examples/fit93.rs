@@ -24,9 +24,17 @@ fn main() {
         comparison_highpass: 1.2372116458937017,
         combined_snr: [f64::NAN; 4],
     };
+    if std::env::var("FROM198").is_ok() {
+        let Filter::Die(d) = &mut c.params.filter else { panic!() };
+        d.amp.value = registry::Amp { centre: 4.892985419348799, gain: 0.2776407896834775, swing: 4.892985419348799, tail: 0.0 };
+        d.vol_amp.value = registry::Amp { centre: 4.683262304803392, gain: 5.7295298025869705, swing: 4.683262304803392, tail: 0.0 };
+        d.ext_in.value = 6.750853898175807;
+        c.params.voice_volts.value.zero = 6.333008986412583;
+        c.params.voice_volts.value.range = 0.8958890719723154;
+    }
     let t = std::time::Instant::now();
     let loss = stage::fit_stage(Stage::Distortion, &mut c, &refs, &AtomicBool::new(false)).unwrap_or(f64::NAN);
     println!("distortion {loss:.3} dB in {:.0?}", t.elapsed());
     let Filter::Die(d) = &c.params.filter else { panic!() };
-    println!("amp {:?}\nvol {:?}\next {} volts {:?} gain {}", d.amp.value, d.vol_amp.value, d.ext_in.value, c.params.voice_volts.value, c.output_gain);
+    println!("mode {} amp {:?}\nvol {:?}\next {} volts {:?} gain {}", d.resistors.value.mode, d.amp.value, d.vol_amp.value, d.ext_in.value, c.params.voice_volts.value, c.output_gain);
 }
