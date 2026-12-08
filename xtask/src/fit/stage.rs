@@ -414,7 +414,7 @@ impl Fit<'_> {
             }
             let volts = &mut t.params.voice_volts.value;
             volts.zero = x[7];
-            volts.range = x[8];
+            volts.range = std::env::var("PIN_RANGE").map_or(x[8], |r| r.parse().unwrap());
             t
         };
         let die = *die(c);
