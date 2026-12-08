@@ -25,3 +25,20 @@ Also: the dac_dc stage's alternation of the levels (now 9-D) and the voice DC co
 
 - [ ] `cargo xtask fit` meets the `distortion` target in `verification/fit-targets.toml`, so the registry picks up its fitted values (`Param::fitted_or`).
 - [ ] The fitted values are physically plausible, and any model change is covered by a test at an agreed seam.
+
+## Prototype (branch `proto/93-voice-increment`, `prototype/93-voice-increment/README.md`)
+- A distortion-only refit from `fitted.rs` reaches 19.8 dB: the chained fit is in a local minimum.
+- A linear amp tail is not enough on its own (19.3 dB); Nelder–Mead collapses the mixer to near-linear.
+- About 55 % of the residual is in empty-mixer segments: the oracle drops ~23k, the sim stays at the amp centre.
+- Static levels fit a saturating mixer with a tail (0.25k rms), but only with ρ ≈ 0.13, not the die's 1.41.
+- Corrected: the prototype first ran the pre-fit filter; with the fit chain's filter, a plain refit gains nothing (16.5 dB).
+- The voice resistor can't carry the level: the filter stage pins it (log-PSD 0.92 → 2.7 dB at 755 kΩ).
+
+## Resolution (partial): amp tails + mode resistor in the distortion stage
+- `Amp` gains a `tail` (the NMOS inverter driver's triode slope past the knee).
+- The distortion stage also fits both amps' tails and the mode resistor. Its log-PSD loss removes a common level, so the filter stage leaves the filtered path's level into the mixer unfitted.
+- Full fit: distortion 16.82 → **21.27 dB**, still missed (target 40). Mode resistor 755 kΩ vs die 251.5 kΩ (Placeholder, since distortion missed). The amps ship from dac_dc (met), so their tails are 0 in `fitted.rs`.
+- Other stages unchanged (dac_dc 40.866 met, combined 16.168, filter 0.923).
+- Remaining gap: no single structural cause found. Next suspects:
+  - the placeholder filter's absolute level and shape (issue 92);
+  - the dac_dc voice_dc stall (0x30B vs 0x300; not addressed here).

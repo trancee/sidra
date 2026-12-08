@@ -394,6 +394,40 @@ mod tests {
         assert!(shift > 0.5, "{shift}");
     }
 
+    /// Driven past its knee, the mixer amp's tail still carries a direct voice to the output;
+    /// with no tail the saturated amp holds it flat.
+    #[test]
+    fn a_saturated_mixer_amp_follows_a_direct_voice_by_its_tail() {
+        let swing = |tail: f64| {
+            let mut die = DIE_6581_FILTER;
+            die.amp.value = crate::registry::Amp {
+                centre: 6.0,
+                gain: 50.0,
+                swing: 1.0,
+                tail,
+            };
+            let level = |v: f64| {
+                let mut filter = Filter::new(&Params::Die(die));
+                let regs = Registers {
+                    fc: 0x400,
+                    res_filt: 0x00,
+                    mode_vol: 0x0F,
+                };
+                let mut out = 0.0;
+                for _ in 0..1000 {
+                    out = filter.clock([v, 6.0, 6.0], regs);
+                }
+                out
+            };
+            (level(10.0) - level(9.0)).abs()
+        };
+
+        let (flat, tail) = (swing(0.0), swing(0.2));
+
+        assert!(flat < 1e-3, "{flat}");
+        assert!(tail > 0.02, "{tail}");
+    }
+
     /// The amp's input node obeys KCL to 1 µV, even when the inputs drive it into saturation.
     #[test]
     fn the_amp_solve_meets_kcl_in_and_out_of_saturation() {

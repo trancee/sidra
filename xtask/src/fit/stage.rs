@@ -87,6 +87,7 @@ pub fn fitted(c: &Candidate) -> super::render::Fitted {
         fc_volts: die.fc_volts.value,
         voice_resistor: die.voice_resistor.value,
         res_feedback: die.res_feedback.value,
+        mode_resistor: die.resistors.value.mode,
         amp: die.amp.value,
         vol_amp: die.vol_amp.value,
         ext_in: die.ext_in.value,
@@ -198,7 +199,7 @@ impl Fit<'_> {
         let mut scan = (0, 0xFFF, 0x80);
         for _ in 0..ROUNDS {
             self.highpass(c)?;
-            self.levels(c)?;
+            self.levels(c, false)?;
             let code = self.voice_dc(c, scan)?;
             let held = code == c.params.voice_dc.value;
             c.params.voice_dc.value = code;
@@ -379,15 +380,18 @@ impl Fit<'_> {
         Ok(db / self.references.len() as f64)
     }
 
-    /// The voice levels and amp again, against the distortion references.
+    /// The voice levels and amp again, against the distortion references, now with the amps'
+    /// tails and the filtered path's mode resistor.
     fn distortion(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
-        self.levels(c)?;
+        self.levels(c, true)?;
         Ok(self.snr(c)?.0)
     }
 
     /// The mixer and volume amps' centres, gains and swings, EXT IN's bias and the voices' zero
-    /// level and range, by Nelder–Mead on the level-matched SNR.
-    fn levels(&self, c: &mut Candidate) -> Result<(), Cancelled> {
+    /// level and range, by Nelder–Mead on the level-matched SNR. With `shape`, also both amps'
+    /// tails and the mode resistor, which sets the filtered path's level into the mixer: the
+    /// filter stage's log-PSD loss removes a common level, so it leaves that level unfitted.
+    fn levels(&self, c: &mut Candidate, shape: bool) -> Result<(), Cancelled> {
         let base = *c;
         let place = |x: &[f64]| {
             let mut t = base;
@@ -403,6 +407,11 @@ impl Fit<'_> {
                 amp.swing = x[2].clamp(f64::MIN_POSITIVE, rail);
             }
             die.ext_in.value = x[6].clamp(0.0, VDD);
+            if let [amp, vol, mode] = x[9..] {
+                die.amp.value.tail = amp.max(0.0);
+                die.vol_amp.value.tail = vol.max(0.0);
+                die.resistors.value.mode = mode.max(f64::MIN_POSITIVE);
+            }
             let volts = &mut t.params.voice_volts.value;
             volts.zero = x[7];
             volts.range = x[8];
@@ -410,7 +419,7 @@ impl Fit<'_> {
         };
         let die = *die(c);
         let (amp, vol, volts) = (die.amp.value, die.vol_amp.value, c.params.voice_volts.value);
-        let x0 = vec![
+        let mut x0 = vec![
             amp.centre,
             amp.gain,
             amp.swing,
@@ -421,6 +430,9 @@ impl Fit<'_> {
             volts.zero,
             volts.range,
         ];
+        if shape {
+            x0.extend([amp.tail, vol.tail, die.resistors.value.mode]);
+        }
         let x = self.minimise(x0, |x| Ok(-self.snr(&place(x))?.0))?;
         *c = place(&x);
         Ok(())

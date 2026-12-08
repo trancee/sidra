@@ -143,12 +143,15 @@ pub struct VoiceVolts {
     pub range: f64,
 }
 
-/// The NMOS inverter op-amp, `centre − swing · tanh(gain · (v − centre) / swing)`, in volts.
+/// The NMOS inverter op-amp, `centre − swing · tanh(gain · (v − centre) / swing) − tail · (v − centre)`,
+/// in volts. Past the knee its driver leaves saturation for the triode region, whose finite
+/// slope is `tail`: a saturated amp still follows its input, weakly.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Amp {
     pub centre: f64,
     pub gain: f64,
     pub swing: f64,
+    pub tail: f64,
 }
 
 /// The integrators' voltage-controlled resistor, an EKV-model NMOS transistor: threshold `vt`
@@ -286,6 +289,20 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
     fc_volts: fitted::FC_VOLTS.fitted_or(DIE_6581_PREFIT.fc_volts),
     voice_resistor: fitted::VOICE_RESISTOR.fitted_or(DIE_6581_PREFIT.voice_resistor),
     res_feedback: fitted::RES_FEEDBACK.fitted_or(DIE_6581_PREFIT.res_feedback),
+    // The die's resistors, but the filtered path's level into the mixer once distortion fits it.
+    resistors: Param {
+        value: Resistors {
+            mode: fitted::MODE_RESISTOR
+                .fitted_or(Param {
+                    value: DIE_6581_PREFIT.resistors.value.mode,
+                    provenance: DIE_6581_PREFIT.resistors.provenance,
+                    source: DIE_6581_PREFIT.resistors.source,
+                })
+                .value,
+            ..DIE_6581_PREFIT.resistors.value
+        },
+        ..DIE_6581_PREFIT.resistors
+    },
     ..DIE_6581_PREFIT
 };
 
@@ -297,6 +314,7 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
             centre: 6.0,
             gain: 20.0,
             swing: 4.5,
+            tail: 0.0,
         },
         provenance: Provenance::Placeholder,
         source: "centre: the schematic's ~6 V audio DC; gain and swing until fitted (M5)",
@@ -306,6 +324,7 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
             centre: 6.0,
             gain: 20.0,
             swing: 4.5,
+            tail: 0.0,
         },
         provenance: Provenance::Placeholder,
         source: "the mixer amp's pre-fit values until fitted (M5)",
@@ -315,6 +334,7 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
             centre: 6.0,
             gain: 20.0,
             swing: 4.5,
+            tail: 0.0,
         },
         provenance: Provenance::Placeholder,
         source: "the mixer amp's pre-fit values until fitted (issue 90)",

@@ -14,7 +14,8 @@ const BODY: &str = "//! body: sha256 ";
 /// The 6581 values the fit sets, by stage: dac_dc (`comparison_highpass`, `voice_dc`,
 /// `output_gain`, and first `amp`, `vol_amp`, `ext_in` and `voice_volts`), combined, filter
 /// (`vcr`, `filter_amp`, `fc_dac`, `fc_volts`, `voice_resistor` and `res_feedback`) and
-/// distortion (`amp`, `vol_amp`, `ext_in` and `voice_volts` again).
+/// distortion (`amp`, `vol_amp`, `ext_in` and `voice_volts` again, the amps' tails and
+/// `mode_resistor`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fitted {
     /// The oracle's external DC-blocking corner, in Hz; recorded in the header only, since
@@ -35,6 +36,8 @@ pub struct Fitted {
     pub voice_resistor: f64,
     /// kΩ.
     pub res_feedback: f64,
+    /// The filtered outputs' input resistor to the mixer, in kΩ.
+    pub mode_resistor: f64,
     pub amp: Amp,
     pub vol_amp: Amp,
     /// Volts.
@@ -196,6 +199,11 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
             param(Stage::Filter, format!("{:?}", f.res_feedback)),
         ),
         (
+            "The filter outputs' input resistor to the mixer, in kΩ.",
+            "MODE_RESISTOR: Param<f64>",
+            param(Stage::Distortion, format!("{:?}", f.mode_resistor)),
+        ),
+        (
             "The mixer op-amp.",
             "AMP: Param<Amp>",
             param(levels, amp_literal(&l.amp)),
@@ -265,6 +273,7 @@ fn amp_literal(amp: &Amp) -> String {
             ("centre", format!("{:?}", amp.centre)),
             ("gain", format!("{:?}", amp.gain)),
             ("swing", format!("{:?}", amp.swing)),
+            ("tail", format!("{:?}", amp.tail)),
         ],
     )
 }
