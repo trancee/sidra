@@ -225,6 +225,47 @@ fn distortion_recovers_the_amp_and_the_voice_levels() {
 }
 
 #[test]
+fn distortion_recovers_the_amps_tails_and_the_mode_resistor() {
+    use Command::{Clock, Write};
+    // Three full-scale saws at two volumes, direct and through the low-pass.
+    let mut commands = vec![Clock(2000), Write(0x15, 0x00), Write(0x16, 0x80)];
+    for v in 0..3u8 {
+        let base = v * 7;
+        commands.extend([Write(base + 5, 0x00), Write(base + 6, 0xF0)]);
+        commands.extend([Write(base + 1, 0x1D + v * 7), Write(base + 4, 0x21)]);
+    }
+    for filt in [0x00, 0x07] {
+        for vol in [0x0F, 0x07] {
+            commands.extend([Write(0x17, filt), Write(0x18, 0x10 | vol), Clock(5000)]);
+        }
+    }
+    let mut truth = Candidate::initial(Model::Mos6581);
+    let die_truth = die(&mut truth);
+    die_truth.amp.value.tail = 0.4;
+    die_truth.vol_amp.value.tail = 0.05;
+    die_truth.resistors.value.mode = 1000.0;
+    let references = [synthesise(&truth, stimulus(Group::Distortion, commands))];
+
+    let mut fitted = Candidate::initial(Model::Mos6581);
+    let loss = fit_stage(
+        Stage::Distortion,
+        &mut fitted,
+        &references,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    let die = die(&mut fitted);
+    assert!(
+        met(Stage::Distortion, loss),
+        "{loss} {:?} {:?} {}",
+        die.amp.value,
+        die.vol_amp.value,
+        die.resistors.value.mode
+    );
+}
+
+#[test]
 fn distortion_recovers_the_volume_amps_offset_and_ext_ins_bias() {
     use Command::{Clock, Write};
     // Silent voices through volume steps with EXT IN direct, filtered, and an empty mixer,

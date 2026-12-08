@@ -32,6 +32,7 @@ fn fitted() -> Fitted {
             centre: 6.0,
             gain: 6.0,
             swing: 5.0,
+            tail: 0.0,
         },
         fc_dac: Ladder {
             r: 21.78,
@@ -41,15 +42,18 @@ fn fitted() -> Fitted {
         fc_volts: 7.5,
         voice_resistor: 200.0,
         res_feedback: 32.0,
+        mode_resistor: 251.5,
         amp: Amp {
             centre: 6.0,
             gain: 20.0,
             swing: 4.5,
+            tail: 0.0,
         },
         vol_amp: Amp {
             centre: 7.0,
             gain: 20.0,
             swing: 4.5,
+            tail: 0.0,
         },
         ext_in: 5.5,
         voice_volts: VoiceVolts {
@@ -203,4 +207,33 @@ fn the_voice_levels_come_from_the_last_stage_that_met() {
     assert!(item(&met, "pub const VOL_AMP").contains("gain: 2000.0,"));
     assert!(item(&met, "pub const EXT_IN").contains("value: 9.5,"));
     assert!(item(&met, "pub const VOICE_VOLTS").contains("source: \"fit:distortion\""));
+}
+
+/// Only distortion fits the amps' tails and the mode resistor: the tails travel with the amps,
+/// and the mode resistor is held to distortion's target alone.
+#[test]
+fn the_tails_and_the_mode_resistor_are_written_from_distortion() {
+    let mut distortion = fitted();
+    distortion.amp.tail = 0.125;
+    distortion.mode_resistor = 572.5;
+    let after = [fitted(), fitted(), fitted(), distortion];
+    let mut reports = reports(true);
+    reports[Stage::Distortion as usize].loss = 19.75;
+    reports[Stage::Distortion as usize].met = false;
+
+    let text = render(&after, &reports, &header());
+
+    let mode = &text[text.find("pub const MODE_RESISTOR").unwrap()..];
+    let mode = &mode[..mode.find(';').unwrap()];
+    assert!(mode.contains("value: 572.5,"), "{mode}");
+    assert!(
+        mode.contains("\"fit:distortion (missed: 19.750 snr_db vs target 40)\""),
+        "{mode}"
+    );
+    let met = render(
+        &after,
+        &reports.map(|r| Report { met: true, ..r }),
+        &header(),
+    );
+    assert!(met.contains("    tail: 0.125,\n"), "{met}");
 }

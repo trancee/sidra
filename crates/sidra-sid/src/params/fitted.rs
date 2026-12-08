@@ -8,8 +8,8 @@
 //! loss dac_dc: 40.865927614445916 snr_db (target 40, met)
 //! loss combined: 16.16832180380489 snr_db (target 40, missed)
 //! loss filter: 0.9229065928528262 log_psd_db (target 0.6, missed)
-//! loss distortion: 16.81866295930281 snr_db (target 40, missed)
-//! body: sha256 852251650446f8386f3b3c626433322a32e9198b662a9af12e4f32db55b90d0d
+//! loss distortion: 21.26665777016777 snr_db (target 40, missed)
+//! body: sha256 7ff0d8713d00cb4996b46e81141db2cbb815f2dc5cd9b5861abec717dca113aa
 
 use crate::registry::{Amp, Combined, Ladder, Param, Provenance, Pulldown, Reach, Vcr, VoiceVolts};
 
@@ -109,6 +109,7 @@ pub const FILTER_AMP: Param<Amp> = Param {
         centre: 6.0,
         gain: 6.574630768671222,
         swing: 6.0,
+        tail: 0.0,
     },
     provenance: Provenance::Placeholder,
     source: "fit:filter (missed: 0.923 log_psd_db vs target 0.6)",
@@ -146,12 +147,20 @@ pub const RES_FEEDBACK: Param<f64> = Param {
     source: "fit:filter (missed: 0.923 log_psd_db vs target 0.6)",
 };
 
+/// The filter outputs' input resistor to the mixer, in kΩ.
+pub const MODE_RESISTOR: Param<f64> = Param {
+    value: 755.335705384329,
+    provenance: Provenance::Placeholder,
+    source: "fit:distortion (missed: 21.267 snr_db vs target 40)",
+};
+
 /// The mixer op-amp.
 pub const AMP: Param<Amp> = Param {
     value: Amp {
         centre: 6.341165584550469,
         gain: 27.894462920365072,
         swing: 3.826972517402954,
+        tail: 0.0,
     },
     provenance: Provenance::Fitted,
     source: "fit:dac_dc",
@@ -163,6 +172,7 @@ pub const VOL_AMP: Param<Amp> = Param {
         centre: 6.912947675910237,
         gain: 8.223172309259324,
         swing: 5.087052324089763,
+        tail: 0.0,
     },
     provenance: Provenance::Fitted,
     source: "fit:dac_dc",
