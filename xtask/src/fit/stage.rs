@@ -108,11 +108,11 @@ const ROUNDS: usize = 4;
 
 /// Where the filter stage's search starts: VCR vt, kp and n, the filter amp's gain and swing,
 /// the cutoff DAC's drive (V) and 2R leg (kΩ), and the voice input and resonance feedback
-/// resistors (kΩ). From the die and documented values the nine-parameter search stalls far
-/// from the optimum (0.895 log_psd_db); this is the optimum of issue 89's staged prototype
-/// searches (0.706).
-const FILTER_SEED: [f64; 9] = [
-    0.582, 5.85e-5, 0.762, 6.56, 3.955, 7.50, 45.05, 200.0, 30.82,
+/// resistors (kΩ), and the voices' range (V). From the die and documented values the search
+/// stalls far from the optimum (0.895 log_psd_db); this is the optimum of issue 89's staged
+/// prototype searches (0.706), at the range dac_dc then fitted.
+const FILTER_SEED: [f64; 10] = [
+    0.582, 5.85e-5, 0.762, 6.56, 3.955, 7.50, 45.05, 200.0, 30.82, 2.10,
 ];
 
 /// The 6581's supply, in volts.
@@ -148,6 +148,31 @@ pub fn fit_stage(
         Stage::Filter => fit.filter(candidate),
         Stage::Distortion => fit.distortion(candidate),
     }
+}
+
+/// The order [`fit_chain`] runs the stages in: dac_dc again after the filter, which owns the
+/// voices' range, so its levels and voice DC hold at that range.
+const CHAIN: [Stage; 5] = [
+    Stage::DacDc,
+    Stage::Combined,
+    Stage::Filter,
+    Stage::DacDc,
+    Stage::Distortion,
+];
+
+/// Runs every stage over `references` in [`CHAIN`] order, calling `each` with its stage, loss
+/// and the candidate after it; a stage run twice reports twice, the last standing.
+pub fn fit_chain(
+    candidate: &mut Candidate,
+    references: &[Reference],
+    cancel: &AtomicBool,
+    mut each: impl FnMut(Stage, f64, &Candidate),
+) -> Result<(), Cancelled> {
+    for stage in CHAIN {
+        let loss = fit_stage(stage, candidate, references, cancel)?;
+        each(stage, loss, candidate);
+    }
+    Ok(())
 }
 
 struct Fit<'a> {
@@ -190,11 +215,11 @@ impl Fit<'_> {
         Ok((db / n, gain / n))
     }
 
-    /// The comparison's high-pass corner by a log grid then Nelder–Mead, the voice levels and
-    /// amp by Nelder–Mead, and the voice DC by a scan of the 12-bit DAC code, in turn until the
-    /// code holds; then the mean gain. The silent voices' DC through the volume steps fixes the
-    /// zero level against the amp's centre and its compression; the saw and the envelope walk fix
-    /// the range and the waveform DAC's zero code.
+    /// The comparison's high-pass corner by a log grid then Nelder–Mead, the voices' zero level
+    /// and the amps by Nelder–Mead, and the voice DC by a scan of the 12-bit DAC code, in turn
+    /// until the code holds; then the mean gain. The silent voices' DC through the volume steps
+    /// fixes the zero level against the amp's centre and its compression; the saw and the
+    /// envelope walk fix the amp's gain and the waveform DAC's zero code.
     fn dac_dc(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
         let mut scan = (0, 0xFFF, 0x80);
         for _ in 0..ROUNDS {
@@ -330,8 +355,9 @@ impl Fit<'_> {
     }
 
     /// The VCR's threshold, transconductance and slope factor, the filter amp's gain and swing,
-    /// the cutoff DAC's drive and 2R leg, and the voice input and resonance feedback resistors,
-    /// by Nelder–Mead on the log-PSD error from [`FILTER_SEED`].
+    /// the cutoff DAC's drive and 2R leg, the voice input and resonance feedback resistors, and
+    /// the voices' range, by Nelder–Mead on the log-PSD error from [`FILTER_SEED`]. The range sets the swing the filter's nonlinearities see, which the
+    /// direct path's level-matched SNR barely constrains, so the filter owns it.
     fn filter(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
         let base = *c;
         let positive = |v: f64| v.max(f64::MIN_POSITIVE);
@@ -350,6 +376,7 @@ impl Fit<'_> {
             d.fc_dac.value.two_r = positive(x[6]);
             d.voice_resistor.value = positive(x[7]);
             d.res_feedback.value = positive(x[8]);
+            t.params.voice_volts.value.range = positive(x[9]);
             t
         };
         let x0 = FILTER_SEED.to_vec();
@@ -380,15 +407,16 @@ impl Fit<'_> {
         Ok(db / self.references.len() as f64)
     }
 
-    /// The voice levels and amp again, against the distortion references, now with the amps'
-    /// tails and the filtered path's mode resistor.
+    /// The voices' zero level and the amps again, against the distortion references, now with
+    /// the amps' tails and the filtered path's mode resistor.
     fn distortion(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
         self.levels(c, true)?;
         Ok(self.snr(c)?.0)
     }
 
     /// The mixer and volume amps' centres, gains and swings, EXT IN's bias and the voices' zero
-    /// level and range, by Nelder–Mead on the level-matched SNR. With `shape`, also both amps'
+    /// level, by Nelder–Mead on the level-matched SNR. The voices' range is the filter stage's:
+    /// against the mixer amp's gain it leaves this SNR nearly flat (issue 92). With `shape`, also both amps'
     /// tails and the mode resistor, which sets the filtered path's level into the mixer: the
     /// filter stage's log-PSD loss removes a common level, so it leaves that level unfitted.
     fn levels(&self, c: &mut Candidate, shape: bool) -> Result<(), Cancelled> {
@@ -407,14 +435,12 @@ impl Fit<'_> {
                 amp.swing = x[2].clamp(f64::MIN_POSITIVE, rail);
             }
             die.ext_in.value = x[6].clamp(0.0, VDD);
-            if let [amp, vol, mode] = x[9..] {
+            if let [amp, vol, mode] = x[8..] {
                 die.amp.value.tail = amp.max(0.0);
                 die.vol_amp.value.tail = vol.max(0.0);
                 die.resistors.value.mode = mode.max(f64::MIN_POSITIVE);
             }
-            let volts = &mut t.params.voice_volts.value;
-            volts.zero = x[7];
-            volts.range = x[8];
+            t.params.voice_volts.value.zero = x[7];
             t
         };
         let die = *die(c);
@@ -428,7 +454,6 @@ impl Fit<'_> {
             vol.swing,
             die.ext_in.value,
             volts.zero,
-            volts.range,
         ];
         if shape {
             x0.extend([amp.tail, vol.tail, die.resistors.value.mode]);

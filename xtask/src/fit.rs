@@ -17,10 +17,10 @@ pub use capture::{CACHE_DIR, Capture, HARNESS_BIN, capture, capture_all, harness
 pub use simulate::{Run, simulate};
 pub use stimuli::{Command, Group, NTSC, PAL, SETTLE_MS, Segment, Stimulus, stimuli};
 
-/// `cargo xtask fit [--check]`: captures the 6581 stimuli at PAL and NTSC, fits each stage in
-/// order, and writes `fitted.rs`. With `check`, it re-fits in memory and passes if every loss
-/// is within 0.1 of the recorded one and no stage changed between met and missed; it writes
-/// nothing. A cancelled fit writes nothing either.
+/// `cargo xtask fit [--check]`: captures the 6581 stimuli at PAL and NTSC, fits the stages in
+/// chain order (`stage::fit_chain`), and writes `fitted.rs` from each stage's last run. With
+/// `check`, it re-fits in memory and passes if every loss is within 0.1 of the recorded one and
+/// no stage changed between met and missed; it writes nothing. A cancelled fit writes nothing either.
 pub fn run(root: &std::path::Path, check: bool, cancel: &AtomicBool) -> Result<(), String> {
     use sha2::{Digest, Sha256};
     let targets = load_targets(root)?;
@@ -39,13 +39,10 @@ pub fn run(root: &std::path::Path, check: bool, cancel: &AtomicBool) -> Result<(
         }
     }
     let mut candidate = stage::Candidate::initial(Model::Mos6581);
-    let (mut reports, mut after) = (Vec::new(), Vec::new());
-    for s in Stage::ALL {
-        let started = std::time::Instant::now();
-        let loss = stage::fit_stage(s, &mut candidate, &references, cancel)
-            .map_err(|stage::Cancelled| "fit: cancelled; nothing written".to_string())?;
+    let (mut reports, mut after) = ([None; 4], [None; 4]);
+    let mut started = std::time::Instant::now();
+    stage::fit_chain(&mut candidate, &references, cancel, |s, loss, c| {
         let met = targets.met(s, loss);
-        after.push(stage::fitted(&candidate));
         println!(
             "fit {}: {loss:.3} {} (target {}, {}) in {:.0?}",
             s.key(),
@@ -54,14 +51,19 @@ pub fn run(root: &std::path::Path, check: bool, cancel: &AtomicBool) -> Result<(
             if met { "met" } else { "missed" },
             started.elapsed()
         );
-        reports.push(render::Report {
+        started = std::time::Instant::now();
+        let k = Stage::ALL.iter().position(|&t| t == s).expect("a stage");
+        after[k] = Some(stage::fitted(c));
+        reports[k] = Some(render::Report {
             stage: s,
             loss,
             target: targets.target(s),
             met,
         });
-    }
-    let reports: [render::Report; 4] = reports.try_into().expect("four stages");
+    })
+    .map_err(|stage::Cancelled| "fit: cancelled; nothing written".to_string())?;
+    let reports = reports.map(|r| r.expect("the chain runs every stage"));
+    let after = after.map(|a| a.expect("the chain runs every stage"));
     let header = render::Header {
         harness: hex(&Sha256::digest(
             std::fs::read(&harness).map_err(|e| e.to_string())?,
@@ -88,7 +90,6 @@ pub fn run(root: &std::path::Path, check: bool, cancel: &AtomicBool) -> Result<(
         "fit: comparison high-pass {:.3} Hz",
         candidate.comparison_highpass
     );
-    let after: [render::Fitted; 4] = after.try_into().expect("four stages");
     let text = render::render(&after, &reports, &header);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -110,7 +111,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// A fit stage, run in this order with each stage freezing its parameters.
+/// A fit stage, in `fitted.rs` order; `stage::fit_chain` runs dac_dc again after the filter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
     DacDc,

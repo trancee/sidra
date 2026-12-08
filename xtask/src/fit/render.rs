@@ -70,9 +70,9 @@ pub fn metric(stage: Stage) -> &'static str {
     }
 }
 
-/// `after` holds the values after each stage, in `Stage::ALL` order. Each value comes from the
-/// last stage, but `amp`, `vol_amp`, `ext_in` and `voice_volts` come from the last of dac_dc and
-/// distortion that met its target (distortion's if neither did).
+/// `after` holds the values after each stage's last run, in `Stage::ALL` order. Each value
+/// comes from the last stage, but `amp`, `vol_amp`, `ext_in` and `voice_volts` come from the
+/// last of dac_dc and distortion that met its target (distortion's if neither did).
 pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> String {
     let levels = [Stage::Distortion, Stage::DacDc]
         .into_iter()

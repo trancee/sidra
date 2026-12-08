@@ -4,25 +4,25 @@
 //! oracle: libsidplayfp 2.16.1 reSIDfp, captured by the fit harness
 //! harness: sha256 d65818430b1a9a435157e9c2b45558a7ba03d7fa751e128f457f2b1e5c9cdc5a
 //! stimuli: sha256 4845858f7608ecac747188c099c8428ad16eecea2b5e781d019c9bac95066929
-//! comparison high-pass: 1.2370911117774477 Hz (the oracle's external filter; not a chip or board value)
-//! loss dac_dc: 40.865927614445916 snr_db (target 40, met)
+//! comparison high-pass: 1.2327172001174742 Hz (the oracle's external filter; not a chip or board value)
+//! loss dac_dc: 41.186130173396734 snr_db (target 40, met)
 //! loss combined: 16.16832180380489 snr_db (target 40, missed)
-//! loss filter: 0.9229065928528262 log_psd_db (target 0.6, missed)
-//! loss distortion: 21.26665777016777 snr_db (target 40, missed)
-//! body: sha256 7ff0d8713d00cb4996b46e81141db2cbb815f2dc5cd9b5861abec717dca113aa
+//! loss filter: 0.7041758432168675 log_psd_db (target 0.6, missed)
+//! loss distortion: 19.614724979757902 snr_db (target 40, missed)
+//! body: sha256 e7d6cb52f2d0fb2a934099908b2e240c7f1037c60060f7c129a269cc978b2bab
 
 use crate::registry::{Amp, Combined, Ladder, Param, Provenance, Pulldown, Reach, Vcr, VoiceVolts};
 
 /// The waveform DAC code a voice at envelope 0 outputs.
 pub const VOICE_DC: Param<u16> = Param {
-    value: 0x5E2,
+    value: 0x5E8,
     provenance: Provenance::Fitted,
     source: "fit:dac_dc",
 };
 
 /// The oracle's sample units per board-output volt, for the player's output level.
 pub const OUTPUT_GAIN: Param<f64> = Param {
-    value: 7010.923162984506,
+    value: 6511.966787055669,
     provenance: Provenance::Fitted,
     source: "fit:dac_dc",
 };
@@ -94,72 +94,72 @@ pub const COMBINED: Combined = Combined {
 /// The filter integrators' voltage-controlled resistor.
 pub const VCR: Param<Vcr> = Param {
     value: Vcr {
-        vt: 0.5791574275624581,
-        kp: 5.849431380981274e-5,
-        n: 0.7538234846444178,
+        vt: 0.5764996371269242,
+        kp: 6.0328071154215e-5,
+        n: 0.7618163851469545,
         ut: 0.026,
     },
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.923 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 0.704 log_psd_db vs target 0.6)",
 };
 
 /// The filter's resonance amp, HP summer and integrators' op-amp.
 pub const FILTER_AMP: Param<Amp> = Param {
     value: Amp {
         centre: 6.0,
-        gain: 6.574630768671222,
+        gain: 5.949333574460317,
         swing: 6.0,
         tail: 0.0,
     },
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.923 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 0.704 log_psd_db vs target 0.6)",
 };
 
 /// The cutoff DAC.
 pub const FC_DAC: Param<Ladder> = Param {
     value: Ladder {
         r: 21.78,
-        two_r: 41.78232111522183,
+        two_r: 46.17476838473105,
         terminated: false,
     },
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.923 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 0.704 log_psd_db vs target 0.6)",
 };
 
 /// The cutoff DAC's drive, in volts.
 pub const FC_VOLTS: Param<f64> = Param {
-    value: 7.331909553337679,
+    value: 7.495178201001189,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.923 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 0.704 log_psd_db vs target 0.6)",
 };
 
 /// A filtered voice's input resistor, in kΩ.
 pub const VOICE_RESISTOR: Param<f64> = Param {
-    value: 143.01422698917645,
+    value: 223.79579681559568,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.923 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 0.704 log_psd_db vs target 0.6)",
 };
 
 /// The resonance amp's feedback resistor, in kΩ.
 pub const RES_FEEDBACK: Param<f64> = Param {
-    value: 31.963035469454596,
+    value: 32.05829719891075,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.923 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 0.704 log_psd_db vs target 0.6)",
 };
 
 /// The filter outputs' input resistor to the mixer, in kΩ.
 pub const MODE_RESISTOR: Param<f64> = Param {
-    value: 755.335705384329,
+    value: 252.5469047165978,
     provenance: Provenance::Placeholder,
-    source: "fit:distortion (missed: 21.267 snr_db vs target 40)",
+    source: "fit:distortion (missed: 19.615 snr_db vs target 40)",
 };
 
 /// The mixer op-amp.
 pub const AMP: Param<Amp> = Param {
     value: Amp {
-        centre: 6.341165584550469,
-        gain: 27.894462920365072,
-        swing: 3.826972517402954,
+        centre: 5.340858312813865,
+        gain: 4.681419485872951,
+        swing: 5.340858312813865,
         tail: 0.0,
     },
     provenance: Provenance::Fitted,
@@ -169,9 +169,9 @@ pub const AMP: Param<Amp> = Param {
 /// The volume op-amp.
 pub const VOL_AMP: Param<Amp> = Param {
     value: Amp {
-        centre: 6.912947675910237,
-        gain: 8.223172309259324,
-        swing: 5.087052324089763,
+        centre: 5.98673944617954,
+        gain: 7.867461542102467,
+        swing: 5.98673944617954,
         tail: 0.0,
     },
     provenance: Provenance::Fitted,
@@ -180,7 +180,7 @@ pub const VOL_AMP: Param<Amp> = Param {
 
 /// EXT IN's DC bias, in volts.
 pub const EXT_IN: Param<f64> = Param {
-    value: 5.542288526956678,
+    value: 2.1904517137045567,
     provenance: Provenance::Fitted,
     source: "fit:dac_dc",
 };
@@ -188,8 +188,8 @@ pub const EXT_IN: Param<f64> = Param {
 /// A voice's output in volts.
 pub const VOICE_VOLTS: Param<VoiceVolts> = Param {
     value: VoiceVolts {
-        zero: 6.997245037445304,
-        range: 1.1811976040059302,
+        zero: 7.2088152494166255,
+        range: 2.523376351031458,
     },
     provenance: Provenance::Fitted,
     source: "fit:dac_dc",

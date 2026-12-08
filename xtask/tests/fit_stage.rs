@@ -4,7 +4,7 @@ use std::sync::atomic::AtomicBool;
 
 use sidra_sid::Model;
 use sidra_sid::registry::Filter;
-use xtask::fit::stage::{Cancelled, Candidate, Reference, fit_stage};
+use xtask::fit::stage::{Cancelled, Candidate, Reference, fit_chain, fit_stage};
 use xtask::fit::{Command, Group, PAL, Stage, Stimulus, simulate};
 
 const TARGETS: &str = include_str!("../../verification/fit-targets.toml");
@@ -143,7 +143,7 @@ fn combined_recovers_each_combinations_pull_down() {
 }
 
 #[test]
-fn filter_recovers_the_vcr_the_filter_amp_the_cutoff_drive_and_the_resistors() {
+fn filter_recovers_the_vcr_the_filter_amp_the_cutoff_drive_the_resistors_and_the_voice_range() {
     use Command::{Clock, Write};
     // Voice 1 noise into the low-pass at two cutoffs, then the band-pass and high-pass with
     // resonance.
@@ -167,6 +167,7 @@ fn filter_recovers_the_vcr_the_filter_amp_the_cutoff_drive_and_the_resistors() {
     d.fc_dac.value.two_r = 2.0 * d.fc_dac.value.r;
     d.voice_resistor.value *= 0.5;
     d.res_feedback.value = 25.0;
+    truth.params.voice_volts.value.range = 1.7;
     let references = [synthesise(&truth, stimulus(Group::Filter, commands))];
 
     let mut fitted = Candidate::initial(Model::Mos6581);
@@ -178,15 +179,16 @@ fn filter_recovers_the_vcr_the_filter_amp_the_cutoff_drive_and_the_resistors() {
     )
     .unwrap();
 
+    let range = fitted.params.voice_volts.value.range;
     assert!(
-        met(Stage::Filter, loss),
-        "LOSS {loss} {:?}",
+        met(Stage::Filter, loss) && (range - 1.7).abs() < 0.1,
+        "LOSS {loss} range {range} {:?}",
         die(&mut fitted)
     );
 }
 
 #[test]
-fn distortion_recovers_the_amp_and_the_voice_levels() {
+fn distortion_recovers_the_amp_and_the_voices_zero_level() {
     use Command::{Clock, Write};
     // Three full-scale saws at two volumes, direct and through the low-pass.
     let mut commands = vec![Clock(2000), Write(0x15, 0x00), Write(0x16, 0x80)];
@@ -203,8 +205,7 @@ fn distortion_recovers_the_amp_and_the_voice_levels() {
     let mut truth = Candidate::initial(Model::Mos6581);
     let amp = &mut die(&mut truth).amp.value;
     (amp.gain, amp.swing) = (18.0, 4.0);
-    let volts = &mut truth.params.voice_volts.value;
-    (volts.zero, volts.range) = (7.2, 1.4);
+    truth.params.voice_volts.value.zero = 7.2;
     let references = [synthesise(&truth, stimulus(Group::Distortion, commands))];
 
     let mut fitted = Candidate::initial(Model::Mos6581);
@@ -305,6 +306,93 @@ fn distortion_recovers_the_volume_amps_offset_and_ext_ins_bias() {
         die.vol_amp.value,
         die.ext_in.value
     );
+}
+
+#[test]
+fn the_level_stages_leave_the_voice_range_to_the_filter() {
+    use Command::{Clock, Write};
+    // Three full-scale saws at two volumes, direct and through the low-pass, then `dc`'s
+    // volume steps.
+    let mut commands = vec![Clock(2000), Write(0x15, 0x00), Write(0x16, 0x80)];
+    for v in 0..3u8 {
+        let base = v * 7;
+        commands.extend([Write(base + 5, 0x00), Write(base + 6, 0xF0)]);
+        commands.extend([Write(base + 1, 0x1D + v * 7), Write(base + 4, 0x21)]);
+    }
+    for filt in [0x00, 0x07] {
+        for vol in [0x0F, 0x07] {
+            commands.extend([Write(0x17, filt), Write(0x18, 0x10 | vol), Clock(5000)]);
+        }
+    }
+    let mut truth = Candidate::initial(Model::Mos6581);
+    truth.params.voice_volts.value.range = 2.0;
+    let mut given = Candidate::initial(Model::Mos6581);
+    given.params.voice_volts.value.range = 1.7;
+
+    for (stage, group) in [
+        (Stage::DacDc, Group::Dc),
+        (Stage::Distortion, Group::Distortion),
+    ] {
+        let references = [synthesise(&truth, stimulus(group, commands.clone()))];
+        let mut fitted = given;
+        fit_stage(stage, &mut fitted, &references, &AtomicBool::new(false)).unwrap();
+
+        assert_eq!(fitted.params.voice_volts.value.range, 1.7, "{stage:?}");
+    }
+}
+
+#[test]
+fn the_chain_refits_dac_dc_at_the_filters_voice_range() {
+    use Command::{Clock, Write};
+    // `dc`'s volume steps under a saw (also standing in for `distortion`), voice 3 through each
+    // combination, and voice 1 noise into the low-pass.
+    let mut dc = vec![Clock(2000), Write(0x05, 0x00), Write(0x06, 0xF0)];
+    dc.extend([Write(0x01, 0x10), Write(0x04, 0x21), Clock(4200)]);
+    for vol in [0, 8, 15] {
+        dc.extend([Write(0x18, vol), Clock(5000)]);
+    }
+    let mut filter = vec![Clock(2000), Write(0x05, 0x00), Write(0x06, 0xF0)];
+    filter.extend([Write(0x00, 0xFF), Write(0x01, 0xFF), Write(0x04, 0x81)]);
+    filter.extend([
+        Write(0x18, 0x1F),
+        Write(0x17, 0x01),
+        Write(0x16, 0x40),
+        Clock(6144),
+    ]);
+    let mut combined = vec![Clock(100), Write(0x13, 0x00), Write(0x14, 0xF0)];
+    combined.extend([Write(0x10, 0x00), Write(0x11, 0x08), Write(0x0F, 0x10)]);
+    for waveform in [0x30, 0x50, 0x60, 0x70] {
+        combined.extend([
+            Write(0x12, 0x08),
+            Clock(16),
+            Write(0x12, waveform | 1),
+            Clock(4200),
+        ]);
+    }
+    let mut truth = Candidate::initial(Model::Mos6581);
+    truth.params.voice_volts.value.range = 1.8;
+    let references = [
+        synthesise(&truth, stimulus(Group::Dc, dc.clone())),
+        synthesise(&truth, stimulus(Group::Combined, combined)),
+        synthesise(&truth, stimulus(Group::Filter, filter)),
+        synthesise(&truth, stimulus(Group::Distortion, dc)),
+    ];
+
+    let mut ranges = Vec::new();
+    let mut fitted = Candidate::initial(Model::Mos6581);
+    fit_chain(
+        &mut fitted,
+        &references,
+        &AtomicBool::new(false),
+        |stage, _, c| {
+            ranges.push((stage, c.params.voice_volts.value.range));
+        },
+    )
+    .unwrap();
+
+    let last = |stage| ranges.iter().rev().find(|(s, _)| *s == stage).unwrap().1;
+    assert_ne!(last(Stage::Filter), 1.5, "{ranges:?}");
+    assert_eq!(last(Stage::DacDc), last(Stage::Filter), "{ranges:?}");
 }
 
 #[test]
