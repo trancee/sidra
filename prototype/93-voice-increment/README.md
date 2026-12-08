@@ -45,3 +45,14 @@ static-level pre-fit rather than from the current point. The die ratio ρ = 1.41
 - 2× the die resistor is not die-justified on its own. The likelier cause is the filter path's absolute level
   (placeholder filter amp / voice resistor; the filter stage fits a log-PSD and the board high-pass absorbs DC),
   which this ratio stands in for.
+
+## Correction: probes used the pre-fit filter
+`Params::of` only takes `Fitted` values, so the probes above ran the *pre-fit* filter (voice resistor 328.8),
+while the fit chain runs the filter stage's (placeholder) values (voice resistor 143). With those (`filt93.rs`,
+`fitted_filter`):
+- filter log-PSD at voice resistor 143 / 300 / 500 / 755: 0.92 / 1.93 / 2.46 / 2.71 dB, so the filter stage
+  pins it at 143 and it can't carry the distortion's level;
+- distortion refit alone: **16.5 dB** (no gain: the earlier "+3 dB restart" was the filter values, not a local minimum);
+- distortion with the mode resistor (and tails) free: **19.7 dB**, mode 572 kΩ.
+- The mode resistor only scales the filtered path into the mixer, which `log_psd_db`'s offset removal ignores,
+  so freeing it in the distortion stage does not disturb the filter fit.

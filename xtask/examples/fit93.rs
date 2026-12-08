@@ -18,7 +18,7 @@ fn main() {
     }
     let board = *registry::Board::of(BoardKind::for_model(Model::Mos6581));
     let mut c = stage::Candidate {
-        params: *Params::of(Model::Mos6581),
+        params: { let mut p = *Params::of(Model::Mos6581); fitted_filter(&mut p); p },
         board,
         output_gain: f::OUTPUT_GAIN.value,
         comparison_highpass: 1.2372116458937017,
@@ -36,5 +36,12 @@ fn main() {
     let loss = stage::fit_stage(Stage::Distortion, &mut c, &refs, &AtomicBool::new(false)).unwrap_or(f64::NAN);
     println!("distortion {loss:.3} dB in {:.0?}", t.elapsed());
     let Filter::Die(d) = &c.params.filter else { panic!() };
-    println!("mode {} amp {:?}\nvol {:?}\next {} volts {:?} gain {}", d.resistors.value.mode, d.amp.value, d.vol_amp.value, d.ext_in.value, c.params.voice_volts.value, c.output_gain);
+    println!("vr {} mode {} amp {:?}\nvol {:?}\next {} volts {:?} gain {}", d.voice_resistor.value, d.resistors.value.mode, d.amp.value, d.vol_amp.value, d.ext_in.value, c.params.voice_volts.value, c.output_gain);
+}
+
+fn fitted_filter(p: &mut sidra_sid::registry::Params) {
+    use sidra_sid::params::fitted as ff;
+    let sidra_sid::registry::Filter::Die(d) = &mut p.filter else { panic!() };
+    d.vcr.value = ff::VCR.value; d.filter_amp.value = ff::FILTER_AMP.value; d.fc_dac.value = ff::FC_DAC.value;
+    d.fc_volts.value = ff::FC_VOLTS.value; d.voice_resistor.value = ff::VOICE_RESISTOR.value; d.res_feedback.value = ff::RES_FEEDBACK.value;
 }
