@@ -21,3 +21,14 @@ Question: where does the distortion stage's 19.6 dB fall short of 40 dB, now tha
 5. The residual at the end point is spread out:
    - static DC errors of 1–2.5 k with mixed signs across routings;
    - the direct saw's AC at about 0.6× the oracle's, and the LP-filtered saw's at about 1.5×.
+6. **A joint levels fit over Dac + Dc + Distortion** (`joint93r.rs`; the mean of the per-reference SNRs) stays in whichever basin it starts in, and neither serves all three:
+
+| Start | Joint | Dac | Dc | Distortion |
+|---|---|---|---|---|
+| Chain basin | 29.46 | 37.16 | 45.86 | 5.35 |
+| Distortion basin | 29.67 | 36.41 | 38.56 | 14.03 |
+
+In the distortion basin the mixer stays near linear (gain 0.0185, centre 2.85 V) and the mode resistor moves to 298 kΩ.
+
+## Verdict
+No parameter set of the current amp model (tanh plus linear tail) fits the DAC/DC and distortion stimuli together. The conflict is the shape of the amp's transfer curve, not the mode resistor. As in issue 94, a compact parametric shape looks like the limit.

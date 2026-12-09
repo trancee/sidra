@@ -28,7 +28,8 @@ fn mean_snr(p: &Params, b: &registry::Board, refs: &[stage::Reference]) -> f64 {
 fn main() {
     let (dac, dc, dist) = (refs(Group::Dac), refs(Group::Dc), refs(Group::Distortion));
     println!("refs: dac {} dc {} distortion {}", dac.len(), dc.len(), dist.len());
-    let all: Vec<_> = dac.iter().chain(&dc).chain(&dist).cloned().collect();
+    // fit_stage keeps only its stage's group, so relabel the Dac and Dc references.
+    let all: Vec<_> = dac.iter().chain(&dc).chain(&dist).cloned().map(|mut r| { r.stimulus.group = Group::Distortion; r }).collect();
     for (name, (p, b)) in [("chain", eval::chain()), ("endpoint", eval::endpoint())] {
         let mut c = stage::Candidate { params: p, board: b, output_gain: 1.0, comparison_highpass: b.highpass.value, combined_snr: [f64::NAN; 4] };
         let t = std::time::Instant::now();
