@@ -150,6 +150,7 @@ fn generated() -> String {
             gain: 20.0,
             swing: 4.5,
             tail: 0.0,
+            knots: None,
         },
         fc_dac: Ladder {
             r: 21.78,
@@ -165,12 +166,14 @@ fn generated() -> String {
             gain: 20.0,
             swing: 4.5,
             tail: 0.0,
+            knots: None,
         },
         vol_amp: Amp {
             centre: 6.0,
             gain: 20.0,
             swing: 4.5,
             tail: 0.0,
+            knots: None,
         },
         ext_in: 6.0,
         voice_volts: VoiceVolts {

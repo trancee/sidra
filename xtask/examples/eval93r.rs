@@ -20,8 +20,8 @@ fn chain_params() -> (Params, registry::Board) {
 pub fn endpoint() -> (Params, registry::Board) {
     let (mut p, b) = chain_params();
     if let registry::Filter::Die(d) = &mut p.filter {
-        d.amp.value = Amp { centre: 2.839655531027184, gain: 0.018469220429758168, swing: 2.839655531027184, tail: 0.04433501191576426 };
-        d.vol_amp.value = Amp { centre: 2.7049961405826783, gain: 6.788027764190473, swing: 2.7049961405826783, tail: 0.06184148592627225 };
+        d.amp.value = Amp { centre: 2.839655531027184, gain: 0.018469220429758168, swing: 2.839655531027184, tail: 0.04433501191576426, knots: None };
+        d.vol_amp.value = Amp { centre: 2.7049961405826783, gain: 6.788027764190473, swing: 2.7049961405826783, tail: 0.06184148592627225, knots: None };
         d.ext_in.value = 7.630717791165589;
         d.resistors.value.mode = 275.4571598072931;
     }

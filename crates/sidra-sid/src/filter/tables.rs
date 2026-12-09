@@ -24,25 +24,64 @@ pub(super) fn sample(lo: f64, hi: f64, points: usize, f: impl Fn(f64) -> f64) ->
     }
 }
 
+/// PROTOTYPE (issue 93): the knot segment holding `v` and its position within it.
+fn segment(v: f64) -> (usize, f64) {
+    let step = AMP_RANGE.1 / (registry::AMP_KNOTS - 1) as f64;
+    let i = ((v / step).max(0.0) as usize).min(registry::AMP_KNOTS - 2);
+    (i, (v - step * i as f64) / step)
+}
+
 fn amp(p: &registry::Amp) -> impl Fn(f64) -> f64 {
-    move |v| {
-        p.centre - p.swing * math::tanh(p.gain * (v - p.centre) / p.swing) - p.tail * (v - p.centre)
+    let p = *p;
+    move |v| match p.knots {
+        Some(k) => {
+            let (i, t) = segment(v);
+            k[i] + (k[i + 1] - k[i]) * t
+        }
+        None => {
+            p.centre - p.swing * math::tanh(p.gain * (v - p.centre) / p.swing)
+                - p.tail * (v - p.centre)
+        }
     }
+}
+
+/// The amp's rest point, where its output equals its input, and its slope's magnitude there.
+fn rest(p: &registry::Amp) -> (f64, f64) {
+    let Some(k) = p.knots else {
+        return (p.centre, p.gain + p.tail);
+    };
+    let out = amp(p);
+    let (mut l, mut r) = AMP_RANGE;
+    for _ in 0..60 {
+        let m = (l + r) / 2.0;
+        if m - out(m) < 0.0 { l = m } else { r = m }
+    }
+    let c = (l + r) / 2.0;
+    let (i, _) = segment(c);
+    let step = AMP_RANGE.1 / (registry::AMP_KNOTS - 1) as f64;
+    (c, (k[i] - k[i + 1]) / step)
 }
 
 /// An amp's transfer and slope tables.
 fn amp_tables(a: &registry::Amp) -> Amp {
     let (lo, hi) = AMP_RANGE;
     let a = *a;
-    let slope = move |v: f64| {
-        let t = math::tanh(a.gain * (v - a.centre) / a.swing);
-        -a.gain * (1.0 - t * t) - a.tail
+    let slope = move |v: f64| match a.knots {
+        Some(k) => {
+            let (i, _) = segment(v);
+            (k[i + 1] - k[i]) / (hi / (registry::AMP_KNOTS - 1) as f64)
+        }
+        None => {
+            let t = math::tanh(a.gain * (v - a.centre) / a.swing);
+            -a.gain * (1.0 - t * t) - a.tail
+        }
     };
+    let (centre, gain) = rest(&a);
     Amp {
         out: sample(lo, hi, AMP_POINTS, amp(&a)),
         slope: sample(lo, hi, AMP_POINTS, slope),
-        centre: a.centre,
-        gain: a.gain + a.tail,
+        centre,
+        gain,
     }
 }
 
@@ -70,9 +109,9 @@ pub(super) fn die(p: &DieFilter) -> Die {
     let fc = &ladder[0x800..];
     let vfc = (0..0x800).map(|code| p.fc_volts.value * fc[code]).collect();
     let v = p.vcr.value;
-    let rest = Node {
-        vx: a.centre,
-        out: a.centre,
+    let rest_node = Node {
+        vx: rest(&a).0,
+        out: rest(&a).0,
     };
     Die {
         amp: amp_tables(&a),
@@ -91,20 +130,20 @@ pub(super) fn die(p: &DieFilter) -> Die {
         r: p.resistors.value,
         voice: p.voice_resistor.value,
         res_feedback: p.res_feedback.value,
-        res: rest,
-        hp: rest,
+        res: rest_node,
+        hp: rest_node,
         bp: Integrator {
             vc: 0.0,
-            node: rest,
+            node: rest_node,
         },
         lp: Integrator {
             vc: 0.0,
-            node: rest,
+            node: rest_node,
         },
-        mix: rest,
+        mix: rest_node,
         vol: Node {
-            vx: p.vol_amp.value.centre,
-            out: p.vol_amp.value.centre,
+            vx: rest(&p.vol_amp.value).0,
+            out: rest(&p.vol_amp.value).0,
         },
     }
 }

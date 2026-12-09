@@ -53,7 +53,7 @@ fn mean_snr(p: &Params, b: &registry::Board, refs: &[stage::Reference]) -> f64 {
     refs.iter().map(|r| { let m = simulate(p, b, &r.stimulus).output; let k = r.stimulus.segments()[0].len; snr_db(&r.output[k..], &m[k..]).db }).sum::<f64>() / refs.len() as f64
 }
 
-fn table(params: &Params, board: &registry::Board, refs: &[stage::Reference]) {
+pub fn table(params: &Params, board: &registry::Board, refs: &[stage::Reference]) {
     for rf in refs {
             let s = &rf.stimulus;
             let r = &rf.output;

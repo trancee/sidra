@@ -32,3 +32,21 @@ In the distortion basin the mixer stays near linear (gain 0.0185, centre 2.85 V)
 
 ## Verdict
 No parameter set of the current amp model (tanh plus linear tail) fits the DAC/DC and distortion stimuli together. The conflict is the shape of the amp's transfer curve, not the mode resistor. As in issue 94, a compact parametric shape looks like the limit.
+
+## Option A: measured amp transfers (`lm93.rs`, `registry::Amp::knots`)
+- The prototype `Amp.knots` holds the output at inputs 0, 0.25, …, 12 V (49 knots), linear between them; it replaces the tanh when set (`filter/tables.rs`).
+- `lm93.rs`: Levenberg–Marquardt over both amps' knots (monotone-projected), EXT IN, the zero level and the mode resistor (101 parameters), jointly over Dac + Dc + Distortion. Residuals are level-matched, decimated ×51 and normalised per reference; one iteration takes about 45 s on 14 cores.
+- With 17 knots (0.75 V spacing) the grid is too coarse: the volume amp falls 5.3 → 0 V within one knot.
+
+| Start | Dac | Dc | Distortion |
+|---|---|---|---|
+| Distortion basin, 49 knots | **33.35** | **40.08** | **26.12** |
+| Chain basin, 49 knots | 30.60 | 38.57 | 7.21 |
+| (tanh, distortion only) | 16.19 | 39.46 | 20.75 |
+| (tanh, joint) | 36.41 | 38.56 | 14.03 |
+
+- LM stalls after 5 iterations: λ climbs with no further decrease.
+- The mixer's measured curve is nearly flat: it falls from 3.02 V to 2.26 V across the full 0–12 V input, a slope of about −0.016. That is a passive network, not a high-gain inverter, so it is **not physically plausible**. The volume amp is a steep inverter: it falls 5.3 → 0 V between inputs 2 and 3.5 V.
+- Residual at 26 dB (`lm93 endpoint 0 /tmp/lm93_x_end.txt`):
+  - about 22 % is in segments 29 and 38: a silent voice 1 routed into the filter (FILT 01), no filter output selected (mode 0F). There the oracle's mean is +1.3 k above the simulation's and its AC is about 1.4× the simulation's;
+  - the direct saw's AC is still about 0.8× the oracle's.

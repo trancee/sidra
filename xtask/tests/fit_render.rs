@@ -30,6 +30,7 @@ fn fitted() -> Fitted {
             gain: 6.0,
             swing: 5.0,
             tail: 0.0,
+            knots: None,
         },
         fc_dac: Ladder {
             r: 21.78,
@@ -45,12 +46,14 @@ fn fitted() -> Fitted {
             gain: 20.0,
             swing: 4.5,
             tail: 0.0,
+            knots: None,
         },
         vol_amp: Amp {
             centre: 7.0,
             gain: 20.0,
             swing: 4.5,
             tail: 0.0,
+            knots: None,
         },
         ext_in: 5.5,
         voice_volts: VoiceVolts {

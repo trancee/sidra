@@ -143,7 +143,13 @@ pub struct Amp {
     pub gain: f64,
     pub swing: f64,
     pub tail: f64,
+    /// PROTOTYPE (issue 93): a measured transfer, the output at inputs 0, 0.25, …, 12 V,
+    /// linear between them; it replaces the tanh when set.
+    pub knots: Option<[f64; AMP_KNOTS]>,
 }
+
+/// PROTOTYPE (issue 93): a measured amp transfer's knot count.
+pub const AMP_KNOTS: usize = 49;
 
 /// The integrators' voltage-controlled resistor, an EKV-model NMOS transistor: threshold `vt`
 /// (V), transconductance `kp` (A/V²), slope factor `n` and thermal voltage `ut` (V).
@@ -306,6 +312,7 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
             gain: 20.0,
             swing: 4.5,
             tail: 0.0,
+            knots: None,
         },
         provenance: Provenance::Placeholder,
         source: "centre: the schematic's ~6 V audio DC; gain and swing until fitted (M5)",
@@ -316,6 +323,7 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
             gain: 20.0,
             swing: 4.5,
             tail: 0.0,
+            knots: None,
         },
         provenance: Provenance::Placeholder,
         source: "the mixer amp's pre-fit values until fitted (M5)",
@@ -326,6 +334,7 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
             gain: 20.0,
             swing: 4.5,
             tail: 0.0,
+            knots: None,
         },
         provenance: Provenance::Placeholder,
         source: "the mixer amp's pre-fit values until fitted (issue 90)",

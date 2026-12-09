@@ -276,6 +276,7 @@ fn amp_literal(amp: &Amp) -> String {
             ("gain", format!("{:?}", amp.gain)),
             ("swing", format!("{:?}", amp.swing)),
             ("tail", format!("{:?}", amp.tail)),
+            ("knots", format!("{:?}", amp.knots)),
         ],
     )
 }
