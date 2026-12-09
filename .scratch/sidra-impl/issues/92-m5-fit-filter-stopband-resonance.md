@@ -1,7 +1,7 @@
 # Close the 6581 filter fit's last gap: stopband floor and high resonance
 
 Type: slice
-Status: open
+Status: closed (gap split to [95](95-m5-fit-filter-fc-mode-residual.md))
 Label: needs-triage
 Milestone: M5
 Blocked by: [89-m5-fit-filter-structure.md](89-m5-fit-filter-structure.md)
@@ -35,3 +35,31 @@ Decision: the filter stage owns the range. The fit now runs dac_dc → combined 
 Result: filter 0.923 → **0.704** (target 0.6, still missed); dac_dc 41.19 (met); distortion 21.27 → 19.62, above the 18.5 floor.
 
 Remaining: the stopband floor, RES 14–15 and HP level gaps above.
+
+### Filter shape and die resistors (2026-12-09)
+
+Prototype: branch `proto/92-filter-shape` (2e74bd2), `prototype/92-filter-shape/README.md`.
+
+Verdict: the remaining error is structured by FC and mode, not resonance. Removing each component of the error from the 0.707 base:
+
+| Removed | Loss |
+|---|---|
+| Per-segment level errors | 0.538 |
+| Per-(mode, FC) mean residual | 0.461 |
+| Per-(mode, RES) mean residual | 0.680 |
+
+The largest single block is LP at FC ≤ 512 (0.16): above ~13 kHz the oracle's stopband floors about 65–70 dB down while sidra keeps falling. HP and BP run +1.5 / +0.9 dB hot at FC 2047.
+
+Filter-only refits with die resistors freed:
+
+| Freed | Loss |
+|---|---|
+| None (control) | 0.698 |
+| `bp_leak`, `lp_leak` | 0.676 |
+| Gate dividers | 0.699 |
+| Leaks, `hp_lp`, `hp_res`, `hp_feedback` | 0.670 |
+| The above with a voice→mixer leak at −80 dB | 0.674 |
+
+Adoption tried and dropped: adding `bp_leak`, `lp_leak` and `hp_res` to the filter stage (joint or alternating with the other ten parameters) doesn't identify them. On a synthetic truth started near the seed they are recovered only to ±10 %, and freeing them breaks the existing voice-range recovery (1.89–2.02 V vs a 1.7 V truth). A 0.03 gain on values the fit can't pin down isn't worth writing as fitted, and the filter target stays missed either way. The die resistors stay.
+
+Closed: no die-resistor or leak path closes the gap. The FC/mode-structured residual moves to [95](95-m5-fit-filter-fc-mode-residual.md).
