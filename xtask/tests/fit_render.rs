@@ -1,20 +1,17 @@
 //! Rendering `fitted.rs` (issue 46, seam c).
 
-use sidra_sid::registry::{Amp, Ladder, Pulldown, Reach, Vcr, VoiceVolts};
+use sidra_sid::registry::{Amp, Ladder, Pulldown, Vcr, VoiceVolts};
 use xtask::fit::Stage;
 use xtask::fit::render::{Fitted, Header, Report, recorded, render};
 
 fn fitted() -> Fitted {
+    let mut above = [0.0; 11];
+    (above[0], above[1]) = (0.1 + 0.2, 1e-300);
     let pulldown = Pulldown {
-        above: Reach {
-            strength: 0.1 + 0.2,
-            falloff: 1e-300,
-        },
-        below: Reach {
-            strength: 0.25,
-            falloff: 0.5,
-        },
+        above,
+        below: [0.25; 11],
         threshold: 1.0,
+        slope: -0.125,
     };
     Fitted {
         comparison_highpass: 1.25,
@@ -84,19 +81,25 @@ fn header() -> Header {
 fn literals_are_exact() {
     let text = render(&[fitted(); 4], &reports(true), &header());
 
-    assert!(text.contains("strength: 0.30000000000000004,"), "{text}");
-    assert!(text.contains("falloff: 1e-300,"), "{text}");
+    assert!(
+        text.contains("[0.30000000000000004, 1e-300, 0.0,"),
+        "{text}"
+    );
     assert!(text.contains("kp: 1.5e-5,"), "{text}");
 }
 
 #[test]
-fn a_pull_down_is_written_with_both_reaches() {
+fn a_pull_down_is_written_with_both_profiles_and_its_threshold_slope() {
     let text = render(&[fitted(); 4], &reports(true), &header());
 
     assert!(
         text.contains(
-            "            above: Reach {\n                strength: 0.30000000000000004,\n                falloff: 1e-300,\n            },\n            below: Reach {\n                strength: 0.25,\n                falloff: 0.5,\n            },\n            threshold: 1.0,\n"
+            "            above: [0.30000000000000004, 1e-300, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],\n            below: [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25],\n            threshold: 1.0,\n            slope: -0.125,\n"
         ),
+        "{text}"
+    );
+    assert!(
+        text.contains("#[rustfmt::skip]\npub const COMBINED"),
         "{text}"
     );
 }

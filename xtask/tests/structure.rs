@@ -124,19 +124,14 @@ fn a_sidra_crate_referencing_the_oracle_is_rejected() {
 const FITTED: &str = "crates/sidra-sid/src/params/fitted.rs";
 
 fn generated() -> String {
-    use sidra_sid::registry::{Amp, Ladder, Pulldown, Reach, Vcr, VoiceVolts};
+    use sidra_sid::registry::{Amp, Ladder, Pulldown, Vcr, VoiceVolts};
     use xtask::fit::Stage;
     use xtask::fit::render::{Fitted, Header, Report, render};
     let pulldown = Pulldown {
-        above: Reach {
-            strength: 0.0,
-            falloff: 0.0,
-        },
-        below: Reach {
-            strength: 0.0,
-            falloff: 0.0,
-        },
+        above: [0.0; 11],
+        below: [0.0; 11],
         threshold: 1.0,
+        slope: 0.0,
     };
     let fitted = Fitted {
         comparison_highpass: 1.25,

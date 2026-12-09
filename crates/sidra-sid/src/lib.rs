@@ -112,26 +112,21 @@ impl Pulldown {
 }
 
 fn pull_down(and: u16, p: &Pulldown) -> u16 {
-    // weights[d] is the pull of a 0-bit d places away on one side.
-    let weights = |reach: &registry::Reach| {
-        let mut weights = [0.0; 12];
-        let mut weight = reach.strength;
-        for w in &mut weights[1..] {
-            *w = weight;
-            weight *= reach.falloff;
-        }
-        weights
-    };
-    let (above, below) = (weights(&p.above), weights(&p.below));
     let bit = |i: usize| and >> i & 1 != 0;
     (0..12usize)
         .filter(|&i| bit(i))
         .filter(|&i| {
             let pull: f64 = (0..12)
                 .filter(|&j| !bit(j))
-                .map(|j| if j > i { above[j - i] } else { below[i - j] })
+                .map(|j| {
+                    if j > i {
+                        p.above[j - i - 1]
+                    } else {
+                        p.below[i - j - 1]
+                    }
+                })
                 .sum();
-            pull < p.threshold
+            pull < p.threshold + p.slope * i as f64
         })
         .fold(0, |out, i| out + (1 << i))
 }
