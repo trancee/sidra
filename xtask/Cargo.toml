@@ -10,6 +10,7 @@ publish.workspace = true
 argmin = "0.11.0"
 argmin-math = { version = "0.5.1", features = ["vec"] }
 ctrlc = "3.5"
+microlp = "0.9"
 rustfft = "6.4.1"
 sha2 = "0.11.3"
 sidra-cpu = { path = "../crates/sidra-cpu" }

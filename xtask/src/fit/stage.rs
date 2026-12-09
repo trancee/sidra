@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use argmin::core::{CostFunction, Error, Executor};
 use argmin::solver::neldermead::NelderMead;
-use sidra_sid::registry::{self, DieFilter, Filter, Params, Pulldown, Reach};
+use sidra_sid::registry::{self, DieFilter, Filter, Params, Pulldown};
 use sidra_sid::{BoardKind, Model};
 
 use super::Segment;
@@ -288,11 +288,8 @@ impl Fit<'_> {
     }
 
     /// Each combination's pull-down, from one run at a plain AND: the pull-down is a pure
-    /// function of the 12-bit AND, which the run records, so every candidate is scored
-    /// without re-simulating. Only `threshold / strength` matters, so the strength above
-    /// stays 1. For each falloff above, falloff below and below/above strength on a grid, a
-    /// sweep finds the threshold with the least significance-weighted OSC3 bit error exactly; a pattern search
-    /// then refines the best point.
+    /// function of the 12-bit AND, which the run records, so one linear program per
+    /// combination finds its profile and threshold (see [`profile`]).
     fn combined(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
         let mut plain = *c;
         for k in 0..4 {
@@ -311,7 +308,7 @@ impl Fit<'_> {
                 }
             }
             let counts: Vec<_> = counts.into_iter().collect();
-            *combination(c, k) = asymmetric(&counts);
+            *combination(c, k) = profile(&counts);
         }
         let runs = self.runs(c)?;
         let osc3 = |r: &Reference, run: &Run, keep: &dyn Fn(Option<usize>) -> bool| {
@@ -543,137 +540,56 @@ fn combination(c: &mut Candidate, k: usize) -> &mut Pulldown {
 
 /// A plain AND: no pull-down.
 const AND: Pulldown = Pulldown {
-    above: Reach {
-        strength: 0.0,
-        falloff: 0.0,
-    },
-    below: Reach {
-        strength: 0.0,
-        falloff: 0.0,
-    },
+    above: [0.0; 11],
+    below: [0.0; 11],
     threshold: 1.0,
+    slope: 0.0,
 };
 
-/// The pull-down with the least significance-weighted OSC3 bit error: a grid over falloff above, falloff below
-/// and the below/above strength ratio, refined by a pattern search that halves its steps.
-fn asymmetric(counts: &[((u16, u8), u64)]) -> Pulldown {
-    let at = |x: [f64; 3]| sweep(counts, x[0], x[1], x[2]);
-    let mut best = (u64::MAX, AND, [0.0; 3]);
-    let consider = |best: &mut (u64, Pulldown, [f64; 3]), x: [f64; 3]| {
-        let (errors, p) = at(x);
-        if errors < best.0 {
-            *best = (errors, p, x);
-        }
-    };
-    for above in 0..=16 {
-        for below in 0..=16 {
-            for ratio in -12..=12 {
-                let x = [
-                    f64::from(above) / 16.0,
-                    f64::from(below) / 16.0,
-                    f64::from(ratio) / 2.0,
-                ];
-                consider(&mut best, x);
-            }
-        }
-    }
-    let mut step = [1.0 / 32.0, 1.0 / 32.0, 0.25];
-    for _ in 0..10 {
-        loop {
-            let centre = best.2;
-            for d in 0..27 {
-                let offset = [d % 3, d / 3 % 3, d / 9].map(|o| f64::from(o as u8) - 1.0);
-                let mut x = centre;
-                for a in 0..3 {
-                    x[a] += offset[a] * step[a];
-                }
-                if (0.0..=1.0).contains(&x[0]) && (0.0..=1.0).contains(&x[1]) {
-                    consider(&mut best, x);
-                }
-            }
-            if best.2 == centre || best.0 == 0 {
-                break;
-            }
-        }
-        step = step.map(|s| s / 2.0);
-    }
-    best.1
-}
-
-/// The pull-down with unit strength above, `falloff_above`, and `2^log2_ratio` strength
-/// below at `falloff_below`, whose threshold gives the least OSC3 bit error, each weighted
-/// by its squared significance, over `counts`
-/// (AND, OSC3, samples), found exactly by sweeping every distinct pull.
-fn sweep(
-    counts: &[((u16, u8), u64)],
-    falloff_above: f64,
-    falloff_below: f64,
-    log2_ratio: f64,
-) -> (u64, Pulldown) {
-    let above = Reach {
-        strength: 1.0,
-        falloff: falloff_above,
-    };
-    let below = Reach {
-        strength: log2_ratio.exp2(),
-        falloff: falloff_below,
-    };
-    let weights = |r: Reach| {
-        let mut weights = [0.0; 12];
-        let mut weight = r.strength;
-        for w in &mut weights[1..] {
-            *w = weight;
-            weight *= r.falloff;
-        }
-        weights
-    };
-    let (up, down) = (weights(above), weights(below));
-    // At a zero threshold no bit survives: every set reference bit is an error.
-    let mut errors = 0;
-    let mut events = Vec::new();
+/// The pull-down over `counts` (AND, OSC3, samples) by linear program. Each set AND bit that
+/// OSC3 shows (bits 11–4) must hold or drop, as OSC3 has it, by a margin of 1 (only the
+/// pulls' ratio to the threshold matters); a miss costs its slack times its samples and
+/// squared significance, as in the SNR the stage reports. Separable data is fitted exactly.
+/// Pulls are non-negative, and a slight cost on them leaves those the data never sees at 0.
+fn profile(counts: &[((u16, u8), u64)]) -> Pulldown {
+    use microlp::{ComparisonOp, OptimizationDirection, Problem};
+    let mut lp = Problem::new(OptimizationDirection::Minimize);
+    let pull = |lp: &mut Problem| lp.add_var(1e-6, (0.0, f64::INFINITY));
+    let above: [_; 11] = std::array::from_fn(|_| pull(&mut lp));
+    let below: [_; 11] = std::array::from_fn(|_| pull(&mut lp));
+    let threshold = lp.add_var(0.0, (f64::NEG_INFINITY, f64::INFINITY));
+    let slope = lp.add_var(0.0, (f64::NEG_INFINITY, f64::INFINITY));
     for &((and, osc3), n) in counts {
         let bit = |i: usize| and >> i & 1 != 0;
-        for i in 4..12 {
-            let reference = osc3 >> (i - 4) & 1 != 0;
-            // An error weighs its squared significance, as in the SNR the stage reports.
-            let n = n << (2 * (i - 4));
-            if reference {
-                errors += n;
+        for i in (4..12).filter(|&i| bit(i)) {
+            // holds: threshold + slope·i − pull ≥ 1 − slack; drops: pull − threshold − slope·i ≥ 1 − slack.
+            let sign = if osc3 >> (i - 4) & 1 != 0 { 1.0 } else { -1.0 };
+            let slack = lp.add_var((n << (2 * (i - 4))) as f64, (0.0, f64::INFINITY));
+            let mut terms = vec![(threshold, sign), (slope, sign * i as f64), (slack, 1.0)];
+            for j in (0..12).filter(|&j| !bit(j)) {
+                let w = if j > i {
+                    above[j - i - 1]
+                } else {
+                    below[i - j - 1]
+                };
+                terms.push((w, -sign));
             }
-            if bit(i) {
-                let pull: f64 = (0..12)
-                    .filter(|&j| !bit(j))
-                    .map(|j| if j > i { up[j - i] } else { down[i - j] })
-                    .sum();
-                // Once the threshold passes `pull` the bit survives: a set reference bit
-                // stops being an error and a clear one starts.
-                events.push((pull, if reference { -(n as i64) } else { n as i64 }));
-            }
+            lp.add_constraint(terms, ComparisonOp::Ge, 1.0);
         }
     }
-    events.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut best = (errors, 0.0);
-    let mut running = errors as i64;
-    for (e, &(pull, delta)) in events.iter().enumerate() {
-        running += delta;
-        match events.get(e + 1) {
-            Some(&(next, _)) if next == pull => {}
-            next => {
-                let threshold = next.map_or(pull + 1.0, |&(next, _)| (pull + next) / 2.0);
-                if (running as u64) < best.0 {
-                    best = (running as u64, threshold);
-                }
-            }
-        }
+    let solution = match lp
+        .solve()
+        .expect("the pull-down program is feasible and bounded")
+    {
+        microlp::SolveOutcome::Solution(solution) => solution,
+        microlp::SolveOutcome::Interrupted(_) => unreachable!("the program has no limits"),
+    };
+    Pulldown {
+        above: above.map(|v| solution[v]),
+        below: below.map(|v| solution[v]),
+        threshold: solution[threshold],
+        slope: solution[slope],
     }
-    (
-        best.0,
-        Pulldown {
-            above,
-            below,
-            threshold: best.1,
-        },
-    )
 }
 
 /// The candidate's die filter; fitting covers the 6581 only.

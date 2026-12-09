@@ -85,7 +85,7 @@ fn dac_dc_recovers_the_voice_dc_and_the_oracles_high_pass_without_touching_the_b
 #[test]
 fn combined_recovers_each_combinations_pull_down() {
     use Command::{Clock, Write};
-    use sidra_sid::registry::{Pulldown, Reach};
+    use sidra_sid::registry::Pulldown;
     // Voice 3 from a reset accumulator through one period of each combination.
     let mut commands = vec![Clock(100), Write(0x13, 0x00), Write(0x14, 0xF0)];
     commands.extend([Write(0x10, 0x00), Write(0x11, 0x08), Write(0x0F, 0x10)]);
@@ -95,8 +95,20 @@ fn combined_recovers_each_combinations_pull_down() {
     }
     let mut truth = Candidate::initial(Model::Mos6581);
     let c = &mut truth.params.combined;
-    // Zeros above and below pull with their own reach.
-    for (p, (above, below, threshold)) in [
+    let geometric = |strength: f64, falloff: f64| {
+        let mut pulls = [0.0; 11];
+        let mut pull = strength;
+        for p in &mut pulls {
+            *p = pull;
+            pull *= falloff;
+        }
+        pulls
+    };
+    // Zeros above and below pull with their own reach; pulse+tri's pull peaks two bits below,
+    // and its higher bits drop more easily.
+    let mut peaked = geometric(0.3, 0.9);
+    peaked[1] = 0.6;
+    for (p, (above, below, threshold, slope)) in [
         &mut c.saw_tri,
         &mut c.pulse_tri,
         &mut c.pulse_saw,
@@ -104,16 +116,16 @@ fn combined_recovers_each_combinations_pull_down() {
     ]
     .into_iter()
     .zip([
-        ((1.0, 0.5), (0.25, 0.5), 0.5),
-        ((0.8, 0.3), (0.8, 0.3), 1.1),
-        ((1.2, 0.8), (0.3, 0.1), 2.0),
-        ((1.0, 0.1), (2.0, 0.6), 1.5),
+        (geometric(1.0, 0.5), geometric(0.25, 0.5), 0.5, 0.0),
+        (geometric(0.8, 0.95), peaked, 2.4, -0.12),
+        (geometric(1.2, 0.8), geometric(0.3, 0.1), 2.0, 0.0),
+        (geometric(1.0, 0.1), geometric(2.0, 0.6), 1.5, 0.0),
     ]) {
-        let reach = |(strength, falloff)| Reach { strength, falloff };
         p.value = Pulldown {
-            above: reach(above),
-            below: reach(below),
+            above,
+            below,
             threshold,
+            slope,
         };
     }
     let references = [synthesise(&truth, stimulus(Group::Combined, commands))];
