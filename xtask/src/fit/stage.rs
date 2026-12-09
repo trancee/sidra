@@ -115,6 +115,10 @@ const FILTER_SEED: [f64; 10] = [
     0.582, 5.85e-5, 0.762, 6.56, 3.955, 7.50, 45.05, 200.0, 30.82, 2.10,
 ];
 
+fn extra() -> Vec<String> {
+    std::env::var("EXTRA").map(|v| v.split(',').filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default()
+}
+
 /// The 6581's supply, in volts.
 const VDD: f64 = 12.0;
 /// Samples at the start of each filter segment left out while the filter settles.
@@ -377,9 +381,27 @@ impl Fit<'_> {
             d.voice_resistor.value = positive(x[7]);
             d.res_feedback.value = positive(x[8]);
             t.params.voice_volts.value.range = positive(x[9]);
+            // PROTOTYPE (issue 92): EXTRA=bpleak,lpleak,gate0,gate1 frees die resistor scales.
+            let d = die(&mut t);
+            let r = &mut d.resistors.value;
+            for (i, k) in extra().iter().enumerate() {
+                let v = positive(x[10 + i]);
+                match k.as_str() {
+                    "bpleak" => r.bp_leak *= v,
+                    "lpleak" => r.lp_leak *= v,
+                    "leak" => { r.bp_leak *= v; r.lp_leak *= v; }
+                    "gate0" => { r.bp_gate.0 *= v; r.lp_gate.0 *= v; }
+                    "gate1" => { r.bp_gate.1 *= v; r.lp_gate.1 *= v; }
+                    "hplp" => r.hp_lp *= v,
+                    "hpres" => r.hp_res *= v,
+                    "hpfb" => r.hp_feedback *= v,
+                    _ => panic!("EXTRA {k}"),
+                }
+            }
             t
         };
-        let x0 = FILTER_SEED.to_vec();
+        let mut x0 = FILTER_SEED.to_vec();
+        x0.extend(extra().iter().map(|_| 1.0));
         let x = self.minimise(x0, |x| self.psd(&place(x)))?;
         *c = place(&x);
         self.psd(c)

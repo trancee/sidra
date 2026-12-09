@@ -7,7 +7,7 @@ extern crate alloc;
 mod board;
 pub mod dac;
 mod envelope;
-mod filter;
+pub mod filter;
 pub mod math;
 /// Generated parameter sets; `fitted.rs` is hashed (E6), so rustfmt must leave it alone.
 #[rustfmt::skip]

@@ -187,6 +187,14 @@ fn route(voices: [f64; 3], ext: f64, regs: Registers) -> ([Option<f64>; 4], [Opt
     (filtered, direct)
 }
 
+/// PROTOTYPE (issue 92): leak ratios as f64 bits, set by the probe.
+pub static PROTO_LEAKS: [core::sync::atomic::AtomicU64; 3] = [const { core::sync::atomic::AtomicU64::new(0) }; 3];
+
+fn proto_leaks() -> (f64, f64, f64) {
+    let l = |i: usize| f64::from_bits(PROTO_LEAKS[i].load(core::sync::atomic::Ordering::Relaxed));
+    (l(0), l(1), l(2))
+}
+
 /// Siemens of `kohm` kΩ.
 fn g(kohm: f64) -> f64 {
     1.0 / (kohm * 1e3)
@@ -200,7 +208,7 @@ impl Die {
         // Resonance: BP through the RES switches, which conduct on a 0 bit.
         let res = regs.res_filt >> 4;
         // Up to four direct inputs and three modes into the mixer.
-        let mut inputs = [(0.0, 0.0); 7];
+        let mut inputs = [(0.0, 0.0); 12];
         let mut n = 0;
         for (bit, &kohm) in r.res.iter().enumerate() {
             if res >> bit & 1 == 0 {
@@ -228,6 +236,22 @@ impl Die {
         n = 0;
         for v in direct.into_iter().flatten() {
             inputs[n] = (v, g(r.direct));
+            n += 1;
+        }
+        // PROTOTYPE (issue 92): off-switch leaks into the mixer, as ratios of the on resistor.
+        let (lv, lh, lb) = proto_leaks();
+        if lv > 0.0 {
+            for v in filtered.into_iter().take(3).flatten() {
+                inputs[n] = (v, g(r.direct * lv));
+                n += 1;
+            }
+        }
+        if lh > 0.0 && regs.mode_vol & HP == 0 {
+            inputs[n] = (self.hp.out, g(r.mode * lh));
+            n += 1;
+        }
+        if lb > 0.0 && regs.mode_vol & BP == 0 {
+            inputs[n] = (self.bp.node.out, g(r.mode * lb));
             n += 1;
         }
         for (mode, out) in [

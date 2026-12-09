@@ -1,0 +1,15 @@
+base 0.707
+all                                      level -> 0.538 (gain 0.169)
+all                                      shape -> 0.395 (gain 0.312)
+LP fc<=512                               all   -> 0.545 (gain 0.162)
+LP fc<=512                               shape -> 0.623 (gain 0.083)
+LP fc<=512                               level -> 0.679 (gain 0.028)
+fc>=1536 all modes                       level -> 0.627 (gain 0.080)
+HP/BP fc>=1536                           level -> 0.640 (gain 0.066)
+res>=14                                  shape -> 0.640 (gain 0.067)
+res>=13                                  shape -> 0.614 (gain 0.093)
+res>=8 level                             level -> 0.538 (gain 0.169)
+remove per-(mode,res) mean level -> 0.697
+remove per-(mode,fc) mean level -> 0.575
+remove per-(mode,fc) mean residual vector -> 0.461
+remove per-(mode,res) mean residual vector -> 0.680

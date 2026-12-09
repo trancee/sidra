@@ -1,0 +1,18 @@
+RES 0..3 avg; LP -3dB cutoff
+fc    0 oracle     765 sidra     766 ratio 1.001
+fc  128 oracle     781 sidra     778 ratio 0.997
+fc  256 oracle     810 sidra     799 ratio 0.986
+fc  384 oracle    2100 sidra    1873 ratio 0.892
+fc  512 oracle    2942 sidra    2843 ratio 0.966
+fc  640 oracle    4398 sidra    4302 ratio 0.978
+fc  768 oracle    4876 sidra    4733 ratio 0.971
+fc  896 oracle    6352 sidra    6112 ratio 0.962
+fc 1024 oracle    5846 sidra    5664 ratio 0.969
+fc 1152 oracle   10503 sidra    9183 ratio 0.874
+fc 1280 oracle    9613 sidra    7726 ratio 0.804
+fc 1408 oracle   12992 sidra   12776 ratio 0.983
+fc 1536 oracle   17815 sidra   16927 ratio 0.950
+fc 1664 oracle   14096 sidra   13367 ratio 0.948
+fc 1792 oracle   20141 sidra   20128 ratio 0.999
+fc 1920 oracle   14459 sidra   13111 ratio 0.907
+fc 2047 [18599.924246   19429.00661545]
