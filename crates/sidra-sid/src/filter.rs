@@ -350,8 +350,8 @@ mod tests {
 
         let (filtered, direct) = (peak(0x01), peak(0x00));
 
-        assert!(filtered < 0.1, "{filtered}");
-        assert!(direct > 0.5, "{direct}");
+        // Relative, so the fitted mixer and volume gains don't move the bound.
+        assert!(filtered * 10.0 < direct, "{filtered} {direct}");
     }
 
     /// The settled output with silent voices at the mixer amp's centre.
@@ -406,6 +406,8 @@ mod tests {
                 swing: 1.0,
                 tail,
             };
+            // EXT IN routed direct at the centre, so the voice alone drives the amp.
+            die.ext_in.value = 6.0;
             let level = |v: f64| {
                 let mut filter = Filter::new(&Params::Die(die));
                 let regs = Registers {
