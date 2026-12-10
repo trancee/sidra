@@ -193,3 +193,40 @@ fn muting_a_voice_the_tune_lacks_is_a_usage_error() {
         assert_eq!(output.status.code(), Some(2), "--mute {voice}");
     }
 }
+
+#[test]
+fn clock_picks_the_video_standard_and_so_the_pitch() {
+    let dir = scratch("render-clock");
+    // The saw's frequency register is $1000, so it runs at 4096 · clock / 2^24 Hz: 240.5 Hz on
+    // PAL (985 248 Hz) and 249.7 Hz on NTSC (1 022 727 Hz). The header names no clock.
+    let pitch = |extra: &[&str]| {
+        let out = dir.join("out.wav");
+        let args = [
+            &["-o", out.to_str().unwrap(), "--duration", "1", "--mono"][..],
+            extra,
+        ]
+        .concat();
+        succeeded(&render(&dir, "saw.sid", &args));
+        let (_, samples) = wav(&std::fs::read(&out).unwrap());
+        // The saw ramps up through zero once per period.
+        let rises = samples.windows(2).filter(|w| w[0] < 0 && w[1] >= 0);
+        rises.count()
+    };
+    let near = |n: usize, hz: usize| n.abs_diff(hz) <= 2;
+    let (default, pal, ntsc) = (
+        pitch(&[]),
+        pitch(&["--clock", "pal"]),
+        pitch(&["--clock", "ntsc"]),
+    );
+    assert!(
+        near(default, 240) && near(pal, 240) && near(ntsc, 250),
+        "{default} {pal} {ntsc}"
+    );
+    let out = dir.join("out.wav");
+    let output = render(
+        &dir,
+        "saw.sid",
+        &["-o", out.to_str().unwrap(), "--clock", "secam"],
+    );
+    assert_eq!(output.status.code(), Some(2));
+}

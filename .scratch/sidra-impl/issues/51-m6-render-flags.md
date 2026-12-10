@@ -18,6 +18,10 @@ Build test-first with the `tdd` skill (red, then green). Each criterion below is
 - [ ] `--fade` is applied after the song length and is off by default.
 - [ ] `--mono` writes (L+R)/2.
 
+## Progress note
+
+- `--clock pal|ntsc` landed early with [NTSC corpus tunes](91-ntsc-corpus-tunes.md): `verify t2` needs it to render NTSC tunes as PAL, like the references' `-vpf`. Its test (`clock_picks_the_video_standard_and_so_the_pitch` in `crates/sidra-cli/tests/render.rs`) covers the default, both values and an invalid value (exit 2). `--mono`, `-o -`, `--duration` and `--roms` were already in place.
+
 ## Spec references
 
 - [spec §3.14 CLI (sidra-cli)](../../sid-emulation/spec.md#314-cli-sidra-cli)

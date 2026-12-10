@@ -9,6 +9,9 @@
 # Baseline from issue 49: every gated subtune and both medians fail on the open 6581 analog
 # fit gaps (issues 87 dac/dc, 88 combined waveforms, 89 filter, 90 distortion). Remove entries
 # as the fits close them; the gate reports each one that starts passing.
+#
+# `[[excluded]]` tunes (`tune`, `issue`, `reason`) are neither rendered nor judged, nor counted
+# in the medians: T2's reference cannot judge them.
 
 [[known]]
 median = "snr_db"
@@ -26,6 +29,91 @@ issue = "87-90"
 [[known]]
 tune = "Cybernoid"
 subtune = 2
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 1
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 2
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 3
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 4
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 5
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 6
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 7
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 8
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 9
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 10
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 11
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 12
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 13
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 14
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 16
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 17
+issue = "87-90"
+
+[[known]]
+tune = "Forbidden_Forest"
+subtune = 18
 issue = "87-90"
 
 [[known]]
@@ -145,11 +233,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Last_Ninja"
-subtune = 3
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja"
 subtune = 4
 issue = "87-90"
 
@@ -161,11 +244,6 @@ issue = "87-90"
 [[known]]
 tune = "Last_Ninja"
 subtune = 6
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja"
-subtune = 7
 issue = "87-90"
 
 [[known]]
@@ -507,3 +585,10 @@ issue = "87-90"
 tune = "Wizball"
 subtune = 9
 issue = "87-90"
+
+# Issue 91: sidra and vsid agree write-for-write at PAL, but sidplayfp's forced PAL (`-vpf`)
+# plays this NTSC tune differently, so its references are unusable. T0 still covers it.
+[[excluded]]
+tune = "Decathlon"
+issue = "91"
+reason = "sidplayfp -vpf disagrees with vsid at PAL"

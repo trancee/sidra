@@ -182,6 +182,29 @@ fn known_failures_pass_until_they_are_fixed() {
 }
 
 #[test]
+fn an_excluded_tune_is_not_judged_and_needs_no_metrics() {
+    let excluded = r#"
+        [[excluded]]
+        tune = "B"
+        issue = "91"
+        reason = "the oracles disagree"
+    "#;
+    let mut rows = ours(at_spread());
+    rows.remove(2);
+
+    let (lines, passed) = judge(&rows, excluded);
+
+    assert!(passed, "{lines:#?}");
+    assert_eq!(lines.len(), 2 + 1 + 2, "{lines:#?}");
+    assert_eq!(
+        lines[2],
+        "verify t2: B: excluded (91): the oracles disagree"
+    );
+    let error = List::parse("[[excluded]]\ntune = \"B\"").unwrap_err();
+    assert!(error.contains("excluded 1: missing"), "{error}");
+}
+
+#[test]
 fn a_known_entry_missing_a_field_is_rejected() {
     for entry in [
         "subtune = 1\nissue = \"87\"",

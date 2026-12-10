@@ -42,3 +42,14 @@ Also: the dac_dc stage's alternation of the levels (now 9-D) and the voice DC co
 - Remaining gap: no single structural cause found. Next suspects:
   - the placeholder filter's absolute level and shape (issue 92);
   - the dac_dc voice_dc stall (0x30B vs 0x300; not addressed here).
+
+## Progress note — EXT tie probe (parked)
+
+Prototype `proto/93-residual` (README, `lm93`/`mix93r`/`seg93r` probes):
+- Shipped values score 4.97 dB on the distortion stimuli; 19.6 dB is only the distortion stage's own end point. dac_dc and distortion optima exclude each other under the tanh amp (joint fit confirms).
+- Measured 49-knot amp (LM): Dac 33.35 / Dc 40.08 / Distortion 26.12; the mixer curve comes out nearly flat (implausible for a passive network).
+- Oracle invariant: with silent voices and modes off, a silent voice and EXT IN are interchangeable mixer inputs. Tying EXT IN = voice zero (knots): 35.34 / 40.06 / 26.92.
+
+Shipping the tie with the tanh model (branch `feat/93-ext-tie`, not merged): full fit dac_dc 39.63 (missed; main 41.19), filter 0.740 (main 0.704), distortion 20.46 (main 19.61); the shipped amps fall to the distortion basin's flat mixer and the mute tests fail.
+
+Verdict: parked. The tie is physically supported, but the 40 dB distortion target needs a better amp/mixer structure before it can pay off.
