@@ -67,6 +67,9 @@ enum Command {
         /// voice still syncs and ring-modulates.
         #[arg(long = "mute", value_name = "N")]
         mute: Vec<usize>,
+        /// The video standard; the tune's by default (PAL if it names none).
+        #[arg(long, value_enum)]
+        clock: Option<Standard2>,
         /// The System ROM directory.
         #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
         roms: PathBuf,
@@ -115,6 +118,13 @@ enum Model {
     Mos6581,
     #[value(name = "8580")]
     Mos8580,
+}
+
+fn standard(clock: Standard2) -> Standard {
+    match clock {
+        Standard2::Pal => Standard::Pal,
+        Standard2::Ntsc => Standard::Ntsc,
+    }
 }
 
 /// A finite, non-negative number of seconds.
@@ -171,8 +181,17 @@ fn main() -> ExitCode {
             duration,
             mono,
             mute,
+            clock,
             roms,
-        } => match run_render(&tune, song, duration, mono, &mute, &roms) {
+        } => match run_render(
+            &tune,
+            song,
+            duration,
+            mono,
+            &mute,
+            clock.map(standard),
+            &roms,
+        ) {
             Ok(wav) => write_out(Some(o.as_path()).filter(|o| o.as_os_str() != "-"), &wav),
             Err(Failure { message, code }) => {
                 eprintln!("sidra: {message}");
@@ -190,10 +209,7 @@ fn main() -> ExitCode {
             roms,
         } => {
             let overrides = Overrides {
-                standard: clock.map(|c| match c {
-                    Standard2::Pal => Standard::Pal,
-                    Standard2::Ntsc => Standard::Ntsc,
-                }),
+                standard: clock.map(standard),
                 sid_model: model.map(|m| match m {
                     Model::Mos6581 => SidModel::Mos6581,
                     Model::Mos8580 => SidModel::Mos8580,
@@ -296,19 +312,27 @@ const RATE: u32 = 48_000;
 const CHUNK: usize = 4096;
 
 /// Renders `seconds` of `path`'s `song` as a 16-bit WAV, stereo or `mono`, with the 1-based
-/// voices in `mute` muted.
+/// voices in `mute` muted, on the `standard` if given.
 fn run_render(
     path: &Path,
     song: Option<u16>,
     seconds: f64,
     mono: bool,
     mute: &[usize],
+    standard: Option<Standard>,
     roms: &Path,
 ) -> Result<Vec<u8>, Failure> {
     let tune = SidFile::parse(&read(path).map_err(Failure::invalid)?)
         .map_err(|e| Failure::invalid(format!("{}: {e}", path.display())))?;
     let roms = load_roms(roms).map_err(Failure::invalid)?;
-    let mut player = Player::new(roms, PlayerConfig::default());
+    let config = PlayerConfig {
+        overrides: Overrides {
+            standard,
+            ..Overrides::default()
+        },
+        ..PlayerConfig::default()
+    };
+    let mut player = Player::new(roms, config);
     player
         .load(&tune, song.unwrap_or(tune.start_song))
         .map_err(|e| match e {

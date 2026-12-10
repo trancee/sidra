@@ -157,3 +157,133 @@ subtune = 9
 reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
 section = "3.1"
 start = 264
+
+# Forbidden Forest (NTSC, CIA): its 17046-cycle play period drifts through the 17095-cycle frame,
+# so play calls keep meeting badlines; register/value sequences match vsid's, timings differ by 1-4
+# cycles (rarely a badline's ~44) as in issue 85.
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 1
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 55
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 2
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 73
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 3
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 67
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 4
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 73
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 5
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 73
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 6
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 67
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 7
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 91
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 8
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 91
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 9
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 90
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 10
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 78
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 11
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 91
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 12
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 79
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 13
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 79
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 14
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 109
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 15
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 61
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 16
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 67
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 17
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 73
+
+[[exemption]]
+tune = "Forbidden_Forest.sid"
+subtune = 18
+reason = "vsid's pushes, RMW writes and IRQ entry under BA differ from hardware"
+section = "3.1"
+start = 67

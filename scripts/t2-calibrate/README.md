@@ -21,7 +21,7 @@ Committed baselines (metrics only, no audio), one row per subtune:
 
 | File | Group | Subtunes |
 |---|---|---|
-| `spread-6581.csv` | single-SID 6581 tunes (PSID and RSID) | 164 from 19 tunes |
+| `spread-6581.csv` | single-SID 6581 tunes (PSID and RSID) | 187 from 21 tunes |
 | `spread-8580.csv` | single-SID 8580 tunes (RoboCop 3 only) | 20 from 1 tune |
 | `spread-multisid.csv` | 2SID/3SID tunes, mono mixdown ([issue 19](../../.scratch/sid-emulation/issues/19-multi-sid-mixing-and-output-layout.md)) | 24 from 5 tunes |
 
@@ -35,7 +35,8 @@ into a separate `libresidfp`. The brew bottle ships only the `sidlite` builder.
   Rambo 20 of 23).
 - Model from the header's SID 1 bits; "unknown"/"any" would render as 6581 (none in the corpus).
   Multi-SID tunes in the corpus never mix models, so one forced model applies to every chip.
-- Clock: every render forces PAL. Supremacy has clock "unknown" in its header and is rendered as PAL.
+- Clock: every render forces PAL. Supremacy has clock "unknown" in its header and is rendered as PAL;
+  the NTSC tunes Decathlon and Forbidden Forest are rendered as PAL too (spec §4.6).
 - Not rendered: `files/v5/Devils_ReSIDence_3SID_v5_LCR.sid`. sidplayfp 2.16 rejects PSID v5 with
   "Unsupported PSID version". Its song data is identical to `files/3SID/Devils_ReSIDence_3SID.sid`,
   which is in the multi-SID baseline.

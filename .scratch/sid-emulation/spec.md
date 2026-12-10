@@ -698,7 +698,7 @@ Sources: [Calibrating T2 audio tolerances](issues/13-calibrating-t2-audio-tolera
 
 | File | Group | Subtunes |
 |---|---|---|
-| `spread-6581.csv` | single-SID 6581, PSID and RSID | 164 |
+| `spread-6581.csv` | single-SID 6581, PSID and RSID | 187 |
 | `spread-8580.csv` | single-SID 8580, RoboCop 3 only | 20 |
 | `spread-multisid.csv` | 2SID/3SID mono mixdowns | 24 |
 
@@ -724,7 +724,7 @@ Both the relative and the absolute envelope gates use `env_act_*`. See [Spec rev
 
 **Exclusions:** degenerate subtunes are excluded from every T2 gate. See [Spec review gaps](issues/25-spec-review-gaps.md).
 
-**Harness:** `cargo xtask verify t2` renders the mix and the solo voice stems (other voices `--mute`d) with sidra, scores them with `scripts/t2-calibrate/metrics.py --sidra`, and applies the gates above to the non-degenerate PSID rows of `spread-6581.csv`. Failures tracked by an open issue are listed in `verification/t2-known.toml`. A listed failure passes; a listed entry that passes fails the gate. sidra's player output has the polarity of sidplayfp's renders: a rising saw ramps up.
+**Harness:** `cargo xtask verify t2` renders the mix and the solo voice stems (other voices `--mute`d) with sidra at `--clock pal` (the references' `-vpf`), scores them with `scripts/t2-calibrate/metrics.py --sidra`, and applies the gates above to the non-degenerate PSID rows of `spread-6581.csv`. Failures tracked by an open issue are listed in `verification/t2-known.toml`. A listed failure passes; a listed entry that passes fails the gate. Tunes the reference cannot judge are listed there as `[[excluded]]` with their reason; they are neither rendered nor judged, nor counted in the medians. sidra's player output has the polarity of sidplayfp's renders: a rising saw ramps up.
 
 **Self-regression** against reSIDfp: SNR ≥ 40 dB and LSD ≤ 0.6 dB (ticket 24, superseding ticket 13's 45 dB / 0.3 dB).
 
@@ -759,8 +759,8 @@ Sources: [Performance budget](issues/18-performance-budget-and-headroom.md), [Sp
 
 Sources: the [map](map.md), [Multi-SID mixing](issues/19-multi-sid-mixing-and-output-layout.md), [Recalibrating T2 tolerances](issues/24-recalibrating-t2-on-files-corpus.md), [v5 README](../../files/v5/README.md).
 
-- Every `files/**/*.sid` is the T0–T2 verification corpus. It has 24 tunes:
-  - single-SID PSIDs in `files/`;
+- Every `files/**/*.sid` is the T0–T2 verification corpus. It has 26 tunes:
+  - single-SID PSIDs in `files/`, two of them NTSC (below);
   - RSIDs Myth, Arkanoid, RoboCop and Analoque (2SID at `$D500`);
   - 2SID Phonky and Super Mario Bros 64;
   - 3SID Acid Storm and Devil's ReSIDence;
@@ -769,6 +769,10 @@ Sources: the [map](map.md), [Multi-SID mixing](issues/19-multi-sid-mixing-and-ou
 - System ROMs are in `files/ROM/`.
 - For T0 and T2, tunes with more than 20 subtunes use a deterministic, evenly spaced sample that includes the start song.
 - Supremacy (clock "unknown") renders as PAL.
+- The NTSC PSIDs, from HVSC (byte-identical on the `hvsc.c64.org`, `hvsc.etv.cx` and `prg.dtu.dk` mirrors, fetched 2026-12-10; SHA-256 in `files/corpus.sha256`):
+  - `Decathlon.sid` — `MUSICIANS/L/Lieblich_Russell/Decathlon.sid`, VBI, 5 subtunes;
+  - `Forbidden_Forest.sid` — `MUSICIANS/N/Norman_Paul/Forbidden_Forest.sid`, CIA, 18 subtunes.
+- T0 checks NTSC tunes at their own clock (`vsid` dumps at the header's clock). T2 keeps its pinned PAL render (`-vpf`, §4.2): NTSC tunes join `spread-6581.csv` as PAL renders, and sidra renders them at `--clock pal`, so NTSC audio is not gated beyond T0's write timing. Decathlon is excluded from T2: sidra matches `vsid` write-for-write at PAL, but sidplayfp's forced PAL plays it differently ([NTSC corpus tunes](../sidra-impl/issues/91-ntsc-corpus-tunes.md)).
 
 ### 4.7 Verification entry point
 

@@ -9,18 +9,34 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::spread::Row;
 
-/// `verification/t2-known.toml`: gates sidra fails until an issue is fixed.
+/// `verification/t2-known.toml`: gates sidra fails until an issue is fixed, and tunes T2
+/// cannot judge.
 #[derive(Clone, Debug, Default)]
 pub struct List {
     subtunes: BTreeMap<(String, String), String>,
     medians: BTreeMap<String, String>,
+    /// Tune → (issue, reason).
+    excluded: BTreeMap<String, (String, String)>,
 }
 
 impl List {
-    /// Parses `[[known]]` entries, each `tune` + `subtune` or `median` (a metric), plus `issue`.
+    /// Parses `[[known]]` entries, each `tune` + `subtune` or `median` (a metric), plus `issue`,
+    /// and `[[excluded]]` entries, each `tune`, `issue` and `reason`.
     pub fn parse(text: &str) -> Result<Self, String> {
         let doc: toml::Table = text.parse().map_err(|e| format!("{e}"))?;
         let mut list = Self::default();
+        let entries = doc.get("excluded").and_then(|e| e.as_array());
+        for (i, entry) in entries.into_iter().flatten().enumerate() {
+            let str_ = |key: &str| {
+                entry
+                    .get(key)
+                    .and_then(|v| v.as_str())
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("t2-known: excluded {}: missing `{key}`", i + 1))
+            };
+            list.excluded
+                .insert(str_("tune")?, (str_("issue")?, str_("reason")?));
+        }
         let entries = doc.get("known").and_then(|e| e.as_array());
         for (i, entry) in entries.into_iter().flatten().enumerate() {
             let missing = |key: &str| format!("t2-known: known {}: missing `{key}`", i + 1);
@@ -155,18 +171,33 @@ fn median(mut values: Vec<f64>) -> f64 {
     }
 }
 
+/// The non-degenerate PSID rows of `spread`.
+fn candidates(spread: &[Row]) -> impl Iterator<Item = &Row> {
+    spread
+        .iter()
+        .filter(|row| row["format"] == "PSID" && row["degenerate"].is_empty())
+}
+
 /// Judges sidra's metrics `ours` against the non-degenerate PSID rows of `spread`: one line
-/// per gated subtune, then one per corpus median. The flag is false when any gate failed.
+/// per gated subtune or excluded tune, then one per corpus median. The flag is false when any
+/// gate failed.
 pub fn judge(spread: &[Row], ours: &[Row], list: &List) -> Result<(Vec<String>, bool), String> {
     let key = |row: &Row| (row["tune"].clone(), row["subtune"].clone());
     let ours: BTreeMap<_, _> = ours.iter().map(|row| (key(row), row)).collect();
-    let gated = spread
-        .iter()
-        .filter(|row| row["format"] == "PSID" && row["degenerate"].is_empty());
     let mut lines = Vec::new();
     let mut passed = true;
     let mut scored = Vec::new();
-    for row in gated {
+    let mut reported = std::collections::BTreeSet::new();
+    for row in candidates(spread) {
+        if let Some((issue, reason)) = list.excluded.get(&row["tune"]) {
+            if reported.insert(&row["tune"]) {
+                lines.push(format!(
+                    "verify t2: {}: excluded ({issue}): {reason}",
+                    row["tune"]
+                ));
+            }
+            continue;
+        }
         let key = key(row);
         let known = list.subtunes.get(&key);
         let (ok, text) = match ours.get(&key) {
@@ -220,14 +251,17 @@ fn read(path: &Path) -> Result<String, String> {
 
 /// The mix and solo stems of every subtune `judge` gates, with whether their reSIDfp
 /// references are all rendered.
-fn renders(root: &Path, spread: &[Row], corpus: &[Row]) -> Result<(Vec<Render>, bool), String> {
+fn renders(
+    root: &Path,
+    spread: &[Row],
+    corpus: &[Row],
+    list: &List,
+) -> Result<(Vec<Render>, bool), String> {
     let corpus: BTreeMap<_, _> = corpus.iter().map(|r| (r["tune"].as_str(), r)).collect();
     let reference = root.join(".cache/t2/render");
     let mut renders = Vec::new();
     let mut complete = true;
-    let gated = spread
-        .iter()
-        .filter(|row| row["format"] == "PSID" && row["degenerate"].is_empty());
+    let gated = candidates(spread).filter(|row| !list.excluded.contains_key(&row["tune"]));
     for row in gated {
         let (tune, song) = (&row["tune"], &row["subtune"]);
         let entry = corpus
@@ -297,7 +331,8 @@ fn render_all(
                         .arg("render")
                         .arg(&render.tune)
                         .args(["-s", &render.song, "--duration", &SECONDS.to_string()])
-                        .args(["--mono", "--roms"])
+                        // The references are forced to PAL (`-vpf`, spec §4.2).
+                        .args(["--clock", "pal", "--mono", "--roms"])
                         .arg(root.join("files/ROM"))
                         .arg("-o")
                         .arg(&part)
@@ -339,14 +374,24 @@ pub fn run(root: &Path, sidra: &Path, cancel: &AtomicBool) -> Result<(Vec<String
     let python = root.join(".tools/venv/bin/python");
     let corpus = root.join(".cache/t2/corpus.csv");
     let mut work = if corpus.is_file() {
-        renders(root, &spread, &crate::spread::parse(&read(&corpus)?)?)?
+        renders(
+            root,
+            &spread,
+            &crate::spread::parse(&read(&corpus)?)?,
+            &list,
+        )?
     } else {
         (vec![], false)
     };
     if !work.1 {
         let script = root.join("scripts/t2-calibrate/render.sh");
         crate::spread::run_cancellable(Command::new(script).stdin(Stdio::null()), cancel)?;
-        work = renders(root, &spread, &crate::spread::parse(&read(&corpus)?)?)?;
+        work = renders(
+            root,
+            &spread,
+            &crate::spread::parse(&read(&corpus)?)?,
+            &list,
+        )?;
     }
     let dir = root.join(".cache/t2/sidra");
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;

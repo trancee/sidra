@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use sidra_sidfile::Format::{Psid, Rsid};
 use sidra_sidfile::SidModel::{Mos6581, Mos8580};
-use sidra_sidfile::VideoStandard::{Pal, Unknown};
+use sidra_sidfile::VideoStandard::{Ntsc, Pal, Unknown};
 use sidra_sidfile::{Format, PanLayout, PanMode, SidFile, SidModel, VideoStandard};
 
 struct Row {
@@ -109,6 +109,38 @@ const CORPUS: &[Row] = &[
         author: "Jeroen Tel",
         released: "1988 Hewson",
         payload: 0x1200,
+    },
+    Row {
+        path: "Decathlon.sid",
+        format: Psid,
+        version: 2,
+        load: 0xBBF0,
+        init: 0xBBF0,
+        play: 0xBC58,
+        songs: 5,
+        start: 1,
+        video: Ntsc,
+        chips: &[(0xD400, Mos6581)],
+        name: "Decathlon",
+        author: "Russell Lieblich",
+        released: "1984 Activision",
+        payload: 0x543,
+    },
+    Row {
+        path: "Forbidden_Forest.sid",
+        format: Psid,
+        version: 2,
+        load: 0x50C0,
+        init: 0x5A00,
+        play: 0x595A,
+        songs: 18,
+        start: 1,
+        video: Ntsc,
+        chips: &[(0xD400, Mos6581)],
+        name: "Forbidden Forest",
+        author: "Paul Norman",
+        released: "1983 Cosmi",
+        payload: 0xC28,
     },
     Row {
         path: "Green_Beret.sid",
