@@ -76,7 +76,7 @@ pub fn table(params: &Params, board: &registry::Board, refs: &[stage::Reference]
                 let ac = |v: &dyn Fn(usize) -> f64| { let m0 = mu(v); (rr.clone().map(|t| (v(t) - m0).powi(2)).sum::<f64>() / k).sqrt() };
                 let rf = |t: usize| r[t];
                 let sf = |t: usize| l.gain * m[t] + l.offset;
-                if e / total > 0.01 {
+                if e / total > 0.01 || std::env::var("SEGALL").is_ok() {
                     println!("{i:3}  {:02X}   {:02X}   {:02X}   {:02X}   {:02X}  {:6.2} {:8.0} {:7.0} {:7.0} {:7.0} {:7.0}", g.regs[4], g.regs[11], g.regs[18], g.regs[0x17], g.regs[0x18], 100.0 * e / total, mr, mu(&rf), mu(&sf), ac(&rf), ac(&sf));
                 }
             }

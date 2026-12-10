@@ -39,7 +39,7 @@ fn monotone(k: &mut [f64]) {
     for i in 0..k.len() { k[i] = k[i].clamp(0.0, 12.0); if i > 0 && k[i] > k[i - 1] { k[i] = k[i - 1]; } }
 }
 
-fn place(base: &Params, x: &[f64]) -> Params {
+pub fn place(base: &Params, x: &[f64]) -> Params {
     let mut p = *base;
     let registry::Filter::Die(d) = &mut p.filter else { panic!() };
     let mut m: [f64; AMP_KNOTS] = x[..AMP_KNOTS].try_into().unwrap();
@@ -49,6 +49,7 @@ fn place(base: &Params, x: &[f64]) -> Params {
     d.vol_amp.value.knots = Some(v);
     d.ext_in.value = x[2 * AMP_KNOTS].clamp(0.0, 12.0);
     p.voice_volts.value.zero = x[2 * AMP_KNOTS + 1];
+    if std::env::var("TIE").is_ok() { d.ext_in.value = p.voice_volts.value.zero; }
     d.resistors.value.mode = x[2 * AMP_KNOTS + 2].max(1.0);
     p
 }
@@ -118,6 +119,15 @@ fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Vec<f64> {
     x
 }
 
+pub fn base(start: &str) -> (Params, registry::Board) {
+    if start == "chain" { eval::chain() } else { eval::endpoint() }
+}
+
+pub fn load(file: &str) -> Vec<f64> {
+    let text = std::fs::read_to_string(file).unwrap();
+    text.trim_matches(|c| c == '[' || c == ']' || c == '\n').split(", ").map(|v| v.parse().unwrap()).collect()
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let start = args.get(1).map_or("endpoint", String::as_str);
@@ -137,8 +147,10 @@ fn main() {
     println!("refs {} samples {len} decimation {dec}", refs.len());
     let ctx = Ctx { refs, board, dec };
     let registry::Filter::Die(d) = &base.filter else { panic!() };
+    let seed = std::env::var("SEED").ok().map(|f| load(&f));
     let mut x: Vec<f64> = sample(&d.amp.value).into_iter().chain(sample(&d.vol_amp.value)).collect();
     x.extend([d.ext_in.value, base.voice_volts.value.zero, d.resistors.value.mode]);
+    if let Some(s) = seed { x = s; }
     assert_eq!(x.len(), N);
     {
         let (mut m, mut v) = (x[..AMP_KNOTS].to_vec(), x[AMP_KNOTS..2 * AMP_KNOTS].to_vec());
@@ -173,7 +185,7 @@ fn main() {
         }
         let per: Vec<String> = r0.iter().map(|v| format!("{:.1}", -10.0 * v.iter().map(|x| x * x).sum::<f64>().log10())).collect();
         println!("it {it:2} cost {c0:.5} lambda {lambda:.1e} per-ref dB [{}] {:.0?}{}", per.join(" "), t.elapsed(), if accepted { "" } else { " (no step)" });
-        std::fs::write("/tmp/lm93_x.txt", format!("{x:?}")).unwrap();
+        std::fs::write(std::env::var("XOUT").unwrap_or("/tmp/lm93_x.txt".into()), format!("{x:?}")).unwrap();
         if !accepted { break; }
     }
     let p = place(&base, &x);

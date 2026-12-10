@@ -50,3 +50,11 @@ No parameter set of the current amp model (tanh plus linear tail) fits the DAC/D
 - Residual at 26 dB (`lm93 endpoint 0 /tmp/lm93_x_end.txt`):
   - about 22 % is in segments 29 and 38: a silent voice 1 routed into the filter (FILT 01), no filter output selected (mode 0F). There the oracle's mean is +1.3 k above the simulation's and its AC is about 1.4× the simulation's;
   - the direct saw's AC is still about 0.8× the oracle's.
+
+## Option B — static routing structure
+
+- Oracle invariant: with silent voices and mode outputs off, a silent voice and EXT IN are interchangeable mixer inputs (removing either gives the same level). Direct-input staircase volF−vol0: 4→14.2k, 3→12.3k, 2→9.9k, 1→6.9k, 0→−23.1k (compressive).
+- sidra uses the same direct resistor for EXT and voices, so the symmetry requires EXT bias == silent-voice (zero) level. The untied LM end point broke it (ext 7.64 vs zero 6.90; one-direct case 0.7k vs oracle 6.9k).
+- **Tied fit** (`TIE=1 lm93 endpoint 40`, seeded from the 26 dB end point, x in `lm93_x_tie.txt`): **Dac 35.34 / Dc 40.06 / Distortion 26.92** (untied 33.35 / 40.08 / 26.12), one parameter fewer. ext = zero = 7.194 V, mode 241.5 kΩ (die 251.5).
+- Mixer knot curve is still nearly flat (3.02 → 2.26 V over 0–12 V, mid slope −0.047). Volume curve collapses to 0 above ~4 V. Distortion still well short of 40 dB.
+- Verdict: EXT tied to zero is structural and should be adopted; the passive-looking mixer remains unexplained.
