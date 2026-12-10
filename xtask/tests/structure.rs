@@ -172,7 +172,6 @@ fn generated() -> String {
             swing: 4.5,
             tail: 0.0,
         },
-        ext_in: 6.0,
         voice_volts: VoiceVolts {
             zero: 5.0,
             range: 1.5,

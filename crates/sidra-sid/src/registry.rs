@@ -181,8 +181,6 @@ pub struct DieFilter {
     pub amp: Param<Amp>,
     /// The volume amp: a separate inverter, self-biased apart from the mixer's.
     pub vol_amp: Param<Amp>,
-    /// EXT IN's DC bias, in volts.
-    pub ext_in: Param<f64>,
     /// The resonance amp, the HP summer and the integrators.
     pub filter_amp: Param<Amp>,
     pub vcr: Param<Vcr>,
@@ -270,7 +268,6 @@ const MIXER_AMP: Param<Amp> = fitted::AMP.fitted_or(DIE_6581_PREFIT.amp);
 pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
     amp: MIXER_AMP,
     vol_amp: fitted::VOL_AMP.fitted_or(MIXER_AMP),
-    ext_in: fitted::EXT_IN.fitted_or(DIE_6581_PREFIT.ext_in),
     // Until the filter stage meets its target, the filter keeps its pre-fit amp like the rest of
     // the filter stage: since issue 90 frees the mixer amp's centre, sharing it would move the
     // filter's rest point.
@@ -329,11 +326,6 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
         },
         provenance: Provenance::Placeholder,
         source: "the mixer amp's pre-fit values until fitted (issue 90)",
-    },
-    ext_in: Param {
-        value: 6.0,
-        provenance: Provenance::Placeholder,
-        source: "the amps' ~6 V centre until fitted (issue 90)",
     },
     vcr: Param {
         value: Vcr {
@@ -532,7 +524,6 @@ impl Params {
                 die.amp.entry("filter.amp"),
                 die.filter_amp.entry("filter.filter_amp"),
                 die.vol_amp.entry("filter.vol_amp"),
-                die.ext_in.entry("filter.ext_in"),
                 die.vcr.entry("filter.vcr"),
                 die.cap.entry("filter.cap"),
                 die.fc_dac.entry("filter.fc_dac"),

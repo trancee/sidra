@@ -90,7 +90,6 @@ pub fn fitted(c: &Candidate) -> super::render::Fitted {
         mode_resistor: die.resistors.value.mode,
         amp: die.amp.value,
         vol_amp: die.vol_amp.value,
-        ext_in: die.ext_in.value,
         voice_volts: c.params.voice_volts.value,
     }
 }
@@ -411,8 +410,8 @@ impl Fit<'_> {
         Ok(self.snr(c)?.0)
     }
 
-    /// The mixer and volume amps' centres, gains and swings, EXT IN's bias and the voices' zero
-    /// level, by Nelder–Mead on the level-matched SNR. The voices' range is the filter stage's:
+    /// The mixer and volume amps' centres, gains and swings and the voices' zero level, which
+    /// also biases EXT IN, by Nelder–Mead on the level-matched SNR. The voices' range is the filter stage's:
     /// against the mixer amp's gain it leaves this SNR nearly flat (issue 92). With `shape`, also both amps'
     /// tails and the mode resistor, which sets the filtered path's level into the mixer: the
     /// filter stage's log-PSD loss removes a common level, so it leaves that level unfitted.
@@ -431,26 +430,18 @@ impl Fit<'_> {
                 let rail = amp.centre.min(VDD - amp.centre);
                 amp.swing = x[2].clamp(f64::MIN_POSITIVE, rail);
             }
-            die.ext_in.value = x[6].clamp(0.0, VDD);
-            if let [amp, vol, mode] = x[8..] {
+            if let [amp, vol, mode] = x[7..] {
                 die.amp.value.tail = amp.max(0.0);
                 die.vol_amp.value.tail = vol.max(0.0);
                 die.resistors.value.mode = mode.max(f64::MIN_POSITIVE);
             }
-            t.params.voice_volts.value.zero = x[7];
+            t.params.voice_volts.value.zero = x[6];
             t
         };
         let die = *die(c);
         let (amp, vol, volts) = (die.amp.value, die.vol_amp.value, c.params.voice_volts.value);
         let mut x0 = vec![
-            amp.centre,
-            amp.gain,
-            amp.swing,
-            vol.centre,
-            vol.gain,
-            vol.swing,
-            die.ext_in.value,
-            volts.zero,
+            amp.centre, amp.gain, amp.swing, vol.centre, vol.gain, vol.swing, volts.zero,
         ];
         if shape {
             x0.extend([amp.tail, vol.tail, die.resistors.value.mode]);

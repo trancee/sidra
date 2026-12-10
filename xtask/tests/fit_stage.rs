@@ -279,7 +279,7 @@ fn distortion_recovers_the_amps_tails_and_the_mode_resistor() {
 }
 
 #[test]
-fn distortion_recovers_the_volume_amps_offset_and_ext_ins_bias() {
+fn distortion_recovers_the_volume_amps_offset_and_the_voices_zero_level() {
     use Command::{Clock, Write};
     // Silent voices through volume steps with EXT IN direct, filtered, and an empty mixer,
     // then two full-scale saws direct.
@@ -299,7 +299,7 @@ fn distortion_recovers_the_volume_amps_offset_and_ext_ins_bias() {
     let mut truth = Candidate::initial(Model::Mos6581);
     let die_truth = die(&mut truth);
     die_truth.vol_amp.value.centre = 7.0;
-    die_truth.ext_in.value = 4.5;
+    truth.params.voice_volts.value.zero = 4.5;
     let references = [synthesise(&truth, stimulus(Group::Distortion, commands))];
 
     let mut fitted = Candidate::initial(Model::Mos6581);
@@ -311,12 +311,12 @@ fn distortion_recovers_the_volume_amps_offset_and_ext_ins_bias() {
     )
     .unwrap();
 
+    let zero = fitted.params.voice_volts.value.zero;
     let die = die(&mut fitted);
     assert!(
         met(Stage::Distortion, loss),
-        "{loss} {:?} {:?}",
+        "{loss} {:?} {zero:?}",
         die.vol_amp.value,
-        die.ext_in.value
     );
 }
 

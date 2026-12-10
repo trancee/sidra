@@ -267,3 +267,15 @@ fn the_6581_low_pass_dc_level_is_independent_of_the_cutoff() {
 
     assert!((low - high).abs() < 1e-3, "{low} {high}");
 }
+
+/// EXT IN is biased at a silent voice's level, so with the voices silent and no mode selected,
+/// moving EXT IN or a silent voice from the mixer to the filter lowers the output alike.
+#[test]
+fn ext_in_and_a_silent_voice_routed_to_the_filter_settle_alike() {
+    let (ext, voice) = (
+        steady(Model::Mos6581, false, 0x08, 0x0F),
+        steady(Model::Mos6581, false, 0x01, 0x0F),
+    );
+
+    assert!((ext - voice).abs() < 1e-6, "{ext} {voice}");
+}

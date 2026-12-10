@@ -46,7 +46,7 @@ fn amp_tables(a: &registry::Amp) -> Amp {
     }
 }
 
-pub(super) fn die(p: &DieFilter) -> Die {
+pub(super) fn die(p: &DieFilter, ext: f64) -> Die {
     let a = p.amp.value;
     let (lo, hi) = AMP_RANGE;
     // vx − A(vx) rises monotonically: invert the filter amp's by bisection on a uniform grid of
@@ -87,7 +87,7 @@ pub(super) fn die(p: &DieFilter) -> Die {
         vcr_is: 2.0 * v.n * v.kp * v.ut * v.ut,
         cap: p.cap.value,
         dt: super::PAL_DT,
-        ext: p.ext_in.value,
+        ext,
         r: p.resistors.value,
         voice: p.voice_resistor.value,
         res_feedback: p.res_feedback.value,

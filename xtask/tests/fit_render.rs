@@ -52,7 +52,6 @@ fn fitted() -> Fitted {
             swing: 4.5,
             tail: 0.0,
         },
-        ext_in: 5.5,
         voice_volts: VoiceVolts {
             zero: 5.0,
             range: 1.5,
@@ -180,7 +179,6 @@ fn the_voice_levels_come_from_the_last_stage_that_met() {
     distortion.amp.gain = 3000.0;
     distortion.voice_volts.zero = 9.0;
     distortion.vol_amp.gain = 2000.0;
-    distortion.ext_in = 9.5;
     let after = [dac_dc, dac_dc, dac_dc, distortion];
     let mut reports = reports(true);
     let item = |text: &str, name: &str| {
@@ -196,7 +194,6 @@ fn the_voice_levels_come_from_the_last_stage_that_met() {
     for name in [
         "pub const AMP",
         "pub const VOL_AMP",
-        "pub const EXT_IN",
         "pub const VOICE_VOLTS",
     ] {
         let item = item(&missed, name);
@@ -205,10 +202,8 @@ fn the_voice_levels_come_from_the_last_stage_that_met() {
     }
     assert!(item(&missed, "pub const AMP").contains("gain: 20.0,"));
     assert!(item(&missed, "pub const VOICE_VOLTS").contains("zero: 5.0,"));
-    assert!(item(&missed, "pub const EXT_IN").contains("value: 5.5,"));
     assert!(item(&met, "pub const AMP").contains("gain: 3000.0,"));
     assert!(item(&met, "pub const VOL_AMP").contains("gain: 2000.0,"));
-    assert!(item(&met, "pub const EXT_IN").contains("value: 9.5,"));
     assert!(item(&met, "pub const VOICE_VOLTS").contains("source: \"fit:distortion\""));
 }
 

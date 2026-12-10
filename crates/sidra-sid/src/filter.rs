@@ -147,9 +147,11 @@ pub(crate) struct Registers {
 }
 
 impl Filter {
-    pub(crate) fn new(params: &Params) -> Self {
+    /// EXT IN sits at `ext` volts: on the die it is biased like a silent voice, at the voices'
+    /// zero level.
+    pub(crate) fn new(params: &Params, ext: f64) -> Self {
         match params {
-            Params::Die(die) => Self::Die(Box::new(tables::die(die))),
+            Params::Die(die) => Self::Die(Box::new(tables::die(die, ext))),
             Params::Linear(svf) => Self::Linear(tables::linear(&svf.value)),
         }
     }
@@ -330,7 +332,7 @@ mod tests {
         let mut die = DIE_6581_FILTER;
         die.filter_amp.value.swing = 0.05;
         let peak = |res_filt: u8| {
-            let mut filter = Filter::new(&Params::Die(die));
+            let mut filter = Filter::new(&Params::Die(die), die.amp.value.centre);
             let regs = Registers {
                 fc: 0x7FF,
                 res_filt,
@@ -354,9 +356,9 @@ mod tests {
         assert!(filtered * 10.0 < direct, "{filtered} {direct}");
     }
 
-    /// The settled output with silent voices at the mixer amp's centre.
-    fn settled(die: crate::registry::DieFilter, res_filt: u8, mode_vol: u8) -> f64 {
-        let mut filter = Filter::new(&Params::Die(die));
+    /// The settled output with silent voices at the mixer amp's centre and EXT IN at `ext`.
+    fn settled(die: crate::registry::DieFilter, ext: f64, res_filt: u8, mode_vol: u8) -> f64 {
+        let mut filter = Filter::new(&Params::Die(die), ext);
         let regs = Registers {
             fc: 0x400,
             res_filt,
@@ -377,7 +379,8 @@ mod tests {
         let mut die = DIE_6581_FILTER;
         die.vol_amp.value.centre = die.amp.value.centre + 1.0;
 
-        let step = settled(die, 0x0F, 0x0F) - settled(die, 0x0F, 0x00);
+        let centre = die.amp.value.centre;
+        let step = settled(die, centre, 0x0F, 0x0F) - settled(die, centre, 0x0F, 0x00);
 
         assert!(step > 0.5, "{step}");
     }
@@ -386,10 +389,10 @@ mod tests {
     /// the output's DC; routed to the filter with no mode selected it doesn't reach it.
     #[test]
     fn ext_in_routed_direct_shifts_the_dc_by_its_bias() {
-        let mut die = DIE_6581_FILTER;
-        die.ext_in.value = die.amp.value.centre + 1.0;
+        let die = DIE_6581_FILTER;
+        let ext = die.amp.value.centre + 1.0;
 
-        let shift = settled(die, 0x00, 0x0F) - settled(die, 0x08, 0x0F);
+        let shift = settled(die, ext, 0x00, 0x0F) - settled(die, ext, 0x08, 0x0F);
 
         assert!(shift > 0.5, "{shift}");
     }
@@ -406,10 +409,9 @@ mod tests {
                 swing: 1.0,
                 tail,
             };
-            // EXT IN routed direct at the centre, so the voice alone drives the amp.
-            die.ext_in.value = 6.0;
             let level = |v: f64| {
-                let mut filter = Filter::new(&Params::Die(die));
+                // EXT IN routed direct at the centre, so the voice alone drives the amp.
+                let mut filter = Filter::new(&Params::Die(die), 6.0);
                 let regs = Registers {
                     fc: 0x400,
                     res_filt: 0x00,
@@ -433,7 +435,7 @@ mod tests {
     /// The amp's input node obeys KCL to 1 µV, even when the inputs drive it into saturation.
     #[test]
     fn the_amp_solve_meets_kcl_in_and_out_of_saturation() {
-        let amp = tables::die(&DIE_6581_FILTER).amp;
+        let amp = tables::die(&DIE_6581_FILTER, 6.0).amp;
         let feedback = g(330.0);
         for inputs in [
             [(5.0, g(233.67)), (6.5, g(233.67))],

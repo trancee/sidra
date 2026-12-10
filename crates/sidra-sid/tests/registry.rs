@@ -44,7 +44,6 @@ fn the_6581_filter_resistors_come_from_the_die_its_amp_from_the_fit_and_its_vcr_
     assert_eq!(provenance("filter.cap"), Some(Provenance::Documented));
     assert_eq!(provenance("filter.amp"), Some(Provenance::Fitted));
     assert_eq!(provenance("filter.vol_amp"), Some(Provenance::Fitted));
-    assert_eq!(provenance("filter.ext_in"), Some(Provenance::Fitted));
     assert_eq!(provenance("filter.vcr"), Some(Provenance::Placeholder));
 }
 

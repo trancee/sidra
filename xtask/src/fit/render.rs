@@ -12,9 +12,9 @@ const ORACLE: &str = "libsidplayfp 2.16.1 reSIDfp, captured by the fit harness";
 const BODY: &str = "//! body: sha256 ";
 
 /// The 6581 values the fit sets, by stage: dac_dc (`comparison_highpass`, `voice_dc`,
-/// `output_gain`, and first `amp`, `vol_amp`, `ext_in` and `voice_volts`), combined, filter
+/// `output_gain`, and first `amp`, `vol_amp` and `voice_volts`), combined, filter
 /// (`vcr`, `filter_amp`, `fc_dac`, `fc_volts`, `voice_resistor` and `res_feedback`) and
-/// distortion (`amp`, `vol_amp`, `ext_in` and `voice_volts` again, the amps' tails and
+/// distortion (`amp`, `vol_amp` and `voice_volts` again, the amps' tails and
 /// `mode_resistor`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fitted {
@@ -41,7 +41,6 @@ pub struct Fitted {
     pub amp: Amp,
     pub vol_amp: Amp,
     /// Volts.
-    pub ext_in: f64,
     pub voice_volts: VoiceVolts,
 }
 
@@ -71,7 +70,7 @@ pub fn metric(stage: Stage) -> &'static str {
 }
 
 /// `after` holds the values after each stage's last run, in `Stage::ALL` order. Each value
-/// comes from the last stage, but `amp`, `vol_amp`, `ext_in` and `voice_volts` come from the
+/// comes from the last stage, but `amp`, `vol_amp` and `voice_volts` come from the
 /// last of dac_dc and distortion that met its target (distortion's if neither did).
 pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> String {
     let levels = [Stage::Distortion, Stage::DacDc]
@@ -208,11 +207,6 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
             "The volume op-amp.",
             "VOL_AMP: Param<Amp>",
             param(levels, amp_literal(&l.vol_amp)),
-        ),
-        (
-            "EXT IN's DC bias, in volts.",
-            "EXT_IN: Param<f64>",
-            param(levels, format!("{:?}", l.ext_in)),
         ),
         (
             "A voice's output in volts.",

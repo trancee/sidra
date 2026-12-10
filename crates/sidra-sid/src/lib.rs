@@ -240,7 +240,7 @@ impl Sid {
             pot_inputs: [None; 2],
             wave_dac: dac::table(&params.dac.wave.value, 12),
             env_dac: dac::table(&params.dac.env.value, 8),
-            filter: Filter::new(&params.filter),
+            filter: Filter::new(&params.filter, params.voice_volts.value.zero),
             filter_regs: filter::Registers::default(),
             out: 0.0,
             muted: [false; 3],
