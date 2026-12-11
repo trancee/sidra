@@ -233,6 +233,11 @@ issue = "87-90"
 
 [[known]]
 tune = "Last_Ninja"
+subtune = 3
+issue = "87-90"
+
+[[known]]
+tune = "Last_Ninja"
 subtune = 4
 issue = "87-90"
 
@@ -389,16 +394,6 @@ issue = "87-90"
 [[known]]
 tune = "Miami_Vice"
 subtune = 2
-issue = "87-90"
-
-[[known]]
-tune = "Ocean_Loader_1"
-subtune = 1
-issue = "87-90"
-
-[[known]]
-tune = "Ocean_Loader_2"
-subtune = 1
 issue = "87-90"
 
 [[known]]

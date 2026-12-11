@@ -383,10 +383,12 @@ mod tests {
     }
 
     /// EXT IN sits at its bias, not at the mixer amp's centre: routed to the mixer it shifts
-    /// the output's DC; routed to the filter with no mode selected it doesn't reach it.
+    /// the output's DC; routed to the filter with no mode selected it doesn't reach it. The
+    /// mixer amp's gain is pinned so the shift doesn't follow the fit.
     #[test]
     fn ext_in_routed_direct_shifts_the_dc_by_its_bias() {
         let mut die = DIE_6581_FILTER;
+        die.amp.value.gain = 6.0;
         die.ext_in.value = die.amp.value.centre + 1.0;
 
         let shift = settled(die, 0x00, 0x0F) - settled(die, 0x08, 0x0F);
