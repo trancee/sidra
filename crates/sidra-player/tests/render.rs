@@ -111,9 +111,33 @@ fn a_muted_voice_renders_silence_until_unmuted() {
     let rms = |player: &mut Player| {
         let mut out = vec![0.0; 2 * 4800];
         player.render(&mut out);
-        let tail = &out[2 * 2400..];
-        let mean = tail.iter().sum::<f32>() / tail.len() as f32;
-        (tail.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / tail.len() as f32).sqrt()
+        // The left channel past settling, less its least-squares line: the volume step's
+        // DC settling through the output high-pass is a slow ramp, not sound.
+        let tail: Vec<f32> = out.as_chunks::<2>().0[2400..]
+            .iter()
+            .map(|f| f[0])
+            .collect();
+        let n = tail.len() as f32;
+        let mid = (n - 1.0) / 2.0;
+        let mean = tail.iter().sum::<f32>() / n;
+        let slope = tail
+            .iter()
+            .enumerate()
+            .map(|(i, x)| (i as f32 - mid) * (x - mean))
+            .sum::<f32>()
+            / tail
+                .iter()
+                .enumerate()
+                .map(|(i, _)| (i as f32 - mid).powi(2))
+                .sum::<f32>();
+        let residual = |(i, x): (usize, &f32)| x - mean - slope * (i as f32 - mid);
+        (tail
+            .iter()
+            .enumerate()
+            .map(|p| residual(p).powi(2))
+            .sum::<f32>()
+            / n)
+            .sqrt()
     };
     let mut player = player();
     player.set_muted(0, 0, true);
@@ -121,7 +145,7 @@ fn a_muted_voice_renders_silence_until_unmuted() {
     let muted = rms(&mut player);
     player.set_muted(0, 0, false);
     let unmuted = rms(&mut player);
-    // Muted, only the volume step's slow DC settling through the output high-pass remains.
+    // Muted, nothing but the settling ramp remains.
     assert!(muted * 10.0 < unmuted, "muted {muted}, unmuted {unmuted}");
 }
 
