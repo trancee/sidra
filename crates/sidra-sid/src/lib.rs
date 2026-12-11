@@ -7,6 +7,7 @@ extern crate alloc;
 mod board;
 pub mod dac;
 mod envelope;
+pub use envelope::{PROTO_CNT, PROTO_HIST, PROTO_KN};
 mod filter;
 pub mod math;
 /// Generated parameter sets; `fitted.rs` is hashed (E6), so rustfmt must leave it alone.

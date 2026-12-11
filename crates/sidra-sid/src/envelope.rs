@@ -2,6 +2,13 @@
 //! outside attack, a 5-bit exponential divider (spec §3.9).
 
 use crate::registry::Params;
+/// PROTOTYPE knobs: attack delay, gate-on hold, gate-off kind hold, gate-off rate hold (255 = registry).
+pub static PROTO_KN: [core::sync::atomic::AtomicU8; 4] = [const { core::sync::atomic::AtomicU8::new(255) }; 4];
+fn kn(i: usize, d: u8) -> u8 { match PROTO_KN[i].load(core::sync::atomic::Ordering::Relaxed) { 255 => d, v => v } }
+
+/// PROTOTYPE (issue 96): histogram of the prescaler at gate off from attack.
+pub static PROTO_HIST: [core::sync::atomic::AtomicU32; 16] = [const { core::sync::atomic::AtomicU32::new(0) }; 16];
+pub static PROTO_CNT: [core::sync::atomic::AtomicU32; 16] = [const { core::sync::atomic::AtomicU32::new(0) }; 16];
 
 /// Cycles per counter step for rate nibbles $0–$F; the prescaler resets when it reaches
 /// `period − 1`, not on a rate change, which is the ADSR delay bug.
@@ -59,7 +66,7 @@ pub(crate) struct Envelope {
     /// The counter stops at $00 until the next gate on.
     frozen: bool,
     /// Cycles left before a matched attack step lands.
-    pending_attack: Option<u8>,
+    pending_attack: Option<(u8, bool)>,
 }
 
 impl Default for Envelope {
@@ -85,11 +92,15 @@ impl Envelope {
     /// Runs one φ2 cycle with the voice's control, AD and SR registers and the model's pipeline
     /// timing (`attack_step_delay`, `gate_on_rate_hold`, `gate_off_rate_hold`).
     pub(crate) fn clock(&mut self, control: u8, ad: u8, sr: u8, params: &Params) {
-        let attack_delay = params.attack_step_delay.value;
+        let attack_delay = kn(0, params.attack_step_delay.value);
         let gate = control & 1 != 0;
         if gate == self.gate {
             self.since_edge = self.since_edge.saturating_add(1);
         } else {
+            if !gate && self.rate == Rate::Attack && usize::from(self.prescaler) < 16 {
+                PROTO_HIST[usize::from(self.prescaler)].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                PROTO_CNT[usize::from(self.prescaler)].store(u32::from(self.counter), core::sync::atomic::Ordering::Relaxed);
+            }
             self.up = gate;
             self.since_edge = 0;
             self.edge_rate = self.rate;
@@ -97,9 +108,9 @@ impl Envelope {
         self.gate = gate;
 
         let held = if gate {
-            params.gate_on_rate_hold.value
+            kn(1, params.gate_on_rate_hold.value)
         } else {
-            params.gate_off_rate_hold.value
+            kn(3, params.gate_off_rate_hold.value)
         };
         let rate = if self.since_edge < held {
             self.edge_rate
@@ -111,17 +122,18 @@ impl Envelope {
             }
         };
         self.rate = rate;
+        let kind_hold = if gate { held } else { kn(2, held) };
+        let kind = if self.since_edge < kind_hold { self.edge_rate } else { rate };
         let up = self.up_delayed;
         self.up_delayed = self.up;
         self.frozen &= !up;
         match self.pending_attack {
-            Some(0) => {
-                // The direction is sampled when the step lands, not at the match.
+            Some((0, dir)) => {
                 self.pending_attack = None;
-                self.frozen &= !self.up;
-                self.step(self.up, false);
+                self.frozen &= !dir;
+                self.step(dir, false);
             }
-            Some(left) => self.pending_attack = Some(left - 1),
+            Some((left, dir)) => self.pending_attack = Some((left - 1, dir)),
             None => {}
         }
 
@@ -143,13 +155,13 @@ impl Envelope {
             return;
         }
         self.prescaler = 0;
-        if rate != Rate::Attack && self.divider != self.divider_period - 1 {
+        if kind != Rate::Attack && self.divider != self.divider_period - 1 {
             self.divider = (self.divider + 1) % DIVIDER_STATES;
             return;
         }
         self.divider = 0;
         if rate == Rate::Attack && attack_delay > 0 {
-            self.pending_attack = Some(attack_delay - 1);
+            self.pending_attack = Some((attack_delay - 1, up));
         } else if rate == Rate::Attack {
             self.frozen &= !self.up;
             self.step(self.up, false);
