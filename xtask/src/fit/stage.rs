@@ -112,7 +112,9 @@ const ROUNDS: usize = 4;
 /// stalls far from the optimum (0.895 log_psd_db); this is the optimum of issue 89's staged
 /// prototype searches (0.706), at the range dac_dc then fitted.
 const FILTER_SEED: [f64; 10] = [
-    0.582, 5.85e-5, 0.762, 6.56, 3.955, 7.50, 45.05, 200.0, 30.82, 2.10,
+    0.5764996371269242, 6.0328071154215e-5, 0.7618163851469545, 5.949333574460317, 6.0,
+    7.495178201001189, 46.17476838473105, 223.79579681559568, 32.05829719891075,
+    2.523376351031458,
 ];
 
 /// The 6581's supply, in volts.
