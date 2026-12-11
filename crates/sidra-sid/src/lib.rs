@@ -300,12 +300,9 @@ impl Sid {
             let before = self.voices.map(|voice| voice.acc);
             let outputs: [u16; 3] = core::array::from_fn(|v| self.waveform(v));
             for (voice, &output) in self.voices.iter_mut().zip(&outputs) {
-                voice.env.clock(
-                    voice.control,
-                    voice.ad,
-                    voice.sr,
-                    self.params.attack_step_delay.value,
-                );
+                voice
+                    .env
+                    .clock(voice.control, voice.ad, voice.sr, &self.params);
                 // The test bit holds the LFSR in shift phase 1; releasing it runs phase 2.
                 let test = voice.control & TEST != 0;
                 if voice.shift_phase2 && !test {

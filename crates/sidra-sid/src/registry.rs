@@ -227,6 +227,11 @@ pub struct Params {
     pub bus_fade: Param<u32>,
     /// φ2 cycles from a prescaler match to the attack step it triggers.
     pub attack_step_delay: Param<u8>,
+    /// φ2 cycles from gate on during which the rate before the edge still selects the
+    /// prescaler period and the step kind; the next cycle compares against the decay period.
+    pub gate_on_rate_hold: Param<u8>,
+    /// φ2 cycles from gate off during which the rate before the edge still applies.
+    pub gate_off_rate_hold: Param<u8>,
     pub combined: Combined,
     pub dac: Dac,
     /// The waveform DAC input code whose level a voice at envelope 0 outputs.
@@ -257,6 +262,18 @@ const WAVEFORM0_FADE: Param<u32> = Param {
 /// Release and decay steps land on the match cycle; attack steps need two more cycles.
 const ATTACK_STEP_DELAY: Param<u8> = Param {
     value: 2,
+    provenance: Provenance::Fitted,
+    source: "fitted to VICE testprogs r46460 SID/env_test (env_test_ra_0000, env_test_adra_2)",
+};
+
+const GATE_ON_RATE_HOLD: Param<u8> = Param {
+    value: 2,
+    provenance: Provenance::Fitted,
+    source: "fitted to VICE testprogs r46460 SID/env_test (env_test_ra_0100, env_test_ra_ff00)",
+};
+
+const GATE_OFF_RATE_HOLD: Param<u8> = Param {
+    value: 1,
     provenance: Provenance::Fitted,
     source: "fitted to VICE testprogs r46460 SID/env_test (env_test_ra_0000, env_test_adra_2)",
 };
@@ -419,6 +436,8 @@ pub const MOS6581: Params = Params {
         source: "VICE testprogs SID/bitfade README (delayfrq0): 6581 ~$1D00 cycles",
     },
     attack_step_delay: ATTACK_STEP_DELAY,
+    gate_on_rate_hold: GATE_ON_RATE_HOLD,
+    gate_off_rate_hold: GATE_OFF_RATE_HOLD,
     combined: COMBINED_6581,
     dac: Dac {
         // kΩ; 2R = leg + mean driver resistance (205.8 Ω high, 227.4 Ω low).
@@ -464,6 +483,8 @@ pub const MOS8580: Params = Params {
         source: "VICE testprogs SID/bitfade README (delayfrq0): 8580R5 ~$7A000 (another run ~$108000)",
     },
     attack_step_delay: ATTACK_STEP_DELAY,
+    gate_on_rate_hold: GATE_ON_RATE_HOLD,
+    gate_off_rate_hold: GATE_OFF_RATE_HOLD,
     combined: COMBINED_AND_ONLY,
     dac: Dac {
         wave: Param {
@@ -518,6 +539,8 @@ impl Params {
             self.waveform0_fade.entry("waveform0_fade"),
             self.bus_fade.entry("bus_fade"),
             self.attack_step_delay.entry("attack_step_delay"),
+            self.gate_on_rate_hold.entry("gate_on_rate_hold"),
+            self.gate_off_rate_hold.entry("gate_off_rate_hold"),
             self.combined.saw_tri.entry("combined.saw_tri"),
             self.combined.pulse_tri.entry("combined.pulse_tri"),
             self.combined.pulse_saw.entry("combined.pulse_saw"),
