@@ -1,6 +1,8 @@
 //! The ADSR envelope generator: an 8-bit counter clocked by a 15-bit LFSR rate prescaler and,
 //! outside attack, a 5-bit exponential divider (spec §3.9).
 
+use crate::registry::Params;
+
 /// Cycles per counter step for rate nibbles $0–$F; the prescaler resets when it reaches
 /// `period − 1`, not on a rate change, which is the ADSR delay bug.
 const PERIODS: [u16; 16] = [
@@ -46,9 +48,14 @@ pub(crate) struct Envelope {
     gate: bool,
     /// The direction flip-flop: set by gate on, reset by gate off or the counter reaching $FF.
     up: bool,
-    /// The rate selection one cycle ago and the direction one and two cycles ago (die pipeline).
-    rate_delayed: Rate,
-    up_delayed: [bool; 2],
+    /// The direction last cycle: decay and release steps, and the thaw of a frozen zero, see it
+    /// one cycle late (fitted to VICE testprogs r46460 SID/env_test, env_test_ra_ff00).
+    up_delayed: bool,
+    /// Cycles since the last gate edge, saturating, and the rate in force before it.
+    since_edge: u8,
+    edge_rate: Rate,
+    /// The rate used last cycle.
+    rate: Rate,
     /// The counter stops at $00 until the next gate on.
     frozen: bool,
     /// Cycles left before a matched attack step lands.
@@ -64,8 +71,10 @@ impl Default for Envelope {
             divider_period: 1,
             gate: false,
             up: false,
-            rate_delayed: Rate::Release,
-            up_delayed: [false; 2],
+            up_delayed: false,
+            since_edge: u8::MAX,
+            edge_rate: Rate::Release,
+            rate: Rate::Release,
             frozen: true,
             pending_attack: None,
         }
@@ -73,35 +82,57 @@ impl Default for Envelope {
 }
 
 impl Envelope {
-    /// Runs one φ2 cycle with the voice's control, AD and SR registers; an attack step lands
-    /// `attack_delay` cycles after its prescaler match.
-    pub(crate) fn clock(&mut self, control: u8, ad: u8, sr: u8, attack_delay: u8) {
+    /// Runs one φ2 cycle with the voice's control, AD and SR registers and the model's pipeline
+    /// timing (`attack_step_delay`, `gate_on_rate_hold`, `gate_off_rate_hold`).
+    pub(crate) fn clock(&mut self, control: u8, ad: u8, sr: u8, params: &Params) {
+        let attack_delay = params.attack_step_delay.value;
         let gate = control & 1 != 0;
-        if gate != self.gate {
+        if gate == self.gate {
+            self.since_edge = self.since_edge.saturating_add(1);
+        } else {
             self.up = gate;
+            self.since_edge = 0;
+            self.edge_rate = self.rate;
         }
         self.gate = gate;
 
-        let rate = self.rate_delayed;
-        self.rate_delayed = match (self.up, gate) {
-            (true, _) => Rate::Attack,
-            (false, true) => Rate::Decay,
-            (false, false) => Rate::Release,
+        let held = if gate {
+            params.gate_on_rate_hold.value
+        } else {
+            params.gate_off_rate_hold.value
         };
-        let up = self.up_delayed[1];
-        self.up_delayed = [self.up, self.up_delayed[0]];
+        let rate = if self.since_edge < held {
+            self.edge_rate
+        } else {
+            match (self.up, gate) {
+                (true, _) => Rate::Attack,
+                (false, true) => Rate::Decay,
+                (false, false) => Rate::Release,
+            }
+        };
+        self.rate = rate;
+        let up = self.up_delayed;
+        self.up_delayed = self.up;
         self.frozen &= !up;
         match self.pending_attack {
             Some(0) => {
                 // The direction is sampled when the step lands, not at the match.
                 self.pending_attack = None;
+                self.frozen &= !self.up;
                 self.step(self.up, false);
             }
             Some(left) => self.pending_attack = Some(left - 1),
             None => {}
         }
 
-        let nibble = match rate {
+        // The cycle after the held ones compares against the decay period but steps as attack:
+        // "a single cycle at decay rate" (VICE testprogs r46460 SID/env_test readme.txt).
+        let compared = if gate && self.since_edge == held {
+            Rate::Decay
+        } else {
+            rate
+        };
+        let nibble = match compared {
             Rate::Attack => ad >> 4,
             Rate::Decay => ad & 0x0F,
             Rate::Release => sr & 0x0F,
@@ -119,6 +150,9 @@ impl Envelope {
         self.divider = 0;
         if rate == Rate::Attack && attack_delay > 0 {
             self.pending_attack = Some(attack_delay - 1);
+        } else if rate == Rate::Attack {
+            self.frozen &= !self.up;
+            self.step(self.up, false);
         } else {
             self.step(up, rate == Rate::Decay && self.counter == (sr >> 4) * 0x11);
         }

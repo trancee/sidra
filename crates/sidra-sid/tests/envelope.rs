@@ -193,3 +193,49 @@ fn the_counter_stays_frozen_at_zero_without_a_gate() {
     sid.clock(0x10000);
     assert_eq!(sid.read(ENV3), 0);
 }
+
+/// For two cycles after gate on the prescaler still compares against the old rate, but the
+/// step already goes up and thaws a frozen zero (fitted to VICE testprogs r46460
+/// SID/env_test, env_test_ra_ff00).
+#[test]
+fn a_release_match_in_the_two_cycles_after_gate_on_already_steps_up() {
+    let mut sid = Sid::new(Model::Mos8580);
+    sid.write(V3 + AD, 0xF0);
+    // Release rate $0 matches on cycle 8; gate on lands on cycle 7.
+    sid.clock(7);
+    gate(&mut sid, true);
+    sid.clock(1);
+    assert_eq!(sid.envelope(2), 0);
+    sid.clock(1);
+    assert_eq!(sid.envelope(2), 1);
+    sid.clock(1000);
+    assert_eq!(sid.envelope(2), 1);
+}
+
+/// The third cycle after gate on compares against the decay period: an attack match due then
+/// is missed and the prescaler runs a full wrap (fitted to VICE testprogs r46460 SID/env_test,
+/// env_test_ra_0100).
+#[test]
+fn the_third_cycle_after_gate_on_compares_against_the_decay_rate() {
+    let mut sid = Sid::new(Model::Mos8580);
+    sid.write(V3 + AD, 0x01);
+    // Gate on lands on cycle 6, so the match on cycle 8 meets the decay period of 32.
+    sid.clock(6);
+    gate(&mut sid, true);
+    sid.clock(100);
+    assert_eq!(sid.envelope(2), 0);
+    sid.clock(2 + 32767 + 2 - 100);
+    assert_eq!(sid.envelope(2), 0);
+    sid.clock(1);
+    assert_eq!(sid.envelope(2), 1);
+
+    // One cycle earlier the match lands in the attack period and steps two cycles later.
+    let mut sid = Sid::new(Model::Mos8580);
+    sid.write(V3 + AD, 0x01);
+    sid.clock(5);
+    gate(&mut sid, true);
+    sid.clock(3 + 2);
+    assert_eq!(sid.envelope(2), 0);
+    sid.clock(1);
+    assert_eq!(sid.envelope(2), 1);
+}

@@ -358,7 +358,8 @@ Sources: [SID chip internals](issues/01-sid-chip-internals.md), [SID model archi
   - 15-bit LFSR rate prescaler (periods 9…31251) whose stop value comes from a LUT. It is not reset on a rate change, which produces the ADSR delay bug (up to ~32768 cycles).
   - 5-bit LFSR exponential divider: 1/2/4/8/16/30 with breakpoints `$FF/$5D/$36/$1A/$0E/$06/$00`.
   - Sustain matches both nibbles.
-  - The first cycle of attack or decay uses the wrong rate.
+  - After a gate edge the old rate still selects the period and step kind (gate on: 2 cycles, gate off: 1; fitted). The cycle after the gate-on hold compares against the decay period but steps as attack ("a single cycle at decay rate", env_test readme), so an attack match due then is missed for a whole prescaler wrap.
+  - Decay and release steps, and the thaw of a frozen `$00`, see the direction one cycle late; attack steps land 2 cycles after the match (fitted).
   - The counter freezes at `$00`, and a quick gate on/off at `$00` wraps it to `$FF`.
 - **Read-back:**
   - OSC3 = upper 8 bits of voice 3's waveform selector output; ENV3 = voice 3's envelope counter.
