@@ -187,6 +187,13 @@ fn route(voices: [f64; 3], ext: f64, regs: Registers) -> ([Option<f64>; 4], [Opt
     (filtered, direct)
 }
 
+/// PROTOTYPE (issue 95): integrator amp output resistance in ohms (f64 bits).
+/// PROTOTYPE (issue 95): VCR mobility degradation θ in 1/V (f64 bits).
+pub static PROTO_THETA: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// PROTOTYPE (issue 95): integrator amp output time constant in seconds (f64 bits).
+pub static PROTO_TAU: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static PROTO_ROUT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 /// Siemens of `kohm` kΩ.
 fn g(kohm: f64) -> f64 {
     1.0 / (kohm * 1e3)
@@ -276,14 +283,18 @@ impl Die {
         let vg = (vfc * gate.1 + vin * gate.0) / (gate.0 + gate.1);
         let vp = (vg - self.vcr_vt) / self.vcr_n;
         let ut = self.vcr_ut;
-        let vcr = self.vcr_is * (self.ekv.at((vp - vx) / ut) - self.ekv.at((vp - vin) / ut));
+        let theta = f64::from_bits(PROTO_THETA.load(core::sync::atomic::Ordering::Relaxed));
+        let vov = (vp - vx.min(vin)).max(0.0);
+        let vcr = self.vcr_is * (self.ekv.at((vp - vx) / ut) - self.ekv.at((vp - vin) / ut))
+            / (1.0 + theta * vov);
         let current = vcr + (vin - vx) * g(leak);
         state.vc += current * self.dt / self.cap;
         let vx = self.integrator.at(state.vc);
-        state.node = Node {
-            vx,
-            out: self.filter_amp.out.at(vx),
-        };
+        let rout = f64::from_bits(PROTO_ROUT.load(core::sync::atomic::Ordering::Relaxed));
+        let tau = f64::from_bits(PROTO_TAU.load(core::sync::atomic::Ordering::Relaxed));
+        let target = self.filter_amp.out.at(vx) + current * rout;
+        let out = state.node.out + (target - state.node.out) * (self.dt / (tau + self.dt));
+        state.node = Node { vx, out };
         state
     }
 }

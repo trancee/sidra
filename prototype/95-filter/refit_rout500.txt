@@ -1,0 +1,5 @@
+ROUT fitted 473.7777719045863
+ROUT=None ROUT0=Some("500") loss 0.7009 in 1043s
+  vcr Vcr { vt: 0.5819036594515181, kp: 5.9189137631734235e-5, n: 0.7623226064919499, ut: 0.026 }
+  famp Amp { centre: 6.0, gain: 6.379722853095764, swing: 4.420183350724502, tail: 0.0 }
+  fcv 7.518 2r 45.57 vr 202.6 rf 32.54 range 2.211

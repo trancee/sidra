@@ -18,6 +18,7 @@ pub mod registry;
 
 use alloc::vec::Vec;
 pub use board::{Board, BoardKind};
+pub use filter::{PROTO_ROUT, PROTO_TAU, PROTO_THETA};
 use envelope::Envelope;
 use filter::Filter;
 use registry::{Params, Pulldown};

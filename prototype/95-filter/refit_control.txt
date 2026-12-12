@@ -1,0 +1,4 @@
+ROUT=None ROUT0=None loss 0.7015 in 991s
+  vcr Vcr { vt: 0.5786219610733297, kp: 5.896650450762256e-5, n: 0.7636106095973776, ut: 0.026 }
+  famp Amp { centre: 6.0, gain: 6.39154579271099, swing: 4.640051251933576, tail: 0.0 }
+  fcv 7.543 2r 46.14 vr 207.5 rf 31.09 range 2.266

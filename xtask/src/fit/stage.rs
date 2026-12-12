@@ -374,10 +374,69 @@ impl Fit<'_> {
             d.voice_resistor.value = positive(x[7]);
             d.res_feedback.value = positive(x[8]);
             t.params.voice_volts.value.range = positive(x[9]);
+            // PROTOTYPE (issue 95): EXTRA frees die resistor scales from x[11..] (after ROUT/THETA slots).
+            let extra: Vec<String> = std::env::var("EXTRA").map(|v| v.split(',').filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default();
+            let base_i = x.len() - extra.len();
+            let r = &mut die(&mut t).resistors.value;
+            for (i, k) in extra.iter().enumerate() {
+                let v = positive(x[base_i + i]);
+                match k.as_str() {
+                    "bpleak" => r.bp_leak *= v,
+                    "lpleak" => r.lp_leak *= v,
+                    "hplp" => r.hp_lp *= v,
+                    "hpres" => r.hp_res *= v,
+                    "hpfb" => r.hp_feedback *= v,
+                    "gate0" => { r.bp_gate.0 *= v; r.lp_gate.0 *= v; }
+                    _ => panic!("EXTRA {k}"),
+                }
+            }
             t
         };
-        let x0 = FILTER_SEED.to_vec();
-        let x = self.minimise(x0, |x| self.psd(&place(x)))?;
+        // PROTOTYPE (issue 95): NOFIT evaluates `c` as given; ROUT frees the integrator Rout.
+        let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok());
+        let set = |v: f64| sidra_sid::PROTO_ROUT.store(v.to_bits(), Ordering::Relaxed);
+        if let Some(r) = env("ROUT") {
+            set(r);
+        }
+        let set_t = |v: f64| sidra_sid::PROTO_THETA.store(v.to_bits(), Ordering::Relaxed);
+        if let Some(t) = env("THETA") {
+            set_t(t);
+        }
+        let free_t = env("THETA0");
+        if std::env::var("NOFIT").is_ok() {
+            return self.psd(c);
+        }
+        let free = env("ROUT0");
+        let mut x0 = FILTER_SEED.to_vec();
+        if let Some(r) = free {
+            x0.push(r);
+        }
+        let ti = x0.len();
+        if let Some(t) = free_t {
+            x0.push(t);
+        }
+        let n_extra = std::env::var("EXTRA").map(|v| v.split(',').filter(|s| !s.is_empty()).count()).unwrap_or(0);
+        x0.extend(std::iter::repeat_n(1.0, n_extra));
+        let x = self.minimise(x0, |x| {
+            if free.is_some() {
+                set(x[10].abs());
+            }
+            if free_t.is_some() {
+                set_t(x[ti].abs());
+            }
+            self.psd(&place(x))
+        })?;
+        if free_t.is_some() {
+            set_t(x[ti].abs());
+            println!("THETA fitted {}", x[ti].abs());
+        }
+        if n_extra > 0 {
+            println!("EXTRA fitted {:?}", &x[x.len() - n_extra..]);
+        }
+        if free.is_some() {
+            set(x[10].abs());
+            println!("ROUT fitted {}", x[10].abs());
+        }
         *c = place(&x);
         self.psd(c)
     }

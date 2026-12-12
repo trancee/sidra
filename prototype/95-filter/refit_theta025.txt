@@ -1,0 +1,5 @@
+THETA fitted 0.029555767263316778
+ROUT=None ROUT0=None THETA0=Some("0.025") loss 0.6860 in 1191s
+  vcr Vcr { vt: 0.5830822532267047, kp: 6.202071076732109e-5, n: 0.7632369425759034, ut: 0.026 }
+  famp Amp { centre: 6.0, gain: 6.644251999139636, swing: 4.5013988042551825, tail: 0.0 }
+  fcv 7.519 2r 46.09 vr 203.0 rf 30.23 range 2.246
