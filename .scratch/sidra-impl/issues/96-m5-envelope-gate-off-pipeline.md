@@ -25,3 +25,9 @@ Build test-first with the `tdd` skill (red, then green). Each criterion below is
 - Making attack steps sample the direction from 3 cycles back (when they land) cuts `ar_1` to 24 and `ar_2` to 44, with no gate-on regressions; that finding was deferred here.
 - A 1-cycle release-step delay fixes `ar_3` alone, but it moves the `sync_to_rc` zero poll and breaks every gate-on row. Separate decay and release delays changed nothing.
 - `adra_1` (attack during release, exponential period > 1): the reference steps up one column earlier and shows an extra `35`/`36` column. Letting the held cycles after gate on already step as attack (bypassing the divider) made it worse.
+
+## Progress
+
+- Partial fix shipped (user decision `ship_partial`): an attack step keeps the direction taken at its prescaler match, so a gate off between the match and the landing still steps up. Test: `a_gate_off_after_the_attack_match_still_steps_up` (`crates/sidra-sid/tests/envelope.rs`). Wrong cells drop from 218 to 117: `ar_1` 24, `ar_2` 44, `ar_3` 36, `adra_1` 13; every `ra_*` row and `adra_2` stays exact.
+- Prototype: branch `proto/96-envelope` (`xtask/examples/envdump.rs`, `env96/stage1.txt`). A joint search over attack delay {0..4} × gate-on hold {0..4} × gate-off kind hold {1..4} × gate-off rate hold {0..3} (400 combinations) finds nothing below 117; the current values are optimal.
+- Remaining `ar_1` error: the reference dips (a release step) only for gate off at g = m−1, where m is the attack match. Our `sync_to_rc` itself gates off at prescaler 7 (= m−1, counter `$08`, divider period 30), so any mechanism that adds that dip moves the sync phase and every gate-on grid. Fixing it needs a new mechanism co-fitted with the gate-on values; candidates are the divider not resetting at gate off, and the release-step timing after the attack→decay switch at `$FF` (`ar_3`).
