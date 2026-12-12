@@ -239,3 +239,19 @@ fn the_third_cycle_after_gate_on_compares_against_the_decay_rate() {
     sid.clock(1);
     assert_eq!(sid.envelope(2), 1);
 }
+
+/// The attack step takes its direction at the prescaler match, so a gate off between the match
+/// and the step still counts up (fitted to VICE testprogs r46460 SID/env_test, env_test_ar_1).
+#[test]
+fn a_gate_off_after_the_attack_match_still_steps_up() {
+    let mut sid = gated(0x00, 0x00);
+    sid.clock(11);
+    assert_eq!(sid.envelope(2), 1);
+    // The second match lands on cycle 18 and its step on cycle 20; gate off lands on cycle 18.
+    sid.clock(6);
+    gate(&mut sid, false);
+    sid.clock(2);
+    assert_eq!(sid.envelope(2), 1);
+    sid.clock(1);
+    assert_eq!(sid.envelope(2), 2);
+}

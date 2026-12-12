@@ -58,8 +58,8 @@ pub(crate) struct Envelope {
     rate: Rate,
     /// The counter stops at $00 until the next gate on.
     frozen: bool,
-    /// Cycles left before a matched attack step lands.
-    pending_attack: Option<u8>,
+    /// Cycles left before a matched attack step lands, and the direction taken at the match.
+    pending_attack: Option<(u8, bool)>,
 }
 
 impl Default for Envelope {
@@ -115,13 +115,12 @@ impl Envelope {
         self.up_delayed = self.up;
         self.frozen &= !up;
         match self.pending_attack {
-            Some(0) => {
-                // The direction is sampled when the step lands, not at the match.
+            Some((0, up)) => {
                 self.pending_attack = None;
-                self.frozen &= !self.up;
-                self.step(self.up, false);
+                self.frozen &= !up;
+                self.step(up, false);
             }
-            Some(left) => self.pending_attack = Some(left - 1),
+            Some((left, up)) => self.pending_attack = Some((left - 1, up)),
             None => {}
         }
 
@@ -149,7 +148,7 @@ impl Envelope {
         }
         self.divider = 0;
         if rate == Rate::Attack && attack_delay > 0 {
-            self.pending_attack = Some(attack_delay - 1);
+            self.pending_attack = Some((attack_delay - 1, up));
         } else if rate == Rate::Attack {
             self.frozen &= !self.up;
             self.step(self.up, false);
