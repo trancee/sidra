@@ -21,3 +21,29 @@ Candidates: the VCR's FC dependence (the cutoff curve's shape rather than its sc
 - [ ] `cargo xtask fit` meets the `filter` target in `verification/fit-targets.toml`, so the registry picks up its fitted values (`Param::fitted_or`).
 - [ ] Any model change is covered by a test at an agreed seam, and its parameters are recoverable from a synthetic truth.
 - [ ] dac_dc stays met and distortion stays at or above 18.5 snr_db.
+
+## Progress
+
+Prototype data and tools: branch `proto/95-filter` (`prototype/95-filter/`, `prototype/95-filter/probes/`, `xtask/examples/{refit95,shape95}.rs`).
+
+**Adopted: VCR mobility degradation (θ) and fitted leaks.** The coherent transfer ratio showed the oracle's cutoff curve bends away from sidra's at both ends of FC: about 11 % lower at FC 256–512 and 8–11 % lower at FC 2047. Dividing the VCR current by `1 + θ·Vov` and freeing the BP/LP leak resistors takes the filter-only refit from 0.7015 to 0.633 (θ ≈ 0.089, bp_leak ×1.13, lp_leak ×0.81). The filter's values stay placeholders at runtime because the target is still missed.
+
+- **Full fit:**
+  - filter 0.735 → **0.647** (θ 0.0859, bp_leak 1329.75 kΩ, lp_leak 750.96 kΩ);
+  - dac_dc 41.19 (met), so its level values now apply at runtime;
+  - distortion 23.55 → **24.70**.
+- **Distortion basin:** the distortion Nelder–Mead is start-sensitive. New filter + new levels fell to 16.7 from the fitted start but reach 24.70 from the pre-fit amp/vol-amp/ext-in/voice-zero start, so the stage now keeps the better of the two starts.
+- **Joint, not staged:** fitting the first 10 parameters and then θ + leaks drives θ to 0 on the real captures (0.676: the leaks alone). θ is only found jointly. The cost is that the voices' range is now loosely identified: a synthetic truth of 1.7 comes back at about 2.0–2.2, so that recovery test checks it within ±0.8.
+- Recovery: from a synthetic truth, θ is recovered within the seed's basin (truth 0.13, seed 0.0885). From truths of 0.05 or 0.2, the 13-parameter Nelder–Mead stalls in a θ↔kp/n valley at a 0.05–0.1 loss, though θ alone is sharply identifiable.
+
+**Ruled out:**
+- integrator output resistance (refit 0.701);
+- a free `ut`;
+- the HP summer's resistors on top of the leaks (0.631);
+- quantisation: the oracle's floor is 13–17 dB above the 16-bit level;
+- an integrator amp time constant: no gain at 0.2 µs, worse beyond.
+
+**Still open (0.647 vs 0.6):**
+- About 0.06 is the oracle's LP stopband floor at FC ≤ 256, which is incoherent with the input (coherence 0.2–0.6), so a linear model cannot reproduce it.
+- HP/BP at FC ≥ 1664 is up to +1 dB.
+- The RES 14–15 shape is still wrong in every mode.

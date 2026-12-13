@@ -144,6 +144,7 @@ fn generated() -> String {
             kp: 15e-6,
             n: 1.0,
             ut: 0.026,
+            theta: 0.0,
         },
         filter_amp: Amp {
             centre: 6.0,
@@ -159,6 +160,8 @@ fn generated() -> String {
         fc_volts: 12.0,
         voice_resistor: 328.79,
         res_feedback: 38.667,
+        bp_leak: 1035.01,
+        lp_leak: 1011.52,
         mode_resistor: 251.54,
         amp: Amp {
             centre: 6.0,

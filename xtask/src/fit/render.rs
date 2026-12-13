@@ -13,7 +13,7 @@ const BODY: &str = "//! body: sha256 ";
 
 /// The 6581 values the fit sets, by stage: dac_dc (`comparison_highpass`, `voice_dc`,
 /// `output_gain`, and first `amp`, `vol_amp`, `ext_in` and `voice_volts`), combined, filter
-/// (`vcr`, `filter_amp`, `fc_dac`, `fc_volts`, `voice_resistor` and `res_feedback`) and
+/// (`vcr`, `filter_amp`, `fc_dac`, `fc_volts`, `voice_resistor`, `res_feedback` and the leaks) and
 /// distortion (`amp`, `vol_amp`, `ext_in` and `voice_volts` again, the amps' tails and
 /// `mode_resistor`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,6 +36,9 @@ pub struct Fitted {
     pub voice_resistor: f64,
     /// kΩ.
     pub res_feedback: f64,
+    /// The BP and LP integrators' leak resistors, in kΩ.
+    pub bp_leak: f64,
+    pub lp_leak: f64,
     /// The filtered outputs' input resistor to the mixer, in kΩ.
     pub mode_resistor: f64,
     pub amp: Amp,
@@ -155,6 +158,7 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
                         ("kp", format!("{:?}", f.vcr.kp)),
                         ("n", format!("{:?}", f.vcr.n)),
                         ("ut", format!("{:?}", f.vcr.ut)),
+                        ("theta", format!("{:?}", f.vcr.theta)),
                     ],
                 ),
             ),
@@ -193,6 +197,16 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
             "The resonance amp's feedback resistor, in kΩ.",
             "RES_FEEDBACK: Param<f64>",
             param(Stage::Filter, format!("{:?}", f.res_feedback)),
+        ),
+        (
+            "The BP integrator's leak resistor, in kΩ.",
+            "BP_LEAK: Param<f64>",
+            param(Stage::Filter, format!("{:?}", f.bp_leak)),
+        ),
+        (
+            "The LP integrator's leak resistor, in kΩ.",
+            "LP_LEAK: Param<f64>",
+            param(Stage::Filter, format!("{:?}", f.lp_leak)),
         ),
         (
             "The filter outputs' input resistor to the mixer, in kΩ.",

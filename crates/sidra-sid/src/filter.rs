@@ -95,6 +95,7 @@ pub(crate) struct Die {
     vcr_vt: f64,
     vcr_n: f64,
     vcr_ut: f64,
+    vcr_theta: f64,
     vcr_is: f64,
     cap: f64,
     /// The φ2 period, in seconds.
@@ -276,7 +277,11 @@ impl Die {
         let vg = (vfc * gate.1 + vin * gate.0) / (gate.0 + gate.1);
         let vp = (vg - self.vcr_vt) / self.vcr_n;
         let ut = self.vcr_ut;
-        let vcr = self.vcr_is * (self.ekv.at((vp - vx) / ut) - self.ekv.at((vp - vin) / ut));
+        // Mobility degradation: the gate's overdrive above the source lowers the channel's
+        // conductance.
+        let overdrive = (vp - vx.min(vin)).max(0.0);
+        let vcr = self.vcr_is * (self.ekv.at((vp - vx) / ut) - self.ekv.at((vp - vin) / ut))
+            / (1.0 + self.vcr_theta * overdrive);
         let current = vcr + (vin - vx) * g(leak);
         state.vc += current * self.dt / self.cap;
         let vx = self.integrator.at(state.vc);

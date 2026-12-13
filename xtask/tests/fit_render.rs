@@ -24,6 +24,7 @@ fn fitted() -> Fitted {
             kp: 15e-6,
             n: 1.0,
             ut: 0.026,
+            theta: 0.0,
         },
         filter_amp: Amp {
             centre: 6.0,
@@ -39,6 +40,8 @@ fn fitted() -> Fitted {
         fc_volts: 7.5,
         voice_resistor: 200.0,
         res_feedback: 32.0,
+        bp_leak: 1035.01,
+        lp_leak: 1011.52,
         mode_resistor: 251.5,
         amp: Amp {
             centre: 6.0,
