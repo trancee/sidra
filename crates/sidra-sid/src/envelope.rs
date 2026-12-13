@@ -60,7 +60,16 @@ pub(crate) struct Envelope {
     frozen: bool,
     /// Cycles left before a matched attack step lands, and the direction taken at the match.
     pending_attack: Option<(u8, bool)>,
+    /// PROTOTYPE: pending decay/release step (left, up, sustained).
+    pending_other: Option<(u8, bool, bool)>,
 }
+
+/// PROTOTYPE knobs: [attack delay, other delay, gate-on hold, gate-off hold] (255 = registry).
+pub static PROTO_KN: [core::sync::atomic::AtomicU8; 8] = [const { core::sync::atomic::AtomicU8::new(255) }; 8];
+/// PROTOTYPE: gate-on edge log (prescaler, divider, divider period, counter).
+pub static PROTO_LOG: [core::sync::atomic::AtomicU32; 512] = [const { core::sync::atomic::AtomicU32::new(0) }; 512];
+pub static PROTO_N: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+fn kn(i: usize, d: u8) -> u8 { let v = PROTO_KN[i].load(core::sync::atomic::Ordering::Relaxed); if v == 255 { d } else { v } }
 
 impl Default for Envelope {
     fn default() -> Self {
@@ -77,6 +86,7 @@ impl Default for Envelope {
             rate: Rate::Release,
             frozen: true,
             pending_attack: None,
+            pending_other: None,
         }
     }
 }
@@ -85,21 +95,26 @@ impl Envelope {
     /// Runs one φ2 cycle with the voice's control, AD and SR registers and the model's pipeline
     /// timing (`attack_step_delay`, `gate_on_rate_hold`, `gate_off_rate_hold`).
     pub(crate) fn clock(&mut self, control: u8, ad: u8, sr: u8, params: &Params) {
-        let attack_delay = params.attack_step_delay.value;
+        let attack_delay = kn(0, params.attack_step_delay.value);
+        let other_delay = kn(1, 0);
         let gate = control & 1 != 0;
         if gate == self.gate {
             self.since_edge = self.since_edge.saturating_add(1);
         } else {
             self.up = gate;
+            if gate {
+                let n = PROTO_N.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                PROTO_LOG[n % 512].store(u32::from(self.prescaler) << 24 | u32::from(self.divider) << 16 | u32::from(self.divider_period) << 8 | u32::from(self.counter), core::sync::atomic::Ordering::Relaxed);
+            }
             self.since_edge = 0;
             self.edge_rate = self.rate;
         }
         self.gate = gate;
 
         let held = if gate {
-            params.gate_on_rate_hold.value
+            kn(2, params.gate_on_rate_hold.value)
         } else {
-            params.gate_off_rate_hold.value
+            kn(3, params.gate_off_rate_hold.value)
         };
         let rate = if self.since_edge < held {
             self.edge_rate
@@ -121,6 +136,14 @@ impl Envelope {
                 self.step(up, false);
             }
             Some((left, up)) => self.pending_attack = Some((left - 1, up)),
+            None => {}
+        }
+        match self.pending_other {
+            Some((0, up, sus)) => {
+                self.pending_other = None;
+                self.step(up, sus);
+            }
+            Some((left, up, sus)) => self.pending_other = Some((left - 1, up, sus)),
             None => {}
         }
 
@@ -152,6 +175,12 @@ impl Envelope {
         } else if rate == Rate::Attack {
             self.frozen &= !self.up;
             self.step(self.up, false);
+        } else if other_delay > 0 && kn(4, 1) == 1 && self.frozen {
+        } else if other_delay > 0 {
+            let up = match kn(5, 0) { 1 => self.up, 2 if self.divider_period > 1 => self.up, 3 => if self.divider_period > 1 || kn(7,0)==5 { self.up } else { up }, _ => up };
+            let d = if up && kn(6, 0) == 1 { attack_delay } else { other_delay };
+            let d = match kn(7, 0) { 1 if self.counter == 0xFF => attack_delay, 2 if self.edge_rate == Rate::Attack => attack_delay, 3 if self.up_delayed != up => attack_delay, 4 if self.divider_period == 1 => attack_delay, 5 if self.divider_period == 1 => attack_delay, _ => d };
+            self.pending_other = Some((d.max(1) - 1, up, rate == Rate::Decay && self.counter == (sr >> 4) * 0x11));
         } else {
             self.step(up, rate == Rate::Decay && self.counter == (sr >> 4) * 0x11);
         }

@@ -435,3 +435,5 @@ impl Sid {
         self.combined[combination][usize::from(and)]
     }
 }
+
+pub use envelope::{PROTO_KN, PROTO_LOG, PROTO_N};
