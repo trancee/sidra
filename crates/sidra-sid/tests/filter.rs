@@ -2,6 +2,7 @@
 
 use std::f64::consts::PI;
 
+use sidra_sid::registry::{Filter, Params};
 use sidra_sid::{Model, Sid};
 
 const V3: u8 = 14;
@@ -83,7 +84,10 @@ fn band(power: &[f64], lo: f64, hi: f64) -> f64 {
 
 /// The output's power spectrum with noise on voice 3, after the filter settles.
 fn noise(model: Model, fc: u16, res_filt: u8, mode: u8) -> Vec<f64> {
-    let mut sid = Sid::new(model);
+    noise_on(Sid::new(model), fc, res_filt, mode)
+}
+
+fn noise_on(mut sid: Sid, fc: u16, res_filt: u8, mode: u8) -> Vec<f64> {
     sid.write(FC_LO, (fc & 7) as u8);
     sid.write(FC_HI, (fc >> 3) as u8);
     sid.write(RES_FILT, res_filt);
@@ -159,6 +163,24 @@ fn a_higher_cutoff_lets_more_highs_through_the_low_pass() {
 
         assert!(high > low + 10.0, "{model:?} {low} {high}");
     }
+}
+
+#[test]
+fn mobility_degradation_lowers_the_6581_cutoff_most_at_high_cutoffs() {
+    let highs = |theta: f64, fc| {
+        let mut params = *Params::of(Model::Mos6581);
+        let Filter::Die(die) = &mut params.filter else {
+            unreachable!("the 6581 has a die filter")
+        };
+        die.vcr.value.theta = theta;
+        let sid = Sid::with_params(Model::Mos6581, &params);
+        band(&noise_on(sid, fc, 0x04, LP), 6000.0, 12_000.0)
+    };
+    let drop = |fc| highs(0.0, fc) - highs(0.1, fc);
+
+    let (low, high) = (drop(256), drop(2047));
+
+    assert!(high > 1.0 && low.abs() < high / 2.0, "{low} {high}");
 }
 
 #[test]

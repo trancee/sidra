@@ -146,13 +146,15 @@ pub struct Amp {
 }
 
 /// The integrators' voltage-controlled resistor, an EKV-model NMOS transistor: threshold `vt`
-/// (V), transconductance `kp` (A/V²), slope factor `n` and thermal voltage `ut` (V).
+/// (V), transconductance `kp` (A/V²), slope factor `n`, thermal voltage `ut` (V) and mobility
+/// degradation `theta` (1/V), which divides its current by `1 + theta·Vov`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vcr {
     pub vt: f64,
     pub kp: f64,
     pub n: f64,
     pub ut: f64,
+    pub theta: f64,
 }
 
 /// The 6581 filter's resistors, in kΩ. Gate dividers are (to FC, to the integrator input);
@@ -297,9 +299,24 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
     fc_volts: fitted::FC_VOLTS.fitted_or(DIE_6581_PREFIT.fc_volts),
     voice_resistor: fitted::VOICE_RESISTOR.fitted_or(DIE_6581_PREFIT.voice_resistor),
     res_feedback: fitted::RES_FEEDBACK.fitted_or(DIE_6581_PREFIT.res_feedback),
-    // The die's resistors, but the filtered path's level into the mixer once distortion fits it.
+    // The die's resistors, but the integrators' leaks once the filter fits them and the filtered
+    // path's level into the mixer once distortion fits it.
     resistors: Param {
         value: Resistors {
+            bp_leak: fitted::BP_LEAK
+                .fitted_or(Param {
+                    value: DIE_6581_PREFIT.resistors.value.bp_leak,
+                    provenance: DIE_6581_PREFIT.resistors.provenance,
+                    source: DIE_6581_PREFIT.resistors.source,
+                })
+                .value,
+            lp_leak: fitted::LP_LEAK
+                .fitted_or(Param {
+                    value: DIE_6581_PREFIT.resistors.value.lp_leak,
+                    provenance: DIE_6581_PREFIT.resistors.provenance,
+                    source: DIE_6581_PREFIT.resistors.source,
+                })
+                .value,
             mode: fitted::MODE_RESISTOR
                 .fitted_or(Param {
                     value: DIE_6581_PREFIT.resistors.value.mode,
@@ -358,6 +375,7 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
             kp: 15e-6,
             n: 1.0,
             ut: 0.026,
+            theta: 0.0,
         },
         provenance: Provenance::Placeholder,
         source: "tuned for a ~400 Hz-8.5 kHz cutoff span until fitted (M5)",

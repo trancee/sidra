@@ -84,6 +84,7 @@ pub(super) fn die(p: &DieFilter) -> Die {
         vcr_vt: v.vt,
         vcr_n: v.n,
         vcr_ut: v.ut,
+        vcr_theta: v.theta,
         vcr_is: 2.0 * v.n * v.kp * v.ut * v.ut,
         cap: p.cap.value,
         dt: super::PAL_DT,

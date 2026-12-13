@@ -87,6 +87,8 @@ pub fn fitted(c: &Candidate) -> super::render::Fitted {
         fc_volts: die.fc_volts.value,
         voice_resistor: die.voice_resistor.value,
         res_feedback: die.res_feedback.value,
+        bp_leak: die.resistors.value.bp_leak,
+        lp_leak: die.resistors.value.lp_leak,
         mode_resistor: die.resistors.value.mode,
         amp: die.amp.value,
         vol_amp: die.vol_amp.value,
@@ -107,12 +109,13 @@ const RESTARTS: usize = 4;
 const ROUNDS: usize = 4;
 
 /// Where the filter stage's search starts: VCR vt, kp and n, the filter amp's gain and swing,
-/// the cutoff DAC's drive (V) and 2R leg (kΩ), and the voice input and resonance feedback
-/// resistors (kΩ), and the voices' range (V). From the die and documented values the search
-/// stalls far from the optimum (0.895 log_psd_db); this is the optimum of issue 89's staged
-/// prototype searches (0.706), at the range dac_dc then fitted.
-const FILTER_SEED: [f64; 10] = [
-    0.582, 5.85e-5, 0.762, 6.56, 3.955, 7.50, 45.05, 200.0, 30.82, 2.10,
+/// the cutoff DAC's drive (V) and 2R leg (kΩ), the voice input and resonance feedback
+/// resistors (kΩ), the voices' range (V), the VCR's mobility degradation (1/V) and the BP and
+/// LP integrators' leak resistors (kΩ). From the die and documented values the search stalls
+/// far from the optimum (0.895 log_psd_db); this is the optimum of issue 95's prototype refit
+/// (0.633), at the values the other stages then fitted.
+const FILTER_SEED: [f64; 13] = [
+    0.5935, 6.94e-5, 0.7634, 6.289, 4.559, 7.515, 46.82, 216.0, 31.71, 2.460, 0.0885, 1168.0, 817.6,
 ];
 
 /// The 6581's supply, in volts.
@@ -352,9 +355,12 @@ impl Fit<'_> {
     }
 
     /// The VCR's threshold, transconductance and slope factor, the filter amp's gain and swing,
-    /// the cutoff DAC's drive and 2R leg, the voice input and resonance feedback resistors, and
-    /// the voices' range, by Nelder–Mead on the log-PSD error from [`FILTER_SEED`]. The range sets the swing the filter's nonlinearities see, which the
-    /// direct path's level-matched SNR barely constrains, so the filter owns it.
+    /// the cutoff DAC's drive and 2R leg, the voice input and resonance feedback resistors, the
+    /// voices' range, the VCR's mobility degradation and the integrators' leak resistors, jointly
+    /// by Nelder–Mead on the log-PSD error from [`FILTER_SEED`]. The range sets the
+    /// swing the filter's nonlinearities see, which the direct path's level-matched SNR barely
+    /// constrains, so the filter owns it, though only loosely: the degradation trades off against
+    /// it. Fitting the degradation after the rest leaves it at zero (issue 95).
     fn filter(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
         let base = *c;
         let positive = |v: f64| v.max(f64::MIN_POSITIVE);
@@ -374,10 +380,13 @@ impl Fit<'_> {
             d.voice_resistor.value = positive(x[7]);
             d.res_feedback.value = positive(x[8]);
             t.params.voice_volts.value.range = positive(x[9]);
+            let d = die(&mut t);
+            d.vcr.value.theta = x[10].max(0.0);
+            d.resistors.value.bp_leak = positive(x[11]);
+            d.resistors.value.lp_leak = positive(x[12]);
             t
         };
-        let x0 = FILTER_SEED.to_vec();
-        let x = self.minimise(x0, |x| self.psd(&place(x)))?;
+        let x = self.minimise(FILTER_SEED.to_vec(), |x| self.psd(&place(x)))?;
         *c = place(&x);
         self.psd(c)
     }
@@ -405,10 +414,25 @@ impl Fit<'_> {
     }
 
     /// The voices' zero level and the amps again, against the distortion references, now with
-    /// the amps' tails and the filtered path's mode resistor.
+    /// the amps' tails and the filtered path's mode resistor; the better of two starts.
     fn distortion(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
-        self.levels(c, true)?;
-        Ok(self.snr(c)?.0)
+        // Also from the amps', EXT IN's and the voices' zero level's pre-fit values: from dac_dc's
+        // levels the search can stall in another basin (16.7 against 24.7 snr_db, issue 95).
+        let mut initial = Candidate::initial(Model::Mos6581);
+        let mut prefit = *c;
+        let (from, to) = (*die(&mut initial), die(&mut prefit));
+        (to.amp, to.vol_amp, to.ext_in) = (from.amp, from.vol_amp, from.ext_in);
+        prefit.params.voice_volts.value.zero = initial.params.voice_volts.value.zero;
+        let mut best = (f64::NEG_INFINITY, *c);
+        for mut start in [*c, prefit] {
+            self.levels(&mut start, true)?;
+            let snr = self.snr(&start)?.0;
+            if snr > best.0 {
+                best = (snr, start);
+            }
+        }
+        *c = best.1;
+        Ok(best.0)
     }
 
     /// The mixer and volume amps' centres, gains and swings, EXT IN's bias and the voices' zero
