@@ -1,6 +1,7 @@
 //! Native command-line player and renderer.
 
 mod config;
+mod info;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -34,6 +35,19 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Show a tune's metadata.
+    Info {
+        /// The PSID or RSID file.
+        tune: PathBuf,
+        /// Print JSON in the versioned schema of `docs/info_json_schema.md`.
+        #[arg(long)]
+        json: bool,
+        /// The Songlengths.md5 database; then `$SIDRA_SONGLENGTHS`, the config's
+        /// `songlengths`, then `DOCUMENTS/Songlengths.md5` in the nearest directory above the
+        /// tune that has one.
+        #[arg(long, env = "SIDRA_SONGLENGTHS", value_name = "PATH")]
+        songlengths: Option<PathBuf>,
+    },
     /// Run a testprog: exit 0 when it writes 0 to $D7FF, 1 for any other value, 4 at the
     /// cycle limit.
     Test {
@@ -329,6 +343,31 @@ fn main() -> ExitCode {
         }
     };
     match command {
+        Command::Info {
+            tune,
+            json,
+            songlengths: named,
+        } => {
+            let report = read(&tune)
+                .map_err(Failure::invalid)
+                .and_then(|bytes| {
+                    SidFile::parse(&bytes)
+                        .map_err(|e| Failure::invalid(format!("{}: {e}", tune.display())))
+                })
+                .and_then(|file| {
+                    let database =
+                        songlengths(named.as_ref().or(settings.songlengths.as_ref()), &tune)?;
+                    let info = info::Info::new(&tune, &file, database.as_ref());
+                    Ok(if json { info.json() } else { info.text() })
+                });
+            match report {
+                Ok(text) => write_out(None, text),
+                Err(Failure { message, code }) => {
+                    eprintln!("sidra: {message}");
+                    ExitCode::from(code)
+                }
+            }
+        }
         Command::Test {
             prg,
             limit,

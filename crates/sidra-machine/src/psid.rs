@@ -52,9 +52,9 @@ pub enum Warning {
     NoFreePage,
 }
 
-/// The driver's page for `tune`, and whether it had to fall back to page `$04`. A clean tune
-/// gets the highest page in `$04–$CF` outside its image and the BASIC ROM.
-fn place(tune: &SidFile) -> (u8, Vec<Warning>) {
+/// The driver's page for `tune`, and whether it had to fall back to page `$04`, known without
+/// booting. A clean tune gets the highest page in `$04–$CF` outside its image and the BASIC ROM.
+pub fn driver_page(tune: &SidFile) -> (u8, Vec<Warning>) {
     let start = u32::from(tune.load_address);
     let end = start + tune.payload.len() as u32;
     let free = |page: &u8| {
@@ -364,7 +364,7 @@ impl<V: Video, C1: Chip, C2: Chip, S: Sid, O: Observer> Machine<V, C1, C2, S, O>
         }
         let load = usize::from(tune.load_address);
         self.mem.ram[load..load + tune.payload.len()].copy_from_slice(&tune.payload);
-        let (page, warnings) = place(tune);
+        let (page, warnings) = driver_page(tune);
         let mut asm = Asm {
             base: u16::from(page) << 8,
             code: Vec::new(),

@@ -577,7 +577,7 @@ Sources: [Crate layout](issues/09-crate-layout-and-public-api.md), [CLI UX detai
 - One live status line shows elapsed / length, Fidelity, speed as × real time, and which voices are muted.
 - `--quiet` hides both.
 
-**`info` contents:** header fields, MD5, load range, PSID driver location, SID addresses, models and panning, and per-subtune lengths with their sources.
+**`info` contents:** header fields, MD5, load range, PSID driver location, SID addresses, models and panning, and per-subtune lengths with their sources. `info` needs no ROMs: the driver page is computed from the header. It finds `Songlengths.md5` like `render` and takes no `--duration`. `--json` follows [`docs/info_json_schema.md`](../../docs/info_json_schema.md), whose `schema` field is the version.
 
 **System ROMs**
 
