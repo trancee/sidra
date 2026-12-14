@@ -230,3 +230,259 @@ fn clock_picks_the_video_standard_and_so_the_pitch() {
     );
     assert_eq!(output.status.code(), Some(2));
 }
+
+#[test]
+fn rate_and_format_set_the_wav_header_and_out_of_range_values_are_usage_errors() {
+    let dir = scratch("render-rate-format");
+    let out = dir.join("out.wav");
+    for (rate, format, bits, sample_format) in [
+        ("44100", "s24", 24, hound::SampleFormat::Int),
+        ("8000", "f32", 32, hound::SampleFormat::Float),
+        ("96000", "s16", 16, hound::SampleFormat::Int),
+    ] {
+        let args = ["-o", out.to_str().unwrap(), "--duration", "0.1"];
+        let extra = ["--rate", rate, "--format", format];
+        succeeded(&render(&dir, "saw.sid", &[&args[..], &extra].concat()));
+        let reader = hound::WavReader::open(&out).unwrap();
+        let rate: u32 = rate.parse().unwrap();
+        assert_eq!(
+            (reader.spec(), reader.duration()),
+            (
+                hound::WavSpec {
+                    channels: 2,
+                    sample_rate: rate,
+                    bits_per_sample: bits,
+                    sample_format,
+                },
+                rate / 10
+            ),
+            "{format}"
+        );
+    }
+    for extra in [["--rate", "7999"], ["--rate", "96001"], ["--format", "s8"]] {
+        let output = render(
+            &dir,
+            "saw.sid",
+            &[&["-o", out.to_str().unwrap()][..], &extra].concat(),
+        );
+        assert_eq!(output.status.code(), Some(2), "{extra:?}");
+    }
+}
+
+#[test]
+fn s24_and_f32_carry_the_same_signal_as_s16() {
+    let dir = scratch("render-format-signal");
+    let out = dir.join("out.wav");
+    let render_as = |format: &str| {
+        let args = [
+            "-o",
+            out.to_str().unwrap(),
+            "--duration",
+            "0.05",
+            "--format",
+            format,
+        ];
+        succeeded(&render(&dir, "saw.sid", &args));
+        let mut reader = hound::WavReader::open(&out).unwrap();
+        match format {
+            "f32" => reader
+                .samples::<f32>()
+                .map(|s| f64::from(s.unwrap()))
+                .collect::<Vec<_>>(),
+            "s24" => reader
+                .samples::<i32>()
+                .map(|s| f64::from(s.unwrap()) / 8_388_608.0)
+                .collect(),
+            _ => reader
+                .samples::<i32>()
+                .map(|s| f64::from(s.unwrap()) / 32_768.0)
+                .collect(),
+        }
+    };
+    let (s16, s24, f32) = (render_as("s16"), render_as("s24"), render_as("f32"));
+    // f32 keeps the overshoot past full scale that the integer formats clip.
+    let in_range = s16.iter().zip(&s24).zip(&f32).map(|((a, b), c)| (a, b, c));
+    assert!(f32.iter().any(|x| x.abs() > 1.0));
+    for (a, b, c) in in_range.filter(|&(_, _, c)| c.abs() < 0.99) {
+        assert!(
+            (a - c).abs() < 2.0 / 32_768.0 && (b - c).abs() < 1.0 / 8_388_608.0,
+            "{a} {b} {c}"
+        );
+    }
+}
+
+#[test]
+fn fade_appends_a_linear_fade_out_after_the_duration_and_is_off_by_default() {
+    let dir = scratch("render-fade");
+    let out = dir.join("out.wav");
+    let rms = |samples: &[i16]| {
+        (samples.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / samples.len() as f64).sqrt()
+    };
+    let render_with = |extra: &[&str]| {
+        let args = [
+            &["-o", out.to_str().unwrap(), "--duration", "0.2", "--mono"][..],
+            extra,
+        ]
+        .concat();
+        succeeded(&render(&dir, "saw.sid", &args));
+        wav(&std::fs::read(&out).unwrap()).1
+    };
+    let plain = render_with(&[]);
+    assert_eq!(plain.len(), 9600);
+    assert!(rms(&plain[9120..]) > 1000.0);
+
+    let faded = render_with(&["--fade", "100"]);
+    assert_eq!(faded.len(), 14_400);
+    assert_eq!(faded[..9600], plain[..]);
+    // 10 ms windows at the start, middle and end of the fade.
+    let (start, middle, end) = (
+        rms(&faded[9600..10_080]),
+        rms(&faded[11_760..12_240]),
+        rms(&faded[13_920..]),
+    );
+    assert!(
+        middle < 0.6 * start && middle > 0.4 * start && end < 0.1 * start,
+        "{start} {middle} {end}"
+    );
+
+    for bad in [["--fade", "-1"], ["--fade", "x"], ["--duration", "-1"]] {
+        let args = [&["-o", out.to_str().unwrap()][..], &bad].concat();
+        assert_eq!(
+            render(&dir, "saw.sid", &args).status.code(),
+            Some(2),
+            "{bad:?}"
+        );
+    }
+}
+
+/// A copy of the saw tune with `songs` subtunes.
+fn with_songs(dir: &Path, songs: u8) -> &'static str {
+    let mut b = std::fs::read(dir.join("saw.sid")).unwrap();
+    b[0x0F] = songs;
+    std::fs::write(dir.join("songs.sid"), b).unwrap();
+    "songs.sid"
+}
+
+#[test]
+fn out_dir_writes_the_tune_name_and_all_writes_one_numbered_wav_per_subtune() {
+    let dir = scratch("render-out-dir");
+    let tune = with_songs(&dir, 3);
+    let out = dir.join("out");
+    std::fs::create_dir(&out).unwrap();
+    let out_dir = ["--out-dir", out.to_str().unwrap(), "--duration", "0.01"];
+    succeeded(&render(&dir, tune, &out_dir));
+    succeeded(&render(
+        &dir,
+        tune,
+        &[&out_dir[..], &["-s", "all"]].concat(),
+    ));
+    let mut names: Vec<_> = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        ["songs-01.wav", "songs-02.wav", "songs-03.wav", "songs.wav"]
+    );
+    for name in names {
+        let reader = hound::WavReader::open(out.join(&name)).unwrap();
+        assert_eq!(reader.duration(), 480, "{name}");
+    }
+}
+
+#[test]
+fn output_selection_and_subtune_mistakes_are_usage_errors() {
+    let dir = scratch("render-output-usage");
+    let tune = with_songs(&dir, 3);
+    let file = dir.join("out.wav");
+    let (o, out_dir) = (
+        ["-o", file.to_str().unwrap()],
+        ["--out-dir", dir.to_str().unwrap()],
+    );
+    for args in [
+        &[][..],
+        &[&o[..], &out_dir].concat(),
+        &[&o[..], &["-s", "all"]].concat(),
+        &[&o[..], &["-s", "0"]].concat(),
+        &[&o[..], &["-s", "4"]].concat(),
+        &[&o[..], &["-s", "one"]].concat(),
+    ] {
+        let output = render(&dir, tune, &[args, &["--duration", "0.01"]].concat());
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+    }
+    assert!(!file.exists());
+    succeeded(&render(
+        &dir,
+        tune,
+        &[&o[..], &["-s", "3", "--duration", "0.01"]].concat(),
+    ));
+}
+
+#[test]
+fn model_overrides_the_chip_per_chip_and_a_chip_the_tune_lacks_is_a_usage_error() {
+    let dir = scratch("render-model");
+    let out = dir.join("out.wav");
+    let render_with = |model: &str| {
+        let args = [
+            "-o",
+            out.to_str().unwrap(),
+            "--duration",
+            "0.05",
+            "--model",
+            model,
+        ];
+        let output = render(&dir, "saw.sid", &args);
+        (
+            output.status.code(),
+            std::fs::read(&out).unwrap_or_default(),
+        )
+    };
+    let (mos6581, mos8580, chip1) = (
+        render_with("6581"),
+        render_with("8580"),
+        render_with("1=8580"),
+    );
+    assert_eq!((mos6581.0, mos8580.0, chip1.0), (Some(0), Some(0), Some(0)));
+    assert_ne!(mos6581.1, mos8580.1);
+    assert_eq!(chip1.1, mos8580.1);
+    for model in ["6582", "2=8580", "0=8580", "4=6581", "x=6581"] {
+        assert_eq!(render_with(model).0, Some(2), "--model {model}");
+    }
+}
+
+#[test]
+fn filter_and_combined_take_only_the_default_preset_until_the_presets_are_fitted() {
+    let dir = scratch("render-presets");
+    let out = dir.join("out.wav");
+    let render_with = |extra: &[&str]| {
+        let args = [
+            &["-o", out.to_str().unwrap(), "--duration", "0.05"][..],
+            extra,
+        ]
+        .concat();
+        let output = render(&dir, "saw.sid", &args);
+        (
+            output.status.code(),
+            std::fs::read(&out).unwrap_or_default(),
+        )
+    };
+    let plain = render_with(&[]);
+    let presets = render_with(&["--filter", "default", "--combined", "1=average"]);
+    assert_eq!(presets, plain);
+    for extra in [
+        ["--filter", "dark"],
+        ["--filter", "bright"],
+        ["--filter", "2=default"],
+        ["--filter", "murky"],
+        ["--combined", "weak"],
+        ["--combined", "strong"],
+        ["--combined", "4=average"],
+    ] {
+        assert_eq!(render_with(&extra).0, Some(2), "{extra:?}");
+    }
+    assert_eq!(
+        render_with(&["--filter", "dark", "--filter", "default"]).0,
+        Some(2)
+    );
+}

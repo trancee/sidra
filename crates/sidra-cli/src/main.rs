@@ -11,7 +11,7 @@ use sidra_machine::session::{Hardware, LoadError, Overrides, Session};
 use sidra_machine::vic::Standard;
 use sidra_machine::vic::{Revision, Vic};
 use sidra_machine::{Chips, Config, Machine, PowerLine, Roms, Sid, TestOutcome};
-use sidra_player::{Config as PlayerConfig, Player};
+use sidra_player::{Config as PlayerConfig, Dither, Player};
 use sidra_sidfile::{SidFile, SidModel};
 
 /// Enough for the KERNAL's RAM test and BASIC's banner (about 2.5M cycles on PAL).
@@ -47,33 +47,8 @@ enum Command {
         #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
         roms: PathBuf,
     },
-    /// Render a tune to a 16-bit stereo WAV at 48 kHz.
-    Render {
-        /// The PSID file.
-        tune: PathBuf,
-        /// The output file; `-` writes to stdout.
-        #[arg(short)]
-        o: PathBuf,
-        /// The 1-based subtune; the tune's start song by default.
-        #[arg(short, long)]
-        song: Option<u16>,
-        /// Seconds of audio.
-        #[arg(long, default_value = "180", value_parser = seconds)]
-        duration: f64,
-        /// Mix down to one channel, (L+R)/2.
-        #[arg(long)]
-        mono: bool,
-        /// Mute voice N, repeatable: 1–3 on SID #1, 4–6 on SID #2, 7–9 on SID #3. A muted
-        /// voice still syncs and ring-modulates.
-        #[arg(long = "mute", value_name = "N")]
-        mute: Vec<usize>,
-        /// The video standard; the tune's by default (PAL if it names none).
-        #[arg(long, value_enum)]
-        clock: Option<Standard2>,
-        /// The System ROM directory.
-        #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
-        roms: PathBuf,
-    },
+    /// Render a tune to a stereo WAV.
+    Render(RenderArgs),
     /// Write a tune's SID-write stream: `sidra-dump 1`, then `<cycle> <chip> <register>
     /// <value>` per write, with cycles counted from the load.
     Dump {
@@ -104,6 +79,147 @@ enum Command {
     },
 }
 
+#[derive(clap::Args)]
+struct RenderArgs {
+    /// The PSID file.
+    tune: PathBuf,
+    /// The output file; `-` writes to stdout.
+    #[arg(short, required_unless_present = "out_dir", conflicts_with = "out_dir")]
+    o: Option<PathBuf>,
+    /// The output directory: `<name>.wav`, or `<name>-NN.wav` for each subtune with `-s all`.
+    #[arg(long, value_name = "DIR")]
+    out_dir: Option<PathBuf>,
+    /// The 1-based subtune, or `all`; the tune's start song by default.
+    #[arg(short, long, value_name = "N|all", value_parser = subtunes)]
+    song: Option<Subtunes>,
+    /// Seconds of audio.
+    #[arg(long, default_value = "180", value_parser = seconds)]
+    duration: f64,
+    /// Milliseconds of linear fade-out appended after the duration; none by default.
+    #[arg(long, value_name = "MS")]
+    fade: Option<u32>,
+    /// The sample rate in Hz, 8000–96000 (the resampler needs it below a PAL clock / 8).
+    #[arg(long, default_value_t = 48_000, value_parser = clap::value_parser!(u32).range(8_000..=96_000))]
+    rate: u32,
+    /// The sample format; s16 is TPDF-dithered.
+    #[arg(long, value_enum, default_value_t = Format::S16)]
+    format: Format,
+    /// A SID model, repeatable: `6581`, `8580`, or `CHIP=MODEL` for SID #1–#3; the tune's by
+    /// default.
+    #[arg(long = "model", value_name = "[CHIP=]MODEL", value_parser = per_chip::<Model>)]
+    models: Vec<PerChip<Model>>,
+    /// The filter preset, repeatable and per chip like `--model`; only `default` until the
+    /// presets are fitted.
+    #[arg(long = "filter", value_name = "[CHIP=]PRESET", value_parser = per_chip::<FilterPreset>)]
+    filters: Vec<PerChip<FilterPreset>>,
+    /// The combined-waveform preset, repeatable and per chip like `--model`; only `average`
+    /// until the presets are fitted.
+    #[arg(long = "combined", value_name = "[CHIP=]PRESET", value_parser = per_chip::<CombinedPreset>)]
+    combined: Vec<PerChip<CombinedPreset>>,
+    /// Mix down to one channel, (L+R)/2.
+    #[arg(long)]
+    mono: bool,
+    /// Mute voice N, repeatable: 1–3 on SID #1, 4–6 on SID #2, 7–9 on SID #3. A muted
+    /// voice still syncs and ring-modulates.
+    #[arg(long = "mute", value_name = "N")]
+    mute: Vec<usize>,
+    /// The video standard; the tune's by default (PAL if it names none).
+    #[arg(long, value_enum)]
+    clock: Option<Standard2>,
+    /// The System ROM directory.
+    #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
+    roms: PathBuf,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum FilterPreset {
+    Dark,
+    Default,
+    Bright,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum CombinedPreset {
+    Weak,
+    Average,
+    Strong,
+}
+
+/// A setting for one chip (1–3), or for every chip when `chip` is `None`.
+#[derive(Clone, Copy)]
+struct PerChip<T> {
+    chip: Option<u8>,
+    value: T,
+}
+
+/// `VALUE` or `CHIP=VALUE`, with `CHIP` 1–3.
+fn per_chip<T: ValueEnum>(text: &str) -> Result<PerChip<T>, String> {
+    let (chip, value) = match text.split_once('=') {
+        Some((chip, value)) => match chip.parse::<u8>() {
+            Ok(n @ 1..=3) => (Some(n), value),
+            _ => return Err(format!("`{chip}` is not a chip from 1 to 3")),
+        },
+        None => (None, text),
+    };
+    Ok(PerChip {
+        chip,
+        value: T::from_str(value, false)?,
+    })
+}
+
+/// Checks each per-chip `flag` against the tune's `chips` and returns the value for SID #1, the
+/// only chip emulated until multi-SID (M8).
+fn first_chip<T: Copy>(
+    flag: &str,
+    settings: &[PerChip<T>],
+    chips: usize,
+) -> Result<Option<T>, Failure> {
+    let mut first = None;
+    for setting in settings {
+        match setting.chip {
+            Some(n) if usize::from(n) > chips => {
+                return Err(usage(format!(
+                    "--{flag} {n}=…: the tune has chips 1–{chips}"
+                )));
+            }
+            Some(n) if n > 1 => {
+                return Err(usage(format!(
+                    "--{flag} {n}=…: only SID #1 is emulated until multi-SID"
+                )));
+            }
+            _ => first = Some(setting.value),
+        }
+    }
+    Ok(first)
+}
+
+#[derive(Clone, Copy)]
+enum Subtunes {
+    One(u16),
+    All,
+}
+
+/// `all` or a subtune number from 1.
+fn subtunes(text: &str) -> Result<Subtunes, String> {
+    match text {
+        "all" => Ok(Subtunes::All),
+        _ => match text.parse::<u16>() {
+            Ok(n) if n >= 1 => Ok(Subtunes::One(n)),
+            _ => Err(format!("`{text}` is not `all` or a subtune number from 1")),
+        },
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Format {
+    /// 16-bit integer.
+    S16,
+    /// 24-bit integer.
+    S24,
+    /// 32-bit IEEE float.
+    F32,
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 enum Standard2 {
     /// PAL-B.
@@ -118,6 +234,13 @@ enum Model {
     Mos6581,
     #[value(name = "8580")]
     Mos8580,
+}
+
+fn sid_model(model: Model) -> SidModel {
+    match model {
+        Model::Mos6581 => SidModel::Mos6581,
+        Model::Mos8580 => SidModel::Mos8580,
+    }
 }
 
 fn standard(clock: Standard2) -> Standard {
@@ -174,25 +297,8 @@ fn main() -> ExitCode {
             clock,
             roms,
         } => test(&prg, limit, cia, clock, &roms),
-        Command::Render {
-            tune,
-            o,
-            song,
-            duration,
-            mono,
-            mute,
-            clock,
-            roms,
-        } => match run_render(
-            &tune,
-            song,
-            duration,
-            mono,
-            &mute,
-            clock.map(standard),
-            &roms,
-        ) {
-            Ok(wav) => write_out(Some(o.as_path()).filter(|o| o.as_os_str() != "-"), &wav),
+        Command::Render(args) => match render(&args) {
+            Ok(code) => code,
             Err(Failure { message, code }) => {
                 eprintln!("sidra: {message}");
                 ExitCode::from(code)
@@ -210,10 +316,7 @@ fn main() -> ExitCode {
         } => {
             let overrides = Overrides {
                 standard: clock.map(standard),
-                sid_model: model.map(|m| match m {
-                    Model::Mos6581 => SidModel::Mos6581,
-                    Model::Mos8580 => SidModel::Mos8580,
-                }),
+                sid_model: model.map(sid_model),
                 ..Overrides::default()
             };
             match run_dump(&tune, song, overrides, duration, vice_compat, &roms) {
@@ -305,45 +408,95 @@ fn run_dump(
     Ok(text)
 }
 
-/// Output sample rate of `render` until `--rate` (M6).
-const RATE: u32 = 48_000;
-
 /// Frames rendered per chunk.
 const CHUNK: usize = 4096;
 
-/// Renders `seconds` of `path`'s `song` as a 16-bit WAV, stereo or `mono`, with the 1-based
-/// voices in `mute` muted, on the `standard` if given.
-fn run_render(
-    path: &Path,
-    song: Option<u16>,
-    seconds: f64,
-    mono: bool,
-    mute: &[usize],
-    standard: Option<Standard>,
-    roms: &Path,
-) -> Result<Vec<u8>, Failure> {
+fn usage(message: String) -> Failure {
+    Failure { message, code: 2 }
+}
+
+/// Renders the selected subtunes and writes each WAV to its output.
+fn render(args: &RenderArgs) -> Result<ExitCode, Failure> {
+    let path = args.tune.as_path();
     let tune = SidFile::parse(&read(path).map_err(Failure::invalid)?)
         .map_err(|e| Failure::invalid(format!("{}: {e}", path.display())))?;
-    let roms = load_roms(roms).map_err(Failure::invalid)?;
+    let songs = match args.song {
+        Some(Subtunes::All) if args.o.is_some() => {
+            return Err(usage("-s all needs --out-dir, not -o".into()));
+        }
+        Some(Subtunes::All) => (1..=tune.songs).collect(),
+        Some(Subtunes::One(n)) if n > tune.songs => {
+            return Err(usage(format!(
+                "-s {n}: the tune has subtunes 1–{}",
+                tune.songs
+            )));
+        }
+        Some(Subtunes::One(n)) => vec![n],
+        None => vec![tune.start_song],
+    };
+    let model = first_chip("model", &args.models, tune.chips.len())?;
+    first_chip("filter", &args.filters, tune.chips.len())?;
+    first_chip("combined", &args.combined, tune.chips.len())?;
+    if args
+        .filters
+        .iter()
+        .any(|p| p.value != FilterPreset::Default)
+        || args
+            .combined
+            .iter()
+            .any(|p| p.value != CombinedPreset::Average)
+    {
+        return Err(usage(
+            "only the default filter and combined presets exist until they are fitted (M7)".into(),
+        ));
+    }
+    let roms = load_roms(&args.roms).map_err(Failure::invalid)?;
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
+    for &song in &songs {
+        let wav = render_song(args, &tune, roms.clone(), song, model)?;
+        let target = match (&args.o, &args.out_dir) {
+            (Some(o), _) => Some(o.clone()).filter(|o| o.as_os_str() != "-"),
+            (None, Some(dir)) if matches!(args.song, Some(Subtunes::All)) => {
+                Some(dir.join(format!("{name}-{song:02}.wav")))
+            }
+            (None, dir) => dir.as_ref().map(|dir| dir.join(format!("{name}.wav"))),
+        };
+        let code = write_out(target.as_deref(), &wav);
+        if code != ExitCode::SUCCESS {
+            return Ok(code);
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Renders `tune`'s `song` as a WAV in memory.
+fn render_song(
+    args: &RenderArgs,
+    tune: &SidFile,
+    roms: Roms,
+    song: u16,
+    model: Option<Model>,
+) -> Result<Vec<u8>, Failure> {
+    let (path, mono) = (args.tune.as_path(), args.mono);
     let config = PlayerConfig {
+        rate: args.rate,
         overrides: Overrides {
-            standard,
+            standard: args.clock.map(standard),
+            sid_model: model.map(sid_model),
             ..Overrides::default()
         },
         ..PlayerConfig::default()
     };
     let mut player = Player::new(roms, config);
-    player
-        .load(&tune, song.unwrap_or(tune.start_song))
-        .map_err(|e| match e {
-            LoadError::Driver(_) => Failure::invalid(format!("{}: {e}", path.display())),
-            _ => Failure {
-                message: e.to_string(),
-                code: 1,
-            },
-        })?;
+    player.load(tune, song).map_err(|e| match e {
+        LoadError::Driver(_) => Failure::invalid(format!("{}: {e}", path.display())),
+        _ => Failure {
+            message: e.to_string(),
+            code: 1,
+        },
+    })?;
     let voices = 3 * tune.chips.len();
-    for &n in mute {
+    for &n in &args.mute {
         if !(1..=voices).contains(&n) {
             return Err(Failure {
                 message: format!("--mute {n}: the tune has voices 1–{voices}"),
@@ -353,34 +506,77 @@ fn run_render(
         player.set_muted((n - 1) / 3, (n - 1) % 3, true);
     }
     let channels = if mono { 1 } else { 2 };
+    let (bits_per_sample, sample_format) = match args.format {
+        Format::S16 => (16, hound::SampleFormat::Int),
+        Format::S24 => (24, hound::SampleFormat::Int),
+        Format::F32 => (32, hound::SampleFormat::Float),
+    };
     let spec = hound::WavSpec {
         channels,
-        sample_rate: RATE,
-        bits_per_sample: 16,
-        sample_format: hound::SampleFormat::Int,
+        sample_rate: args.rate,
+        bits_per_sample,
+        sample_format,
     };
-    let frames = (seconds * f64::from(RATE)).round() as usize;
-    let mut wav = std::io::Cursor::new(Vec::with_capacity(44 + 4 * frames));
+    let frames = (args.duration * f64::from(args.rate)).round() as usize;
+    let fade = (f64::from(args.fade.unwrap_or(0)) * f64::from(args.rate) / 1000.0).round() as usize;
+    let mut dither = Dither::new(config.seed);
+    let bytes = usize::from(channels) * usize::from(bits_per_sample / 8);
+    let mut wav = std::io::Cursor::new(Vec::with_capacity(44 + bytes * (frames + fade)));
     let mut writer = hound::WavWriter::new(&mut wav, spec).map_err(wav_error)?;
-    let mut buffer = vec![0; 2 * CHUNK];
-    let mut left = frames;
-    while left > 0 {
-        let n = left.min(CHUNK);
-        player.render_s16(&mut buffer[..2 * n]);
-        let mut samples = writer.get_i16_writer(u32::from(channels) * n as u32);
-        for &[l, r] in buffer[..2 * n].as_chunks::<2>().0 {
-            if mono {
-                samples.write_sample(((i32::from(l) + i32::from(r)) / 2) as i16);
-            } else {
-                samples.write_sample(l);
-                samples.write_sample(r);
+    let mut buffer = vec![0.0; 2 * CHUNK];
+    let mut done = 0;
+    while done < frames + fade {
+        let n = (frames + fade - done).min(CHUNK);
+        player.render(&mut buffer[..2 * n]);
+        for (i, &[l, r]) in (done..).zip(buffer[..2 * n].as_chunks::<2>().0) {
+            // Linear from 1 at the end of the duration towards 0 at the end of the fade.
+            let gain = match i.checked_sub(frames) {
+                Some(into) => (fade - into) as f32 / fade as f32,
+                None => 1.0,
+            };
+            let (l, r) = (l * gain, r * gain);
+            match args.format {
+                Format::S16 => {
+                    let (l, r) = (dither.quantise(l), dither.quantise(r));
+                    if mono {
+                        write(&mut writer, ((i32::from(l) + i32::from(r)) / 2) as i16)?;
+                    } else {
+                        write(&mut writer, l)?;
+                        write(&mut writer, r)?;
+                    }
+                }
+                Format::S24 if mono => write(&mut writer, s24((l + r) / 2.0))?,
+                Format::S24 => {
+                    write(&mut writer, s24(l))?;
+                    write(&mut writer, s24(r))?;
+                }
+                Format::F32 if mono => write(&mut writer, (l + r) / 2.0)?,
+                Format::F32 => {
+                    write(&mut writer, l)?;
+                    write(&mut writer, r)?;
+                }
             }
         }
-        samples.flush().map_err(wav_error)?;
-        left -= n;
+        done += n;
     }
     writer.finalize().map_err(wav_error)?;
     Ok(wav.into_inner())
+}
+
+/// `x` (full scale ±1.0) rounded to 24 bits and clamped; no dither (spec §3.13 dithers 16-bit
+/// output only).
+fn s24(x: f32) -> i32 {
+    (f64::from(x) * 8_388_608.0)
+        .round()
+        .clamp(-8_388_608.0, 8_388_607.0) as i32
+}
+
+fn write<W, S>(writer: &mut hound::WavWriter<W>, sample: S) -> Result<(), Failure>
+where
+    W: std::io::Write + std::io::Seek,
+    S: hound::Sample,
+{
+    writer.write_sample(sample).map_err(wav_error)
 }
 
 fn wav_error(e: hound::Error) -> Failure {
