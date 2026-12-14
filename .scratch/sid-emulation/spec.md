@@ -479,13 +479,18 @@ Source: [Songlength handling](issues/20-songlength-handling.md).
   2. the embedded v5 table;
   3. `Songlengths.md5`;
   4. the default.
+
+  An unknown entry (a `0:00` or malformed embedded entry, or a `0:00` or missing database entry) falls through to the next source.
 - **Finding the database:** search in this order. Never fetch it from the network.
   1. `--songlengths PATH`;
   2. `$SIDRA_SONGLENGTHS`;
-  3. walking up from the tune's folder to find `DOCUMENTS/Songlengths.md5`.
+  3. the config's `songlengths`;
+  4. walking up from the tune's folder to find `DOCUMENTS/Songlengths.md5`.
+
+  A named database (1–3) that is missing, or any database that does not parse, is invalid input (exit 3) naming the file and line. Finding none by walking up is not an error.
 
   In the browser, the user uploads the database once and it is cached in IndexedDB.
-- **MD5 format:** only the new format (HVSC #68 and later), the MD5 of the whole file including any v5 table. The old format and `.ssl` files are not supported.
+- **MD5 format:** only the new format (HVSC #68 and later), the MD5 of the whole file including any v5 table. The old format and `.ssl` files are not supported. The first line MUST be `[Database]`, and one malformed line or old-format attribute rejects the whole database. It is capped at 64 MiB. For a repeated MD5 the first entry wins; songs past the last entry are unknown and extra entries are ignored.
 - **Unknown length:** `render` uses 3:00 and warns; `play` runs until the user stops or skips. An entry of `00:00.000` means unknown.
 - **Precision:** lengths are milliseconds, converted to an exact cycle count at the tune's clock. The output ends at that cycle, rounded to the nearest sample.
 - **Fade:** none by default. `--fade <ms>` is opt-in and applied after the **Song length**.
@@ -585,7 +590,7 @@ Sources: [Crate layout](issues/09-crate-layout-and-public-api.md), [CLI UX detai
 - Precedence: flags, then environment, then config file, then built-in defaults.
 - It MUST start with `version = 1` (C6). A missing or other version, unknown keys, wrong types, out-of-range values, more than 64 KiB, or non-UTF-8 text is a usage error (exit 2) naming the file and key. A missing file means no settings.
 - A relative path is from the config file's directory; a leading `~/` is `$HOME`. `filter` and `combined` are single presets for every chip; per-chip presets are flags only.
-- Keys join the schema with their feature: `roms`, `rate`, `filter` and `combined` first; `songlengths`, `device` and `fidelity` arrive with their commands.
+- Keys join the schema with their feature: `roms`, `rate`, `filter` and `combined` first, then `songlengths` (a path, resolved like `roms`); `device` and `fidelity` arrive with their commands.
 
 **Exit codes**
 

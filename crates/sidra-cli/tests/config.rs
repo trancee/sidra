@@ -15,6 +15,7 @@ fn sidra(dir: &Path, args: &[&str], env: &[(&str, &Path)]) -> Output {
         .current_dir(dir)
         .args(args)
         .env_remove("SIDRA_ROMS")
+        .env_remove("SIDRA_SONGLENGTHS")
         .env_remove("XDG_CONFIG_HOME")
         .env("HOME", dir.join("no-home"));
     for (key, value) in env {

@@ -16,6 +16,8 @@ const MAX_LEN: u64 = 64 * 1024;
 pub struct Settings {
     /// The System ROM directory.
     pub roms: Option<PathBuf>,
+    /// The Songlengths.md5 database.
+    pub songlengths: Option<PathBuf>,
     /// The sample rate in Hz.
     pub rate: Option<u32>,
     /// Every chip's filter preset.
@@ -79,6 +81,9 @@ fn parse(bytes: &[u8], dir: &Path, home: Option<&Path>) -> Result<Settings, Stri
     for (key, value) in table {
         match key.as_str() {
             "roms" => settings.roms = Some(resolve(&string(&key, value)?, dir, home)?),
+            "songlengths" => {
+                settings.songlengths = Some(resolve(&string(&key, value)?, dir, home)?);
+            }
             "rate" => settings.rate = Some(rate(value)?),
             "filter" => settings.filter = Some(preset(&key, value)?),
             "combined" => settings.combined = Some(preset(&key, value)?),

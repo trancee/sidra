@@ -1,5 +1,7 @@
 //! The high-level player (spec §2.2): a PSID tune on an emulated C64, rendered to stereo.
 
+use core::time::Duration;
+
 use sidra_machine::session::{Hardware, LoadError, Overrides, Session};
 use sidra_machine::vic::Standard;
 use sidra_machine::{Config as MachineConfig, PowerLine, Roms};
@@ -115,6 +117,15 @@ impl Player {
 
     /// Mutes or unmutes voice `voice` (0–2) of chip `chip` (0-based) in the loaded tune; the
     /// voice's oscillator still syncs and ring-modulates (spec §3.14 `play` keys, T2 stems).
+    /// The frames that `length` lasts on the loaded tune: whole cycles at its clock, then the
+    /// nearest sample.
+    pub fn frames(&self, length: Duration) -> u64 {
+        let clock = u128::from(self.clock);
+        let cycles = (length.as_nanos() * clock + 500_000_000) / 1_000_000_000;
+        let frames = (2 * cycles * u128::from(self.config.rate) + clock) / (2 * clock);
+        u64::try_from(frames).unwrap_or(u64::MAX)
+    }
+
     pub fn set_muted(&mut self, chip: usize, voice: usize, muted: bool) {
         if let Some(session) = &mut self.session {
             session
