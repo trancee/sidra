@@ -11,7 +11,7 @@ use crate::{Dither, SidBank};
 /// The player's settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
-    /// The output sample rate in Hz, at least 8 kHz.
+    /// The output sample rate in Hz, within [`Config::RATES`].
     pub rate: u32,
     /// Seeds the 16-bit dither.
     pub seed: u64,
@@ -19,10 +19,18 @@ pub struct Config {
     pub overrides: Overrides,
 }
 
+impl Config {
+    /// The supported output rates in Hz: the resampler's ÷8 first stage needs the rate below
+    /// the φ2 clock / 8 (123.2 kHz on PAL).
+    pub const RATES: core::ops::RangeInclusive<u32> = 8_000..=96_000;
+    /// The output rate when none is set.
+    pub const DEFAULT_RATE: u32 = 48_000;
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
-            rate: 48_000,
+            rate: Self::DEFAULT_RATE,
             seed: 0,
             overrides: Overrides::default(),
         }

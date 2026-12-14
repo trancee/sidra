@@ -35,6 +35,10 @@ fn sidra(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_sidra"))
         .args(args)
         .env_remove("SIDRA_ROMS")
+        .env(
+            "XDG_CONFIG_HOME",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/no-config"),
+        )
         .output()
         .unwrap()
 }
@@ -115,6 +119,10 @@ fn the_rom_directory_comes_from_sidra_roms_when_not_given() {
     let out = Command::new(env!("CARGO_BIN_EXE_sidra"))
         .args(["test", prg.to_str().unwrap()])
         .env("SIDRA_ROMS", &roms)
+        .env(
+            "XDG_CONFIG_HOME",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/no-config"),
+        )
         .output()
         .unwrap();
 

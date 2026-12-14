@@ -853,6 +853,7 @@ dependencies = [
  "sidra-machine",
  "sidra-player",
  "sidra-sidfile",
+ "toml",
 ]
 
 [[package]]

@@ -6,10 +6,12 @@ extern crate alloc;
 
 mod dither;
 mod player;
+mod preset;
 mod resampler;
 
 pub use dither::Dither;
 pub use player::{Config, Player};
+pub use preset::{CombinedPreset, FilterPreset, Preset};
 pub use resampler::Resampler;
 
 use alloc::vec::Vec;
