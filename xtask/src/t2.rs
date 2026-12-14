@@ -331,8 +331,9 @@ fn render_all(
                         .arg("render")
                         .arg(&render.tune)
                         .args(["-s", &render.song, "--duration", &SECONDS.to_string()])
-                        // The references are forced to PAL (`-vpf`, spec §4.2).
-                        .args(["--clock", "pal", "--mono", "--roms"])
+                        // The references are forced to PAL (`-vpf`, spec §4.2); the rate is
+                        // pinned so a user's config cannot change it.
+                        .args(["--clock", "pal", "--mono", "--rate", "48000", "--roms"])
                         .arg(root.join("files/ROM"))
                         .arg("-o")
                         .arg(&part)

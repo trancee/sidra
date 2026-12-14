@@ -77,6 +77,10 @@ fn sidra(dir: &Path, tune: &Path, extra: &[&str]) -> Output {
         ])
         .args(extra)
         .env_remove("SIDRA_ROMS")
+        .env(
+            "XDG_CONFIG_HOME",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/no-config"),
+        )
         .output()
         .unwrap()
 }

@@ -583,6 +583,9 @@ Sources: [Crate layout](issues/09-crate-layout-and-public-api.md), [CLI UX detai
 - The config file is `$XDG_CONFIG_HOME/sidra/config.toml`, falling back to `~/.config/sidra/config.toml`.
 - It holds only defaults for `roms`, `songlengths`, `device`, `fidelity`, `rate` and the preset keys.
 - Precedence: flags, then environment, then config file, then built-in defaults.
+- It MUST start with `version = 1` (C6). A missing or other version, unknown keys, wrong types, out-of-range values, more than 64 KiB, or non-UTF-8 text is a usage error (exit 2) naming the file and key. A missing file means no settings.
+- A relative path is from the config file's directory; a leading `~/` is `$HOME`. `filter` and `combined` are single presets for every chip; per-chip presets are flags only.
+- Keys join the schema with their feature: `roms`, `rate`, `filter` and `combined` first; `songlengths`, `device` and `fidelity` arrive with their commands.
 
 **Exit codes**
 

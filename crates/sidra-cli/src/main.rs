@@ -1,5 +1,7 @@
 //! Native command-line player and renderer.
 
+mod config;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -11,7 +13,7 @@ use sidra_machine::session::{Hardware, LoadError, Overrides, Session};
 use sidra_machine::vic::Standard;
 use sidra_machine::vic::{Revision, Vic};
 use sidra_machine::{Chips, Config, Machine, PowerLine, Roms, Sid, TestOutcome};
-use sidra_player::{Config as PlayerConfig, Dither, Player};
+use sidra_player::{CombinedPreset, Config as PlayerConfig, Dither, FilterPreset, Player, Preset};
 use sidra_sidfile::{SidFile, SidModel};
 
 /// Enough for the KERNAL's RAM test and BASIC's banner (about 2.5M cycles on PAL).
@@ -43,9 +45,10 @@ enum Command {
         /// The video standard and VIC-II.
         #[arg(long, value_enum, default_value_t = Clock::Pal)]
         clock: Clock,
-        /// The System ROM directory.
-        #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
-        roms: PathBuf,
+        /// The System ROM directory; then `$SIDRA_ROMS`, the config's `roms`, then
+        /// `files/ROM`.
+        #[arg(long, env = "SIDRA_ROMS")]
+        roms: Option<PathBuf>,
     },
     /// Render a tune to a stereo WAV.
     Render(RenderArgs),
@@ -73,9 +76,10 @@ enum Command {
         /// VICE's `-sounddev dump` format: `<delta> <register> <value>`, no chip column.
         #[arg(long)]
         vice_compat: bool,
-        /// The System ROM directory.
-        #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
-        roms: PathBuf,
+        /// The System ROM directory; then `$SIDRA_ROMS`, the config's `roms`, then
+        /// `files/ROM`.
+        #[arg(long, env = "SIDRA_ROMS")]
+        roms: Option<PathBuf>,
     },
 }
 
@@ -98,23 +102,25 @@ struct RenderArgs {
     /// Milliseconds of linear fade-out appended after the duration; none by default.
     #[arg(long, value_name = "MS")]
     fade: Option<u32>,
-    /// The sample rate in Hz, 8000–96000 (the resampler needs it below a PAL clock / 8).
-    #[arg(long, default_value_t = 48_000, value_parser = clap::value_parser!(u32).range(8_000..=96_000))]
-    rate: u32,
+    /// The sample rate in Hz, 8000–96000 (the resampler needs it below a PAL clock / 8); the
+    /// config's `rate`, else 48000, by default.
+    #[arg(long, value_parser = rate)]
+    rate: Option<u32>,
     /// The sample format; s16 is TPDF-dithered.
     #[arg(long, value_enum, default_value_t = Format::S16)]
     format: Format,
     /// A SID model, repeatable: `6581`, `8580`, or `CHIP=MODEL` for SID #1–#3; the tune's by
     /// default.
-    #[arg(long = "model", value_name = "[CHIP=]MODEL", value_parser = per_chip::<Model>)]
+    #[arg(long = "model", value_name = "[CHIP=]MODEL", value_parser = |s: &str| per_chip(s, |v| Model::from_str(v, false)))]
     models: Vec<PerChip<Model>>,
-    /// The filter preset, repeatable and per chip like `--model`; only `default` until the
-    /// presets are fitted.
-    #[arg(long = "filter", value_name = "[CHIP=]PRESET", value_parser = per_chip::<FilterPreset>)]
+    /// The filter preset (dark, default, bright), repeatable and per chip like `--model`; the
+    /// config's `filter` by default. Only `default` until the presets are fitted.
+    #[arg(long = "filter", value_name = "[CHIP=]PRESET", value_parser = |s: &str| per_chip(s, preset::<FilterPreset>))]
     filters: Vec<PerChip<FilterPreset>>,
-    /// The combined-waveform preset, repeatable and per chip like `--model`; only `average`
-    /// until the presets are fitted.
-    #[arg(long = "combined", value_name = "[CHIP=]PRESET", value_parser = per_chip::<CombinedPreset>)]
+    /// The combined-waveform preset (weak, average, strong), repeatable and per chip like
+    /// `--model`; the config's `combined` by default. Only `average` until the presets are
+    /// fitted.
+    #[arg(long = "combined", value_name = "[CHIP=]PRESET", value_parser = |s: &str| per_chip(s, preset::<CombinedPreset>))]
     combined: Vec<PerChip<CombinedPreset>>,
     /// Mix down to one channel, (L+R)/2.
     #[arg(long)]
@@ -126,23 +132,9 @@ struct RenderArgs {
     /// The video standard; the tune's by default (PAL if it names none).
     #[arg(long, value_enum)]
     clock: Option<Standard2>,
-    /// The System ROM directory.
-    #[arg(long, env = "SIDRA_ROMS", default_value = "files/ROM")]
-    roms: PathBuf,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
-enum FilterPreset {
-    Dark,
-    Default,
-    Bright,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
-enum CombinedPreset {
-    Weak,
-    Average,
-    Strong,
+    /// The System ROM directory; then `$SIDRA_ROMS`, the config's `roms`, then `files/ROM`.
+    #[arg(long, env = "SIDRA_ROMS")]
+    roms: Option<PathBuf>,
 }
 
 /// A setting for one chip (1–3), or for every chip when `chip` is `None`.
@@ -153,7 +145,10 @@ struct PerChip<T> {
 }
 
 /// `VALUE` or `CHIP=VALUE`, with `CHIP` 1–3.
-fn per_chip<T: ValueEnum>(text: &str) -> Result<PerChip<T>, String> {
+fn per_chip<T>(
+    text: &str,
+    parse: impl Fn(&str) -> Result<T, String>,
+) -> Result<PerChip<T>, String> {
     let (chip, value) = match text.split_once('=') {
         Some((chip, value)) => match chip.parse::<u8>() {
             Ok(n @ 1..=3) => (Some(n), value),
@@ -163,8 +158,29 @@ fn per_chip<T: ValueEnum>(text: &str) -> Result<PerChip<T>, String> {
     };
     Ok(PerChip {
         chip,
-        value: T::from_str(value, false)?,
+        value: parse(value)?,
     })
+}
+
+/// The preset named `text`.
+fn preset<T: Preset>(text: &str) -> Result<T, String> {
+    T::from_name(text).ok_or_else(|| {
+        let names: Vec<_> = T::ALL.iter().map(|p| p.name()).collect();
+        format!("`{text}` is not one of {}", names.join(", "))
+    })
+}
+
+/// A sample rate within the player's range.
+fn rate(text: &str) -> Result<u32, String> {
+    let range = PlayerConfig::RATES;
+    match text.parse::<u32>() {
+        Ok(rate) if range.contains(&rate) => Ok(rate),
+        _ => Err(format!(
+            "`{text}` is not a rate from {} to {} Hz",
+            range.start(),
+            range.end()
+        )),
+    }
 }
 
 /// Checks each per-chip `flag` against the tune's `chips` and returns the value for SID #1, the
@@ -289,15 +305,23 @@ impl Sid for NoSid {
 }
 
 fn main() -> ExitCode {
-    match Cli::parse().command {
+    let command = Cli::parse().command;
+    let settings = match config::load() {
+        Ok(settings) => settings,
+        Err(message) => {
+            eprintln!("sidra: {message}");
+            return ExitCode::from(2);
+        }
+    };
+    match command {
         Command::Test {
             prg,
             limit,
             cia,
             clock,
             roms,
-        } => test(&prg, limit, cia, clock, &roms),
-        Command::Render(args) => match render(&args) {
+        } => test(&prg, limit, cia, clock, &rom_dir(roms, &settings)),
+        Command::Render(args) => match render(&args, &settings) {
             Ok(code) => code,
             Err(Failure { message, code }) => {
                 eprintln!("sidra: {message}");
@@ -319,6 +343,7 @@ fn main() -> ExitCode {
                 sid_model: model.map(sid_model),
                 ..Overrides::default()
             };
+            let roms = rom_dir(roms, &settings);
             match run_dump(&tune, song, overrides, duration, vice_compat, &roms) {
                 Ok(text) => write_out(o.as_deref(), &text),
                 Err(Failure { message, code }) => {
@@ -328,6 +353,12 @@ fn main() -> ExitCode {
             }
         }
     }
+}
+
+/// The ROM directory: the flag or `$SIDRA_ROMS`, then the config, then `files/ROM`.
+fn rom_dir(flag: Option<PathBuf>, settings: &config::Settings) -> PathBuf {
+    flag.or_else(|| settings.roms.clone())
+        .unwrap_or_else(|| PathBuf::from("files/ROM"))
 }
 
 /// An error message and its exit code.
@@ -416,7 +447,7 @@ fn usage(message: String) -> Failure {
 }
 
 /// Renders the selected subtunes and writes each WAV to its output.
-fn render(args: &RenderArgs) -> Result<ExitCode, Failure> {
+fn render(args: &RenderArgs, settings: &config::Settings) -> Result<ExitCode, Failure> {
     let path = args.tune.as_path();
     let tune = SidFile::parse(&read(path).map_err(Failure::invalid)?)
         .map_err(|e| Failure::invalid(format!("{}: {e}", path.display())))?;
@@ -435,25 +466,25 @@ fn render(args: &RenderArgs) -> Result<ExitCode, Failure> {
         None => vec![tune.start_song],
     };
     let model = first_chip("model", &args.models, tune.chips.len())?;
-    first_chip("filter", &args.filters, tune.chips.len())?;
-    first_chip("combined", &args.combined, tune.chips.len())?;
-    if args
-        .filters
-        .iter()
-        .any(|p| p.value != FilterPreset::Default)
-        || args
-            .combined
-            .iter()
-            .any(|p| p.value != CombinedPreset::Average)
+    let filter = first_chip("filter", &args.filters, tune.chips.len())?.or(settings.filter);
+    let combined = first_chip("combined", &args.combined, tune.chips.len())?.or(settings.combined);
+    if args.filters.iter().any(|p| !p.value.is_fitted())
+        || args.combined.iter().any(|p| !p.value.is_fitted())
+        || filter.is_some_and(|p| !p.is_fitted())
+        || combined.is_some_and(|p| !p.is_fitted())
     {
         return Err(usage(
             "only the default filter and combined presets exist until they are fitted (M7)".into(),
         ));
     }
-    let roms = load_roms(&args.roms).map_err(Failure::invalid)?;
+    let rate = args
+        .rate
+        .or(settings.rate)
+        .unwrap_or(PlayerConfig::DEFAULT_RATE);
+    let roms = load_roms(&rom_dir(args.roms.clone(), settings)).map_err(Failure::invalid)?;
     let name = path.file_stem().unwrap_or_default().to_string_lossy();
     for &song in &songs {
-        let wav = render_song(args, &tune, roms.clone(), song, model)?;
+        let wav = render_song(args, &tune, roms.clone(), song, model, rate)?;
         let target = match (&args.o, &args.out_dir) {
             (Some(o), _) => Some(o.clone()).filter(|o| o.as_os_str() != "-"),
             (None, Some(dir)) if matches!(args.song, Some(Subtunes::All)) => {
@@ -476,10 +507,11 @@ fn render_song(
     roms: Roms,
     song: u16,
     model: Option<Model>,
+    rate: u32,
 ) -> Result<Vec<u8>, Failure> {
     let (path, mono) = (args.tune.as_path(), args.mono);
     let config = PlayerConfig {
-        rate: args.rate,
+        rate,
         overrides: Overrides {
             standard: args.clock.map(standard),
             sid_model: model.map(sid_model),
@@ -513,12 +545,12 @@ fn render_song(
     };
     let spec = hound::WavSpec {
         channels,
-        sample_rate: args.rate,
+        sample_rate: rate,
         bits_per_sample,
         sample_format,
     };
-    let frames = (args.duration * f64::from(args.rate)).round() as usize;
-    let fade = (f64::from(args.fade.unwrap_or(0)) * f64::from(args.rate) / 1000.0).round() as usize;
+    let frames = (args.duration * f64::from(rate)).round() as usize;
+    let fade = (f64::from(args.fade.unwrap_or(0)) * f64::from(rate) / 1000.0).round() as usize;
     let mut dither = Dither::new(config.seed);
     let bytes = usize::from(channels) * usize::from(bits_per_sample / 8);
     let mut wav = std::io::Cursor::new(Vec::with_capacity(44 + bytes * (frames + fade)));
