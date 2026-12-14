@@ -4,6 +4,7 @@ mod config;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use sidra_cpu::{Cpu, Regs};
@@ -13,8 +14,10 @@ use sidra_machine::session::{Hardware, LoadError, Overrides, Session};
 use sidra_machine::vic::Standard;
 use sidra_machine::vic::{Revision, Vic};
 use sidra_machine::{Chips, Config, Machine, PowerLine, Roms, Sid, TestOutcome};
-use sidra_player::{CombinedPreset, Config as PlayerConfig, Dither, FilterPreset, Player, Preset};
-use sidra_sidfile::{SidFile, SidModel};
+use sidra_player::{
+    CombinedPreset, Config as PlayerConfig, Dither, FilterPreset, Player, Preset, SongLength,
+};
+use sidra_sidfile::{SidFile, SidModel, Songlengths};
 
 /// Enough for the KERNAL's RAM test and BASIC's banner (about 2.5M cycles on PAL).
 const BOOT_LIMIT: u64 = 5_000_000;
@@ -96,9 +99,14 @@ struct RenderArgs {
     /// The 1-based subtune, or `all`; the tune's start song by default.
     #[arg(short, long, value_name = "N|all", value_parser = subtunes)]
     song: Option<Subtunes>,
-    /// Seconds of audio.
-    #[arg(long, default_value = "180", value_parser = seconds)]
-    duration: f64,
+    /// Seconds of audio; else the tune's song length table, then the Songlengths.md5 database,
+    /// then 180 with a warning.
+    #[arg(long, value_parser = length)]
+    duration: Option<Duration>,
+    /// The Songlengths.md5 database; then `$SIDRA_SONGLENGTHS`, the config's `songlengths`,
+    /// then `DOCUMENTS/Songlengths.md5` in the nearest directory above the tune that has one.
+    #[arg(long, env = "SIDRA_SONGLENGTHS", value_name = "PATH")]
+    songlengths: Option<PathBuf>,
     /// Milliseconds of linear fade-out appended after the duration; none by default.
     #[arg(long, value_name = "MS")]
     fade: Option<u32>,
@@ -272,6 +280,13 @@ fn seconds(text: &str) -> Result<f64, String> {
         Ok(s) if s.is_finite() && s >= 0.0 => Ok(s),
         _ => Err(format!("`{text}` is not a non-negative number of seconds")),
     }
+}
+
+/// A finite, non-negative number of seconds, to the nanosecond.
+fn length(text: &str) -> Result<Duration, String> {
+    seconds(text).and_then(|s| {
+        Duration::try_from_secs_f64(s).map_err(|_| format!("`{text}` seconds is too long"))
+    })
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -482,9 +497,22 @@ fn render(args: &RenderArgs, settings: &config::Settings) -> Result<ExitCode, Fa
         .or(settings.rate)
         .unwrap_or(PlayerConfig::DEFAULT_RATE);
     let roms = load_roms(&rom_dir(args.roms.clone(), settings)).map_err(Failure::invalid)?;
+    let database = songlengths(
+        args.songlengths.as_ref().or(settings.songlengths.as_ref()),
+        path,
+    )?;
     let name = path.file_stem().unwrap_or_default().to_string_lossy();
     for &song in &songs {
-        let wav = render_song(args, &tune, roms.clone(), song, model, rate)?;
+        let length = SongLength::resolve(&tune, song, args.duration, database.as_ref())
+            .length
+            .unwrap_or_else(|| {
+                eprintln!(
+                    "sidra: {} song {song}: no known length; rendering 3:00",
+                    path.display()
+                );
+                SongLength::RENDER_DEFAULT
+            });
+        let wav = render_song(args, &tune, roms.clone(), song, model, rate, length)?;
         let target = match (&args.o, &args.out_dir) {
             (Some(o), _) => Some(o.clone()).filter(|o| o.as_os_str() != "-"),
             (None, Some(dir)) if matches!(args.song, Some(Subtunes::All)) => {
@@ -500,6 +528,31 @@ fn render(args: &RenderArgs, settings: &config::Settings) -> Result<ExitCode, Fa
     Ok(ExitCode::SUCCESS)
 }
 
+/// The song length database: `named` (from the flag, environment or config), else
+/// `DOCUMENTS/Songlengths.md5` in the nearest directory above `tune` that has one. A named one
+/// must exist; either must parse.
+fn songlengths(named: Option<&PathBuf>, tune: &Path) -> Result<Option<Songlengths>, Failure> {
+    let path = match named {
+        Some(path) => path.clone(),
+        None => {
+            let tune = std::path::absolute(tune).map_err(|e| Failure::invalid(e.to_string()))?;
+            let found = tune
+                .ancestors()
+                .skip(1)
+                .map(|dir| dir.join("DOCUMENTS/Songlengths.md5"))
+                .find(|path| path.is_file());
+            match found {
+                Some(path) => path,
+                None => return Ok(None),
+            }
+        }
+    };
+    let bytes = read(&path).map_err(Failure::invalid)?;
+    Songlengths::parse(&bytes)
+        .map(Some)
+        .map_err(|e| Failure::invalid(format!("{}: {e}", path.display())))
+}
+
 /// Renders `tune`'s `song` as a WAV in memory.
 fn render_song(
     args: &RenderArgs,
@@ -508,6 +561,7 @@ fn render_song(
     song: u16,
     model: Option<Model>,
     rate: u32,
+    length: Duration,
 ) -> Result<Vec<u8>, Failure> {
     let (path, mono) = (args.tune.as_path(), args.mono);
     let config = PlayerConfig {
@@ -549,7 +603,7 @@ fn render_song(
         bits_per_sample,
         sample_format,
     };
-    let frames = (args.duration * f64::from(rate)).round() as usize;
+    let frames = usize::try_from(player.frames(length)).unwrap_or(usize::MAX);
     let fade = (f64::from(args.fade.unwrap_or(0)) * f64::from(rate) / 1000.0).round() as usize;
     let mut dither = Dither::new(config.seed);
     let bytes = usize::from(channels) * usize::from(bits_per_sample / 8);

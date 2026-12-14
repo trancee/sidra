@@ -539,3 +539,21 @@ fn the_v5_test_file_pans_its_three_sids_l_c_r_directly() {
         (PanLayout::Lcr, PanMode::Direct)
     );
 }
+
+#[test]
+#[ignore = "needs files/"]
+fn the_md5_keys_songlengths_by_the_whole_file() {
+    // Digests from the macOS `md5` tool.
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../files");
+    for (path, digest) in [
+        (
+            "v5/Devils_ReSIDence_3SID_v5_LCR.sid",
+            "b97c4c1d7ea2bc9678fcab1399cc177d",
+        ),
+        ("Cybernoid.sid", "84f79056f36c234c40de8faabb221b19"),
+    ] {
+        let tune = SidFile::parse(&std::fs::read(root.join(path)).unwrap()).unwrap();
+        let hex: String = tune.md5.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, digest, "{path}");
+    }
+}

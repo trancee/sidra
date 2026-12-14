@@ -15,6 +15,7 @@ fn render(dir: &Path, tune: &str, extra: &[&str]) -> Output {
         .arg(dir)
         .args(extra)
         .env_remove("SIDRA_ROMS")
+        .env_remove("SIDRA_SONGLENGTHS")
         .env("XDG_CONFIG_HOME", dir)
         .output()
         .unwrap()
@@ -103,12 +104,20 @@ fn an_invalid_tune_or_missing_roms_exit_with_invalid_input() {
 
 #[test]
 #[ignore = "renders 3 minutes of audio (run with --release)"]
-fn render_defaults_to_three_minutes() {
+fn an_unknown_length_renders_three_minutes_with_a_warning() {
     let dir = scratch("render-default");
     let out = dir.join("out.wav");
-    succeeded(&render(&dir, "saw.sid", &["-o", out.to_str().unwrap()]));
+    let output = render(&dir, "saw.sid", &["-o", out.to_str().unwrap()]);
+    succeeded(&output);
     let (_, samples) = wav(&std::fs::read(&out).unwrap());
     assert_eq!(samples.len(), 2 * 180 * 48_000);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        format!(
+            "sidra: {} song 1: no known length; rendering 3:00\n",
+            dir.join("saw.sid").display()
+        )
+    );
 }
 
 #[test]

@@ -717,3 +717,16 @@ fn start_page_and_page_length_give_the_driver_relocation_range() {
         }
     );
 }
+
+#[test]
+fn the_md5_is_of_the_whole_file_including_the_header_and_the_v5_song_length_table() {
+    let mut b = psid(5);
+    b[0x0E..0x10].copy_from_slice(&1u16.to_be_bytes());
+    b[0x76] = 0b100;
+    b.extend([0x00, 0x30, 0x00, 0x00]);
+
+    let tune = SidFile::parse(&b).unwrap();
+    assert_eq!(tune.payload.len(), 16);
+    assert_eq!(tune.md5, sidra_sidfile::md5(&b));
+    assert_ne!(tune.md5, sidra_sidfile::md5(&b[..b.len() - 4]));
+}

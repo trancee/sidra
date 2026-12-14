@@ -6,6 +6,12 @@
 
 extern crate alloc;
 
+mod md5;
+mod songlengths;
+
+pub use md5::md5;
+pub use songlengths::{DatabaseError, DatabaseErrorKind, Songlengths};
+
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
@@ -117,6 +123,9 @@ pub struct SidFile {
     pub payload: Vec<u8>,
     /// The v5 embedded song lengths, one per song; `None` for a malformed entry.
     pub song_lengths: Option<Vec<Option<Duration>>>,
+    /// The MD5 of the whole file, header and song-length table included: its
+    /// `Songlengths.md5` key.
+    pub md5: [u8; 16],
     /// Problems that did not stop the file from being accepted.
     pub warnings: Vec<Warning>,
     speed: u32,
@@ -454,6 +463,7 @@ impl SidFile {
             released,
             payload: data.to_vec(),
             song_lengths,
+            md5: md5(bytes),
             warnings,
             speed,
             speed_wraps: version == 1 || flags & 0b10 != 0,

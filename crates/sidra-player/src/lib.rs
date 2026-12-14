@@ -5,11 +5,13 @@
 extern crate alloc;
 
 mod dither;
+mod length;
 mod player;
 mod preset;
 mod resampler;
 
 pub use dither::Dither;
+pub use length::{LengthSource, SongLength};
 pub use player::{Config, Player};
 pub use preset::{CombinedPreset, FilterPreset, Preset};
 pub use resampler::Resampler;

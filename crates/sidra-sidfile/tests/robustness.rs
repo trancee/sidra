@@ -90,3 +90,16 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    /// S2: any bytes, or any lines after a valid header, parse or fail without panicking.
+    #[test]
+    fn songlengths_parse_never_panics(
+        bytes in proptest::collection::vec(any::<u8>(), 0..512),
+        lines in proptest::collection::vec("[0-9a-fA-F=:. ;()\\[\\]a-z-]{0,48}", 0..8),
+    ) {
+        let _ = sidra_sidfile::Songlengths::parse(&bytes);
+        let text = format!("[Database]\n{}", lines.join("\n"));
+        let _ = sidra_sidfile::Songlengths::parse(text.as_bytes());
+    }
+}
