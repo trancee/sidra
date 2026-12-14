@@ -1,7 +1,7 @@
 # Fit the envelope pipeline around gate off and attack during release
 
 Type: slice
-Status: open
+Status: resolved
 Label: needs-triage
 Milestone: M5
 Blocked by: [86-m5-envelope-pipeline.md](86-m5-envelope-pipeline.md)
