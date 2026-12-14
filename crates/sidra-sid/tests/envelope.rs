@@ -86,8 +86,8 @@ fn divider(from: u8) -> u32 {
 #[test]
 fn attack_is_linear_and_decay_is_exponential_down_to_a_frozen_zero() {
     let mut sid = gated(0x00, 0x00);
-    // Attack steps land two cycles after their match, so the first takes 11 cycles and the
-    // first decay step, back on the match, follows the last attack step after 7.
+    // Steps land two cycles after their match, so the first takes 11 cycles; through the
+    // divider (period 2 and up) they land three after, so the step from $5D takes one more.
     let attack = steps(&mut sid, 0xFF);
     assert!(
         attack
@@ -97,10 +97,10 @@ fn attack_is_linear_and_decay_is_exponential_down_to_a_frozen_zero() {
     );
     let decay = steps(&mut sid, 0xFF);
     for (&(value, cycles), from) in decay.iter().zip((1..=0xFF).rev()) {
-        let late = if from == 0xFF { 2 } else { 0 };
+        let late = u32::from(from == 0x5D);
         assert_eq!(
             (value, cycles),
-            (from - 1, 9 * divider(from) - late),
+            (from - 1, 9 * divider(from) + late),
             "from {from:#04x}"
         );
     }
@@ -119,8 +119,9 @@ fn the_exponential_divider_stays_latched_from_the_last_breakpoint() {
     sid.clock(9 * 0x60 + 2);
     assert_eq!(sid.envelope(2), 0x60);
     gate(&mut sid, false);
-    // Two cycles past the match, so the second match after it steps.
-    assert_eq!(steps(&mut sid, 1), [(0x5F, 16)]);
+    // Two cycles past the match, so the second match after it steps, three cycles late
+    // through the divider period 2 latched at $5D on the way up.
+    assert_eq!(steps(&mut sid, 1), [(0x5F, 19)]);
 }
 
 #[test]
@@ -162,14 +163,15 @@ fn the_first_cycle_after_gate_on_runs_at_the_old_rate_and_direction() {
     sid.clock(2295 + 2);
     assert_eq!(sid.envelope(2), 0xFF);
     gate(&mut sid, false);
-    sid.clock(36 - 2);
+    sid.clock(36);
     assert_eq!(sid.envelope(2), 0xFB);
-    sid.clock(8);
+    sid.clock(6);
     sid.write(V3 + AD, 0x10);
     gate(&mut sid, true);
-    sid.clock(1);
+    // The release match on the first cycle still steps down, two cycles later.
+    sid.clock(3);
     assert_eq!(sid.envelope(2), 0xFA);
-    sid.clock(31 + 2);
+    sid.clock(31);
     assert_eq!(sid.envelope(2), 0xFA);
     sid.clock(1);
     assert_eq!(sid.envelope(2), 0xFB);
@@ -181,7 +183,7 @@ fn a_short_gate_pulse_at_zero_wraps_the_counter_to_ff() {
     gate(&mut sid, true);
     sid.clock(2);
     gate(&mut sid, false);
-    sid.clock(6);
+    sid.clock(8);
     assert_eq!(sid.envelope(2), 0);
     sid.clock(1);
     assert_eq!(sid.envelope(2), 0xFF);
@@ -201,10 +203,10 @@ fn the_counter_stays_frozen_at_zero_without_a_gate() {
 fn a_release_match_in_the_two_cycles_after_gate_on_already_steps_up() {
     let mut sid = Sid::new(Model::Mos8580);
     sid.write(V3 + AD, 0xF0);
-    // Release rate $0 matches on cycle 8; gate on lands on cycle 7.
+    // Release rate $0 matches on cycle 8 and steps on cycle 10; gate on lands on cycle 7.
     sid.clock(7);
     gate(&mut sid, true);
-    sid.clock(1);
+    sid.clock(3);
     assert_eq!(sid.envelope(2), 0);
     sid.clock(1);
     assert_eq!(sid.envelope(2), 1);
@@ -254,4 +256,63 @@ fn a_gate_off_after_the_attack_match_still_steps_up() {
     assert_eq!(sid.envelope(2), 1);
     sid.clock(1);
     assert_eq!(sid.envelope(2), 2);
+}
+
+/// A step through the exponential divider lands one cycle later than one that bypasses it, so
+/// the first release step at divider period 2 takes one cycle more than two periods (fitted to
+/// VICE testprogs r46460 SID/env_test, env_test_ar_3).
+#[test]
+fn a_release_step_through_the_divider_lands_one_cycle_later_than_a_bypassed_one() {
+    let mut sid = gated(0x00, 0x60);
+    sid.clock(0x10000);
+    assert_eq!(sid.envelope(2), 0x66);
+    gate(&mut sid, false);
+    let release = steps(&mut sid, 11);
+    assert_eq!(release[8], (0x5D, 9));
+    assert_eq!(release[9], (0x5C, 19));
+    assert_eq!(release[10], (0x5B, 18));
+}
+
+/// A step through the divider takes its direction a cycle after the match, so a gate on landing
+/// on a release match at divider period 4 already counts up (fitted to VICE testprogs r46460
+/// SID/env_test, env_test_adra_1).
+#[test]
+fn a_gate_on_landing_on_a_release_match_through_the_divider_steps_up() {
+    let mut sid = gated(0x00, 0x00);
+    for level in [0xFF, 0x34] {
+        while sid.envelope(2) != level {
+            sid.clock(1);
+        }
+    }
+    gate(&mut sid, false);
+    // The step to $34 landed three cycles after its match; the next firing match is four
+    // periods of 9 later.
+    sid.clock(32);
+    gate(&mut sid, true);
+    sid.clock(3);
+    assert_eq!(sid.envelope(2), 0x34);
+    sid.clock(1);
+    assert_eq!(sid.envelope(2), 0x35);
+}
+
+/// A match while frozen at zero queues no step, so a gate on before it would have landed
+/// counts up from zero instead of wrapping to $FF (fitted to VICE testprogs r46460
+/// SID/env_test, env_test_ra_0000).
+#[test]
+fn a_gate_on_landing_on_a_match_frozen_at_zero_never_wraps_to_ff() {
+    let mut sid = gated(0x00, 0x00);
+    for level in [0xFF, 0x00] {
+        while sid.envelope(2) != level {
+            sid.clock(1);
+        }
+    }
+    gate(&mut sid, false);
+    // The step to zero landed three cycles after its match and reset the divider period to 1,
+    // so matches follow every 9 cycles from 6 cycles on; gate on lands on one.
+    sid.clock(6 + 9 * 29 - 1);
+    gate(&mut sid, true);
+    for _ in 0..12 {
+        sid.clock(1);
+        assert!(sid.envelope(2) <= 1, "{:#04x}", sid.envelope(2));
+    }
 }

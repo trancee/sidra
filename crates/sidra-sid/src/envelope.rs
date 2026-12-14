@@ -48,8 +48,9 @@ pub(crate) struct Envelope {
     gate: bool,
     /// The direction flip-flop: set by gate on, reset by gate off or the counter reaching $FF.
     up: bool,
-    /// The direction last cycle: decay and release steps, and the thaw of a frozen zero, see it
-    /// one cycle late (fitted to VICE testprogs r46460 SID/env_test, env_test_ra_ff00).
+    /// The direction last cycle: steps that bypass the exponential divider, and the thaw of a
+    /// frozen zero, see it one cycle late (fitted to VICE testprogs r46460 SID/env_test,
+    /// env_test_ra_ff00).
     up_delayed: bool,
     /// Cycles since the last gate edge, saturating, and the rate in force before it.
     since_edge: u8,
@@ -60,6 +61,9 @@ pub(crate) struct Envelope {
     frozen: bool,
     /// Cycles left before a matched attack step lands, and the direction taken at the match.
     pending_attack: Option<(u8, bool)>,
+    /// Cycles left before a matched decay or release step lands, its direction, and whether
+    /// the counter sat at the sustain level at the match.
+    pending_step: Option<(u8, bool, bool)>,
 }
 
 impl Default for Envelope {
@@ -77,13 +81,15 @@ impl Default for Envelope {
             rate: Rate::Release,
             frozen: true,
             pending_attack: None,
+            pending_step: None,
         }
     }
 }
 
 impl Envelope {
     /// Runs one φ2 cycle with the voice's control, AD and SR registers and the model's pipeline
-    /// timing (`attack_step_delay`, `gate_on_rate_hold`, `gate_off_rate_hold`).
+    /// timing (`attack_step_delay`, `divider_step_delay`, `gate_on_rate_hold`,
+    /// `gate_off_rate_hold`).
     pub(crate) fn clock(&mut self, control: u8, ad: u8, sr: u8, params: &Params) {
         let attack_delay = params.attack_step_delay.value;
         let gate = control & 1 != 0;
@@ -123,6 +129,14 @@ impl Envelope {
             Some((left, up)) => self.pending_attack = Some((left - 1, up)),
             None => {}
         }
+        match self.pending_step {
+            Some((0, up, sustained)) => {
+                self.pending_step = None;
+                self.step(up, sustained);
+            }
+            Some((left, up, sustained)) => self.pending_step = Some((left - 1, up, sustained)),
+            None => {}
+        }
 
         // The cycle after the held ones compares against the decay period but steps as attack:
         // "a single cycle at decay rate" (VICE testprogs r46460 SID/env_test readme.txt).
@@ -153,7 +167,19 @@ impl Envelope {
             self.frozen &= !self.up;
             self.step(self.up, false);
         } else {
-            self.step(up, rate == Rate::Decay && self.counter == (sr >> 4) * 0x11);
+            let sustained = rate == Rate::Decay && self.counter == (sr >> 4) * 0x11;
+            // Through the divider the step takes the direction a cycle later, after the match.
+            let (delay, up) = if self.divider_period > 1 {
+                (params.divider_step_delay.value, self.up)
+            } else {
+                (attack_delay, up)
+            };
+            match delay {
+                0 => self.step(up, sustained),
+                // A match while frozen queues nothing, so a later thaw can't wrap the counter.
+                _ if self.frozen => {}
+                _ => self.pending_step = Some((delay - 1, up, sustained)),
+            }
         }
     }
 

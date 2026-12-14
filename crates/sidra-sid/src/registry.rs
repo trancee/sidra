@@ -227,8 +227,12 @@ pub struct Params {
     pub waveform0_fade: Param<u32>,
     /// φ2 cycles the value left on the data bus survives before reading back as 0.
     pub bus_fade: Param<u32>,
-    /// φ2 cycles from a prescaler match to the attack step it triggers.
+    /// φ2 cycles from a prescaler match to a step that bypasses the exponential divider: every
+    /// attack step, and decay and release steps at divider period 1.
     pub attack_step_delay: Param<u8>,
+    /// φ2 cycles from a prescaler match to a decay or release step through the exponential
+    /// divider (period above 1).
+    pub divider_step_delay: Param<u8>,
     /// φ2 cycles from gate on during which the rate before the edge still selects the
     /// prescaler period and the step kind; the next cycle compares against the decay period.
     pub gate_on_rate_hold: Param<u8>,
@@ -261,11 +265,18 @@ const WAVEFORM0_FADE: Param<u32> = Param {
     source: "VICE testprogs SID/osc3-wave0 README: OSC3 reads $00 ~3 s after waveform 0",
 };
 
-/// Release and decay steps land on the match cycle; attack steps need two more cycles.
+/// Steps that bypass the exponential divider land two cycles after the match.
 const ATTACK_STEP_DELAY: Param<u8> = Param {
     value: 2,
     provenance: Provenance::Fitted,
-    source: "fitted to VICE testprogs r46460 SID/env_test (env_test_ra_0000, env_test_adra_2)",
+    source: "fitted to VICE testprogs r46460 SID/env_test (env_test_ra_0000, env_test_ar_2)",
+};
+
+/// The exponential divider adds a pipeline cycle to the steps it gates.
+const DIVIDER_STEP_DELAY: Param<u8> = Param {
+    value: 3,
+    provenance: Provenance::Fitted,
+    source: "fitted to VICE testprogs r46460 SID/env_test (env_test_ar_3, env_test_adra_1)",
 };
 
 const GATE_ON_RATE_HOLD: Param<u8> = Param {
@@ -275,9 +286,9 @@ const GATE_ON_RATE_HOLD: Param<u8> = Param {
 };
 
 const GATE_OFF_RATE_HOLD: Param<u8> = Param {
-    value: 1,
+    value: 2,
     provenance: Provenance::Fitted,
-    source: "fitted to VICE testprogs r46460 SID/env_test (env_test_ra_0000, env_test_adra_2)",
+    source: "fitted to VICE testprogs r46460 SID/env_test (env_test_ar_1, env_test_ar_3)",
 };
 
 /// The 6581's die filter, shared with the filter's in-crate unit tests.
@@ -454,6 +465,7 @@ pub const MOS6581: Params = Params {
         source: "VICE testprogs SID/bitfade README (delayfrq0): 6581 ~$1D00 cycles",
     },
     attack_step_delay: ATTACK_STEP_DELAY,
+    divider_step_delay: DIVIDER_STEP_DELAY,
     gate_on_rate_hold: GATE_ON_RATE_HOLD,
     gate_off_rate_hold: GATE_OFF_RATE_HOLD,
     combined: COMBINED_6581,
@@ -501,6 +513,7 @@ pub const MOS8580: Params = Params {
         source: "VICE testprogs SID/bitfade README (delayfrq0): 8580R5 ~$7A000 (another run ~$108000)",
     },
     attack_step_delay: ATTACK_STEP_DELAY,
+    divider_step_delay: DIVIDER_STEP_DELAY,
     gate_on_rate_hold: GATE_ON_RATE_HOLD,
     gate_off_rate_hold: GATE_OFF_RATE_HOLD,
     combined: COMBINED_AND_ONLY,
@@ -557,6 +570,7 @@ impl Params {
             self.waveform0_fade.entry("waveform0_fade"),
             self.bus_fade.entry("bus_fade"),
             self.attack_step_delay.entry("attack_step_delay"),
+            self.divider_step_delay.entry("divider_step_delay"),
             self.gate_on_rate_hold.entry("gate_on_rate_hold"),
             self.gate_off_rate_hold.entry("gate_off_rate_hold"),
             self.combined.saw_tri.entry("combined.saw_tri"),
