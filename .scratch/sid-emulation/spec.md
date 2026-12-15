@@ -556,7 +556,7 @@ Sources: [Crate layout](issues/09-crate-layout-and-public-api.md), [CLI UX detai
 
 `render` writes stereo WAV by default.
 
-**`play` flags:** the same as `render` minus the output options, plus `--device NAME|INDEX` (default: the config's `device`, then the system device), `--loop` and `--quiet`. `-s` takes one subtune. `play` stops at the song length; it runs until interrupted when the length is unknown. `--loop`, `--quiet`, the keys and the display arrive in issue 56.
+**`play` flags:** the same as `render` minus the output options, plus `--device NAME|INDEX` (default: the config's `device`, then the system device), `--loop` and `--quiet`. `-s` takes one subtune. `play` starts at `-s` (or the start song) and plays each subtune to its length, then the next, stopping after the last; a subtune of unknown length plays until `↓`, `q` or Ctrl-C. `--loop` repeats the subtune instead. `--duration` applies to every subtune. `--quiet` hides the display.
 
 **`devices`** lists one output device per line: a 1-based index, the name, the default config's rate and channel count, and `(default)` on the system device. For `--device`, all digits is an index; anything else must match a name exactly. An unknown name or an out-of-range index is a usage error (exit 2) pointing to `sidra devices`.
 
@@ -566,19 +566,21 @@ Sources: [Crate layout](issues/09-crate-layout-and-public-api.md), [CLI UX detai
 |---|---|
 | `q` | quit |
 | `space` | pause |
-| `↓` / `↑` | next / previous subtune |
-| `←` / `→` | seek ±10 s; seeking back restores the subtune's start snapshot and fast-forwards |
-| `1` / `2` / `3` | mute a voice on the selected chip |
+| `↓` / `↑` | next / previous subtune; `↓` on the last stops (with the loop on, wraps to the first); `↑` on the first restarts it |
+| `←` / `→` | seek ±10 s, clamped at the start; past the length acts like reaching it. Seeking back restores the subtune's start snapshot and fast-forwards; the result is bit-identical to playing on from the start |
+| `1` / `2` / `3` | toggle a voice's mute on the selected chip; mutes start from `--mute` and persist across subtunes and seeks |
 | `c` | cycle the selected chip |
-| `f` | toggle Fidelity |
+| `f` | toggle Fidelity (issue 57) |
 | `l` | toggle loop |
-| `?` | help |
+| `?` | show or hide the key list |
+
+In raw mode Ctrl-C quits like `q`. Without a terminal on stdin, `play` reads no keys and Ctrl-C keeps its default action. A key takes effect within the ring's 50 ms of queued audio. While paused, or seeking or loading a subtune, the device gets silence, and running short then (until the ring refills) is not an underrun.
 
 **Display**
 
 - A header block shows title, author, release, format and version, each chip's model and address, the clock, the current subtune out of the total, and the length with its source.
-- One live status line shows elapsed / length, Fidelity, speed as × real time, and which voices are muted.
-- `--quiet` hides both.
+- One live status line, redrawn about 10 times a second, shows elapsed / length (`m:ss.t`, `?:??` when unknown), Fidelity, speed as × real time (audio rendered per second spent rendering, seeks and loads left out), which voices are muted, and `loop`, `paused` and `seeking…` when they apply. For example: `0:12.3 / 3:15.0  Full  1.4×  muted 1.2 on SID #1  loop`.
+- Both go to stderr, only when it is a terminal; `--quiet` hides both. On exit the status line is cleared and the header stays.
 
 **`info` contents:** header fields, MD5, load range, PSID driver location, SID addresses, models and panning, and per-subtune lengths with their sources. `info` needs no ROMs: the driver page is computed from the header. It finds `Songlengths.md5` like `render` and takes no `--duration`. `--json` follows [`docs/info_json_schema.md`](../../docs/info_json_schema.md), whose `schema` field is the version.
 

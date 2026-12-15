@@ -23,6 +23,10 @@ pub struct Status {
     pub underruns: AtomicU64,
     /// Set once the producer has finished and every frame has been played.
     pub ended: AtomicBool,
+    /// While set, the device gets silence and the ring keeps its frames.
+    pub paused: AtomicBool,
+    /// Set while the producer seeks or loads, when running short is expected.
+    pub seeking: AtomicBool,
 }
 
 /// The audio callback's side of the ring.
@@ -34,6 +38,8 @@ pub struct Output {
     last: [f32; 2],
     /// Frames left in an underrun's fade-out.
     fade: u16,
+    /// Set by a seek until a callback is served in full: the ring is refilling.
+    settling: bool,
 }
 
 impl Output {
@@ -45,11 +51,16 @@ impl Output {
             status,
             last: [0.0; 2],
             fade: 0,
+            settling: false,
         }
     }
 
     /// Fills one device buffer. Never allocates, locks or blocks.
     pub fn fill<S: cpal::SizedSample + cpal::FromSample<f32>>(&mut self, out: &mut [S]) {
+        if self.status.paused.load(Ordering::Relaxed) {
+            out.fill(S::EQUILIBRIUM);
+            return;
+        }
         let mut short = false;
         for frame in out.chunks_mut(self.channels) {
             let [l, r] = if self.ring.slots() >= 2 {
@@ -75,44 +86,45 @@ impl Output {
                 [] => {}
             }
         }
-        if short {
-            if self.ring.is_abandoned() {
-                self.status.ended.store(true, Ordering::Release);
-            } else {
-                self.status.underruns.fetch_add(1, Ordering::Relaxed);
-            }
+        if self.status.seeking.load(Ordering::Relaxed) {
+            self.settling = true;
+        }
+        if !short {
+            self.settling = false;
+        } else if self.ring.is_abandoned() {
+            self.status.ended.store(true, Ordering::Release);
+        } else if !self.settling {
+            self.status.underruns.fetch_add(1, Ordering::Relaxed);
         }
     }
 }
 
-/// Renders `frames` stereo frames (forever when `None`, until `stop`) into `ring`, keeping it
-/// about `target` frames full, then drops the ring's end so the callback sees the song end.
+/// Renders stereo frames into `ring`, keeping it about `target` frames full, until `render`
+/// returns fewer frames than asked for (the end) or `stop`; then drops the ring's end so the
+/// callback sees the song end.
 pub fn produce(
-    mut render: impl FnMut(&mut [f32]),
+    mut render: impl FnMut(&mut [f32]) -> usize,
     mut ring: rtrb::Producer<f32>,
-    frames: Option<u64>,
     target: usize,
     stop: &AtomicBool,
 ) {
     let mut buffer = [0.0; 2 * CHUNK];
-    let mut left = frames;
-    while left != Some(0) && !stop.load(Ordering::Relaxed) {
+    while !stop.load(Ordering::Relaxed) {
         let queued = (ring.buffer().capacity() - ring.slots()) / 2;
-        let room = (ring.slots() / 2).min(target.saturating_sub(queued));
-        let n = left
-            .map_or(CHUNK, |left| {
-                usize::try_from(left).unwrap_or(usize::MAX).min(CHUNK)
-            })
-            .min(room);
+        let n = CHUNK
+            .min(ring.slots() / 2)
+            .min(target.saturating_sub(queued));
         if n == 0 {
             std::thread::sleep(IDLE);
             continue;
         }
-        render(&mut buffer[..2 * n]);
-        if let Ok(chunk) = ring.write_chunk_uninit(2 * n) {
-            chunk.fill_from_iter(buffer[..2 * n].iter().copied());
+        let rendered = render(&mut buffer[..2 * n]);
+        if let Ok(chunk) = ring.write_chunk_uninit(2 * rendered) {
+            chunk.fill_from_iter(buffer[..2 * rendered].iter().copied());
         }
-        left = left.map(|left| left - n as u64);
+        if rendered < n {
+            break;
+        }
     }
 }
 
@@ -246,13 +258,15 @@ pub fn stream_config(device: &cpal::Device) -> Result<cpal::SupportedStreamConfi
     Ok(ranges[i].with_sample_rate(rate))
 }
 
-/// Plays `frames` frames from `render` (until interrupted when `None`) on `device` at
-/// `config`, returning once they have all been heard; the number of underruns.
+/// Plays `render`'s frames (see [`produce`]) on `device` at `config` until they have all been
+/// heard or `tick`, called on this thread about every 10 ms, returns false; the number of
+/// underruns. `status` is shared with the device's callback.
 pub fn play(
     device: &cpal::Device,
     config: &cpal::SupportedStreamConfig,
-    render: impl FnMut(&mut [f32]) + Send + 'static,
-    frames: Option<u64>,
+    render: impl FnMut(&mut [f32]) -> usize + Send + 'static,
+    status: Arc<Status>,
+    mut tick: impl FnMut() -> bool,
 ) -> Result<u64, String> {
     use cpal::traits::{DeviceTrait, StreamTrait};
     let rate = config.sample_rate();
@@ -264,13 +278,12 @@ pub fn play(
         let stop = Arc::clone(&stop);
         std::thread::Builder::new()
             .name("sidra-emulation".into())
-            .spawn(move || produce(render, producer, frames, target, &stop))
+            .spawn(move || produce(render, producer, target, &stop))
             .map_err(|e| e.to_string())?
     };
     while consumer.slots() < 2 * target && !consumer.is_abandoned() {
         std::thread::sleep(IDLE);
     }
-    let status = Arc::new(Status::default());
     let output = Output::new(
         consumer,
         usize::from(config.channels()),
@@ -321,6 +334,9 @@ pub fn play(
             if status.ended.load(Ordering::Acquire) {
                 // Let the device play out what it was last handed.
                 std::thread::sleep(Duration::from_millis(u64::from(TARGET_MS)));
+                break Ok(());
+            }
+            if !tick() {
                 break Ok(());
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -444,6 +460,57 @@ mod tests {
     }
 
     #[test]
+    fn a_paused_device_gets_silence_and_the_ring_keeps_its_frames() {
+        let status = Arc::<Status>::default();
+        status.paused.store(true, Ordering::Relaxed);
+        let mut output = Output::new(ring(&[0.1, 0.2]), 2, Arc::clone(&status));
+        let mut out = [9.0f32; 2 * 4];
+
+        output.fill(&mut out);
+        status.paused.store(false, Ordering::Relaxed);
+        let mut resumed = [9.0f32; 2];
+        output.fill(&mut resumed);
+
+        assert_eq!(out, [0.0; 8]);
+        assert_eq!(resumed, [0.1, 0.2]);
+        assert_eq!(status.underruns.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn running_short_while_seeking_is_not_an_underrun() {
+        let status = Arc::<Status>::default();
+        status.seeking.store(true, Ordering::Relaxed);
+        let (_producer, consumer) = rtrb::RingBuffer::new(16);
+        let mut output = Output::new(consumer, 2, Arc::clone(&status));
+        let mut out = [9.0f32; 2 * 4];
+
+        output.fill(&mut out);
+
+        assert_eq!(out, [0.0; 8]);
+        assert_eq!(status.underruns.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn running_short_after_a_seek_until_the_ring_refills_is_not_an_underrun() {
+        let status = Arc::<Status>::default();
+        let (mut producer, consumer) = rtrb::RingBuffer::new(16);
+        let mut output = Output::new(consumer, 2, Arc::clone(&status));
+        let mut out = [0.0f32; 4];
+        status.seeking.store(true, Ordering::Relaxed);
+        output.fill(&mut out);
+        status.seeking.store(false, Ordering::Relaxed);
+
+        output.fill(&mut out);
+        for s in [0.1, 0.2, 0.3, 0.4] {
+            producer.push(s).unwrap();
+        }
+        output.fill(&mut out);
+        assert_eq!(status.underruns.load(Ordering::Relaxed), 0);
+        output.fill(&mut out);
+        assert_eq!(status.underruns.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
     fn filling_never_allocates_in_any_format_even_when_starved() {
         let status = Arc::<Status>::default();
         let (mut producer, consumer) = rtrb::RingBuffer::new(64);
@@ -462,14 +529,18 @@ mod tests {
         assert_eq!(status.underruns.load(Ordering::Relaxed), 1);
     }
 
-    /// A renderer whose samples count up from 0.
-    fn counting() -> impl FnMut(&mut [f32]) {
+    /// A renderer whose samples count up from 0, for `frames` frames (forever when `None`).
+    fn counting(frames: Option<u64>) -> impl FnMut(&mut [f32]) -> usize {
         let mut next = 0.0;
+        let mut left = frames.unwrap_or(u64::MAX);
         move |buffer| {
-            for sample in buffer {
+            let n = (buffer.len() / 2).min(left as usize);
+            for sample in &mut buffer[..2 * n] {
                 *sample = next;
                 next += 1.0;
             }
+            left -= n as u64;
+            n
         }
     }
 
@@ -478,9 +549,8 @@ mod tests {
         let (producer, mut consumer) = rtrb::RingBuffer::new(4096);
 
         produce(
-            counting(),
+            counting(Some(1000)),
             producer,
-            Some(1000),
             2048,
             &AtomicBool::new(false),
         );
@@ -502,13 +572,7 @@ mod tests {
             (samples, fullest)
         });
 
-        produce(
-            counting(),
-            producer,
-            Some(5000),
-            100,
-            &AtomicBool::new(false),
-        );
+        produce(counting(Some(5000)), producer, 100, &AtomicBool::new(false));
 
         let (samples, fullest) = drain.join().unwrap();
         assert!(fullest <= 2 * 100, "{fullest} samples queued");
@@ -527,7 +591,7 @@ mod tests {
             })
         };
 
-        produce(counting(), producer, None, 16, &stop);
+        produce(counting(None), producer, 16, &stop);
 
         stopper.join().unwrap();
         assert!(consumer.is_abandoned());

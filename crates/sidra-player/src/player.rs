@@ -8,6 +8,8 @@ use sidra_machine::{Config as MachineConfig, PowerLine, Roms};
 use sidra_sid::Model;
 use sidra_sidfile::{SidFile, SidModel};
 
+use alloc::vec::Vec;
+
 use crate::{Dither, SidBank};
 
 /// The player's settings.
@@ -44,6 +46,12 @@ pub struct Player {
     roms: Roms,
     config: Config,
     session: Option<Session<SidBank>>,
+    /// The session as loaded, which seeking back restores.
+    start: Option<Session<SidBank>>,
+    /// Frames rendered since the load.
+    position: u64,
+    /// The muted (chip, voice) pairs, which seeking back reapplies.
+    muted: Vec<(usize, usize)>,
     /// The loaded tune's φ2 clock in Hz.
     clock: u32,
     dither: Dither,
@@ -55,6 +63,9 @@ impl Player {
             roms,
             config,
             session: None,
+            start: None,
+            position: 0,
+            muted: Vec::new(),
             clock: PowerLine::PAL.clock_hz,
             dither: Dither::new(config.seed),
         }
@@ -85,7 +96,10 @@ impl Player {
             .machine_mut()
             .sid_mut()
             .start_audio(clock, self.config.rate);
+        self.start = Some(session.clone());
         self.session = Some(session);
+        self.position = 0;
+        self.muted.clear();
         self.clock = clock;
         self.dither = Dither::new(self.config.seed);
         Ok(())
@@ -97,6 +111,7 @@ impl Player {
         let frames = out.len() / 2;
         let Some(session) = &mut self.session else {
             out.fill(0.0);
+            self.position += frames as u64;
             return frames;
         };
         let rate = u64::from(self.config.rate);
@@ -112,6 +127,7 @@ impl Player {
                 machine.run((missing * clock).div_ceil(rate));
             }
         }
+        self.position += frames as u64;
         frames
     }
 
@@ -127,11 +143,40 @@ impl Player {
     }
 
     pub fn set_muted(&mut self, chip: usize, voice: usize, muted: bool) {
+        self.muted.retain(|&pair| pair != (chip, voice));
+        if muted {
+            self.muted.push((chip, voice));
+        }
         if let Some(session) = &mut self.session {
             session
                 .machine_mut()
                 .sid_mut()
                 .set_muted(chip, voice, muted);
+        }
+    }
+
+    /// Frames rendered since the tune was loaded.
+    pub fn position(&self) -> u64 {
+        self.position
+    }
+
+    /// Moves to `frame` frames after the load, exactly where playing from the load would be:
+    /// back by restoring the loaded session, then forward by rendering and discarding. Mutes
+    /// carry over; the 16-bit dither does not rewind.
+    pub fn seek(&mut self, frame: u64) {
+        if frame < self.position
+            && let (Some(session), Some(start)) = (&mut self.session, &self.start)
+        {
+            *session = start.clone();
+            for &(chip, voice) in &self.muted {
+                session.machine_mut().sid_mut().set_muted(chip, voice, true);
+            }
+            self.position = 0;
+        }
+        let mut discard = [0.0; 2 * 256];
+        while self.position < frame {
+            let n = (frame - self.position).min(256) as usize;
+            self.render(&mut discard[..2 * n]);
         }
     }
 
