@@ -18,6 +18,8 @@ pub struct Settings {
     pub roms: Option<PathBuf>,
     /// The Songlengths.md5 database.
     pub songlengths: Option<PathBuf>,
+    /// The output device's name or 1-based index.
+    pub device: Option<String>,
     /// The sample rate in Hz.
     pub rate: Option<u32>,
     /// Every chip's filter preset.
@@ -84,6 +86,7 @@ fn parse(bytes: &[u8], dir: &Path, home: Option<&Path>) -> Result<Settings, Stri
             "songlengths" => {
                 settings.songlengths = Some(resolve(&string(&key, value)?, dir, home)?);
             }
+            "device" => settings.device = Some(device(value)?),
             "rate" => settings.rate = Some(rate(value)?),
             "filter" => settings.filter = Some(preset(&key, value)?),
             "combined" => settings.combined = Some(preset(&key, value)?),
@@ -97,6 +100,14 @@ fn string(key: &str, value: Value) -> Result<String, String> {
     match value {
         Value::String(s) => Ok(s),
         _ => Err(format!("`{key}` must be a string")),
+    }
+}
+
+fn device(value: Value) -> Result<String, String> {
+    match value {
+        Value::String(name) => Ok(name),
+        Value::Integer(n) if n >= 1 => Ok(n.to_string()),
+        _ => Err("`device` must be a device name or a number from 1".into()),
     }
 }
 
