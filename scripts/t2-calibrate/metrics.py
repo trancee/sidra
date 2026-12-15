@@ -150,9 +150,9 @@ def fit_pair(args):
     return args, fit_warp(load(f"{prefix}-residfp-mix.wav"), load(path))
 
 
-def compare(prefix, test_engine, fit, test_suffix="", voices=0, prior=None, test_prefix=None):
+def compare(prefix, test_engine, fit, test_suffix="", voices=0, prior=None, test_prefix=None, ref_engine="residfp"):
     test_prefix = test_prefix or prefix
-    ref = load(f"{prefix}-residfp-mix.wav")
+    ref = load(f"{prefix}-{ref_engine}-mix.wav")
     test = load(f"{test_prefix}-{test_engine}-mix{test_suffix}.wav")
     w = fit if fit[2] else fit_warp(ref, test, prior)
     r, t = align(ref, test, w)
@@ -258,12 +258,17 @@ def sidra_fit(args):
 def sidra_row(args):
     prefix, test_prefix, sids, fit, prior = args
     tune, n = re.match(r"(.+)-(\d+)$", os.path.basename(prefix)).groups()
-    return {"tune": tune, "subtune": int(n), **compare(prefix, "sidra", fit, voices=3 * sids, prior=prior, test_prefix=test_prefix)}
+    row = {"tune": tune, "subtune": int(n), **compare(prefix, "sidra", fit, voices=3 * sids, prior=prior, test_prefix=test_prefix)}
+    # sidra's PSID driver follows vsid's timing (spec §3.7), which sidplayfp's doesn't; both clocks are exact, so no drift.
+    vice = compare(prefix, "sidra", (0.0, 0.0, False), prior=0.0, test_prefix=test_prefix, ref_engine="vice")
+    row.update({"vice_lag": vice["lag"], "vice_snr_db": vice["snr_db"], "vice_lsd_db": vice["lsd_db"]})
+    return row
 
 
 def sidra_main(test_dir, out):
     """`--sidra DIR --out CSV`: sidra's mono renders `DIR/<tune>-<n>-sidra-{mix,v<k>}.wav` against the reSIDfp
-    references, one metrics row per subtune for `cargo xtask verify t2` to gate (spec §4.3)."""
+    references, plus the mix against the VICE vsid one (`vice_*`), one metrics row per subtune for
+    `cargo xtask verify t2` to gate (spec §4.3)."""
     corpus = {r["tune"]: r for r in csv.DictReader(open(os.path.join(ROOT, ".cache", "t2", "corpus.csv")))}
     tests = sorted(glob.glob(os.path.join(test_dir, "*-sidra-mix.wav")))
     pairs = [(os.path.join(RENDER, os.path.basename(t)[: -len("-sidra-mix.wav")]), t[: -len("-sidra-mix.wav")]) for t in tests]

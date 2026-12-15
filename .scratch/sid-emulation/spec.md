@@ -657,7 +657,7 @@ T0–T2 are mandatory gates. T3 is out of scope (§1.3).
     See [Bundled CPU test suites](issues/27-bundled-cpu-test-suites.md) (with its amendment) and [Spec review gaps](issues/25-spec-review-gaps.md).
   - T1 is the authority for the open host-timing details: the CIA pipeline, the ANE/LXA constant and the `$01` latency (§3.1–3.3).
   - The 167 SID exitcode tests check OSC3/ENV3 against tables from the VICE testprogs. Values taken from them are tagged `documented` and cite the testprog README and its revision. They are not real-chip evidence under U9. See [Spec consistency follow-ups](issues/26-spec-consistency-follow-ups.md).
-- **T2 (audio against reSIDfp):** our render against the pinned reSIDfp render, gated per subtune against the reSID-vs-reSIDfp spread (§4.3).
+- **T2 (audio against reSIDfp):** our render against the pinned reSIDfp render, or the VICE vsid mix where it agrees better (driver timing, §4.3), gated per subtune against the reSID-vs-reSIDfp spread (§4.3).
   - Only one preset per model is gated: the 6581 pinned preset and the 8580 defaults. Chip variance is never gated.
   - Multi-SID tunes compare mono mixdowns.
 
@@ -667,7 +667,7 @@ Sources: [Calibrating T2 audio tolerances](issues/13-calibrating-t2-audio-tolera
 
 | Oracle | Version / source | Used for |
 |---|---|---|
-| VICE | 3.10 (headless, reSID only), built from a SHA-256-pinned source tarball into `.tools/vice-3.10/` | T0 dumps (`-sounddev dump`), T1 reference behavior |
+| VICE | 3.10 (headless, reSID only), built from a SHA-256-pinned source tarball into `.tools/vice-3.10/` | T0 dumps (`-sounddev dump`), T1 reference behavior, T2 driver-timing mix renders (`render-vice.sh`) |
 | sidplayfp | 2.16.2, built from a SHA-256-pinned tarball into `.tools/sidplayfp-2.16.2/` | T2 renders |
 | libsidplayfp | 2.16.1 (same build) | T2 renders, fit harness |
 | VICE testprogs | SVN `svn.code.sf.net/p/vice-emu/code/testprogs`, pinned revision 46460; only the subset the gates use (`CPU`, `CIA`, `interrupts`, `SID`, `vsid`, `testbench/x64sc-testlist.txt`, `testbench/vsid-testlist.txt`, about 19 MB) is exported into `.cache/vice-testprogs-r46460/` and pinned by a tree hash: the SHA-256 of the sorted `shasum -a 256` manifest (svn exports are not byte-reproducible as tarballs) | T1 |
@@ -739,6 +739,8 @@ Both the relative and the absolute envelope gates use `env_act_*`. See [Spec rev
 **Exclusions:** degenerate subtunes are excluded from every T2 gate. See [Spec review gaps](issues/25-spec-review-gaps.md).
 
 **Harness:** `cargo xtask verify t2` renders the mix and the solo voice stems (other voices `--mute`d) with sidra at `--clock pal` (the references' `-vpf`), scores them with `scripts/t2-calibrate/metrics.py --sidra`, and applies the gates above to the non-degenerate PSID rows of `spread-6581.csv`. Failures tracked by an open issue are listed in `verification/t2-known.toml`. A listed failure passes; a listed entry that passes fails the gate. Tunes the reference cannot judge are listed there as `[[excluded]]` with their reason; they are neither rendered nor judged, nor counted in the medians. sidra's player output has the polarity of sidplayfp's renders: a rising saw ramps up.
+
+**Driver timing:** both spread references come from sidplayfp, whose PSID driver calls play several milliseconds away from `vsid`'s, which sidra follows (§3.7, T0). Since the accumulators run freely across note changes, that offset alone makes some subtunes uncorrelated with reSIDfp (SNR ≈ 0) while matching `vsid`. sidra's mix is therefore also scored against the VICE vsid mix (`render-vice.sh`, required). Per subtune, SNR and LSD both come from whichever reference gives the higher SNR, and the gate line names it (`(reSIDfp)` or `(vsid)`); the medians use the same values. The envelope gates stay on the reSIDfp stems, because `vsid` renders no stems. See [PSID driver timing in T2](../sidra-impl/issues/99-m5-psid-driver-timing.md).
 
 **Self-regression** against reSIDfp: SNR ≥ 40 dB and LSD ≤ 0.6 dB (ticket 24, superseding ticket 13's 45 dB / 0.3 dB).
 

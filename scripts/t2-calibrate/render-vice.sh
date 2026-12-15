@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Optional: renders the corpus.py subtunes with the pinned VICE 3.10 vsid (.tools/vice-3.10 from `cargo xtask oracles`; reSID, engine/model 256 = 6581 or
+# Renders the corpus.py subtunes with the pinned VICE 3.10 vsid (.tools/vice-3.10 from `cargo xtask oracles`; reSID, engine/model 256 = 6581 or
 # 257 = 8580 from the tune header) to .cache/t2/render/<tune>-<n>-vice-mix.wav. vsid's WAV playback device
 # only produces data at real-time speed (-warp yields an empty file), so this takes ~60 s per batch of $JOBS
 # subtunes (~15 min for the full corpus with 14 cores). Multi-SID output is vsid's own mono mix.
+# `cargo xtask verify t2` runs it for missing renders: sidra follows vsid's PSID driver timing (spec §4.3).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/.cache/t2/render"

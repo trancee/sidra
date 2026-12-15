@@ -14,10 +14,6 @@
 # in the medians: T2's reference cannot judge them.
 
 [[known]]
-median = "snr_db"
-issue = "87-90"
-
-[[known]]
 median = "lsd_db"
 issue = "87-90"
 
@@ -128,22 +124,12 @@ issue = "87-90"
 
 [[known]]
 tune = "Green_Beret"
-subtune = 4
-issue = "87-90"
-
-[[known]]
-tune = "Green_Beret"
 subtune = 5
 issue = "87-90"
 
 [[known]]
 tune = "Green_Beret"
 subtune = 6
-issue = "87-90"
-
-[[known]]
-tune = "Green_Beret"
-subtune = 7
 issue = "87-90"
 
 [[known]]
@@ -233,11 +219,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Last_Ninja"
-subtune = 3
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja"
 subtune = 4
 issue = "87-90"
 
@@ -267,11 +248,6 @@ subtune = 10
 issue = "87-90"
 
 [[known]]
-tune = "Last_Ninja"
-subtune = 11
-issue = "87-90"
-
-[[known]]
 tune = "Last_Ninja_2"
 subtune = 1
 issue = "87-90"
@@ -279,11 +255,6 @@ issue = "87-90"
 [[known]]
 tune = "Last_Ninja_2"
 subtune = 2
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja_2"
-subtune = 3
 issue = "87-90"
 
 [[known]]
@@ -304,11 +275,6 @@ issue = "87-90"
 [[known]]
 tune = "Last_Ninja_2"
 subtune = 7
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja_2"
-subtune = 8
 issue = "87-90"
 
 [[known]]
@@ -408,11 +374,6 @@ issue = "98"
 
 [[known]]
 tune = "Platoon"
-subtune = 1
-issue = "87-90"
-
-[[known]]
-tune = "Platoon"
 subtune = 2
 issue = "87-90"
 
@@ -438,27 +399,12 @@ issue = "87-90"
 
 [[known]]
 tune = "Platoon"
-subtune = 7
-issue = "87-90"
-
-[[known]]
-tune = "Platoon"
-subtune = 8
-issue = "87-90"
-
-[[known]]
-tune = "Platoon"
 subtune = 9
 issue = "87-90"
 
 [[known]]
 tune = "Rambo_First_Blood_Part_II"
 subtune = 1
-issue = "87-90"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II"
-subtune = 2
 issue = "87-90"
 
 [[known]]
@@ -473,22 +419,12 @@ issue = "87-90"
 
 [[known]]
 tune = "Rambo_First_Blood_Part_II"
-subtune = 7
-issue = "87-90"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II"
 subtune = 8
 issue = "87-90"
 
 [[known]]
 tune = "Rambo_First_Blood_Part_II"
 subtune = 9
-issue = "87-90"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II"
-subtune = 10
 issue = "87-90"
 
 [[known]]
