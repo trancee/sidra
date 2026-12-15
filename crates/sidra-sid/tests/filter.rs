@@ -289,3 +289,29 @@ fn the_6581_low_pass_dc_level_is_independent_of_the_cutoff() {
 
     assert!((low - high).abs() < 1e-3, "{low} {high}");
 }
+
+/// With every voice and EXT IN filtered, the silent voices' DC still leaves the 6581 filter
+/// passing a saw rather than latching its integrators at the rails (issue 98).
+#[test]
+fn the_6581_filter_passes_a_saw_with_every_voice_and_ext_in_filtered() {
+    let mut sid = Sid::new(Model::Mos6581);
+    sid.write(MODE_VOL, LP | 0x0F);
+    sid.write(RES_FILT, 0xF7);
+    sid.write(FC_HI, 0x96);
+    sid.clock(RATE as u32);
+    sid.write(FREQ_HI, 0x10);
+    sid.write(SR, 0xF0);
+    sid.write(CONTROL, 0x21);
+    sid.clock(RATE as u32 / 2);
+
+    let out: Vec<f64> = (0..SEGMENT * 8)
+        .map(|_| {
+            sid.clock(1);
+            f64::from(sid.output())
+        })
+        .collect();
+
+    let mean = out.iter().sum::<f64>() / out.len() as f64;
+    let variance = out.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / out.len() as f64;
+    assert!(variance > 1e-6, "{variance}");
+}
