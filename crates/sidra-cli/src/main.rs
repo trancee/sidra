@@ -1,8 +1,12 @@
 //! Native command-line player and renderer.
 
 mod config;
+mod display;
 mod info;
+mod jukebox;
+mod keys;
 mod realtime;
+mod terminal;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -116,6 +120,12 @@ struct PlayArgs {
     /// `device`, else the system's default.
     #[arg(long, value_name = "NAME|INDEX")]
     device: Option<String>,
+    /// Repeat the subtune instead of moving on to the next.
+    #[arg(long = "loop")]
+    looping: bool,
+    /// Show no header or status line.
+    #[arg(long)]
+    quiet: bool,
     #[command(flatten)]
     sound: Sound,
 }
@@ -600,8 +610,14 @@ fn render(args: &RenderArgs, settings: &config::Settings) -> Result<ExitCode, Fa
     Ok(ExitCode::SUCCESS)
 }
 
-/// Plays the subtune on the chosen device until its length (or an interrupt).
+/// Plays the subtunes from the chosen one to the last (or one forever with `--loop`) on the
+/// chosen device, with the keys and display of spec §3.14 on a terminal.
 fn play(args: &PlayArgs, settings: &config::Settings) -> Result<ExitCode, Failure> {
+    use std::io::IsTerminal;
+    use std::sync::atomic::Ordering::Relaxed;
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::time::Instant;
+
     let path = args.tune.as_path();
     let tune = SidFile::parse(&read(path).map_err(Failure::invalid)?)
         .map_err(|e| Failure::invalid(format!("{}: {e}", path.display())))?;
@@ -613,6 +629,7 @@ fn play(args: &PlayArgs, settings: &config::Settings) -> Result<ExitCode, Failur
         )));
     }
     let model = chip_model(&args.sound, &tune, settings)?;
+    let muted = mutes(&args.sound, &tune)?;
     let roms = load_roms(&rom_dir(args.sound.roms.clone(), settings)).map_err(Failure::invalid)?;
     let database = songlengths(
         args.sound
@@ -621,7 +638,6 @@ fn play(args: &PlayArgs, settings: &config::Settings) -> Result<ExitCode, Failur
             .or(settings.songlengths.as_ref()),
         path,
     )?;
-    let length = SongLength::resolve(&tune, song, args.sound.duration, database.as_ref()).length;
     let runtime = |message| Failure { message, code: 1 };
     let (handles, devices) = realtime::devices().map_err(runtime)?;
     let wanted = args.device.as_deref().or(settings.device.as_deref());
@@ -633,24 +649,219 @@ fn play(args: &PlayArgs, settings: &config::Settings) -> Result<ExitCode, Failur
         }
     })?];
     let config = realtime::stream_config(device).map_err(runtime)?;
-    let mut player = player(
-        path,
-        &tune,
-        &args.sound,
-        roms,
-        song,
-        model,
-        config.sample_rate(),
-    )?;
-    let frames = length.map(|length| player.frames(length));
-    let render = move |buffer: &mut [f32]| {
-        player.render(buffer);
+    let rate = config.sample_rate();
+    let status = Arc::new(realtime::Status::default());
+    let player = Player::new(roms, player_config(&args.sound, model, rate));
+    let hardware = Hardware::for_tune(&tune, player_config(&args.sound, model, rate).overrides);
+    let loaded = Loaded {
+        player,
+        tune: tune.clone(),
+        duration: args.sound.duration,
+        database: database.clone(),
+        status: Arc::clone(&status),
     };
-    let underruns = realtime::play(device, &config, render, frames).map_err(runtime)?;
+    let mut jukebox = jukebox::Jukebox::new(loaded, tune.songs, song, rate, args.looping, &muted)
+        .map_err(|e| load_failure(path, e))?;
+
+    let now = Arc::new(Now::default());
+    let failure = Arc::new(Mutex::new(None));
+    let (commands, received) = mpsc::channel();
+    let chips = tune.chips.len();
+    let render = {
+        let now = Arc::clone(&now);
+        let failure = Arc::clone(&failure);
+        let (mut busy, mut frames) = (Duration::ZERO, 0u64);
+        move |buffer: &mut [f32]| {
+            let mut rendered = Ok(());
+            while let Ok(command) = received.try_recv() {
+                rendered = rendered.and_then(|()| jukebox.apply(command));
+            }
+            // Speed is playing's: seeks and loads in between are left out.
+            let started = Instant::now();
+            let song = jukebox.song();
+            let rendered = rendered.and_then(|()| jukebox.render(buffer));
+            if jukebox.song() == song {
+                busy += started.elapsed();
+                frames += (buffer.len() / 2) as u64;
+            }
+            if busy >= Duration::from_millis(500) {
+                let speed = frames as f32 / rate as f32 / busy.as_secs_f32();
+                now.speed.store(speed.to_bits(), Relaxed);
+                (busy, frames) = (Duration::ZERO, 0);
+            }
+            now.song.store(jukebox.song(), Relaxed);
+            now.position.store(jukebox.position(), Relaxed);
+            let muted = (0..3 * chips)
+                .filter(|&n| jukebox.is_muted(n / 3, n % 3))
+                .fold(0, |bits, n| bits | 1 << n);
+            now.muted.store(muted, Relaxed);
+            rendered.unwrap_or_else(|message| {
+                if let Ok(mut failure) = failure.lock() {
+                    failure.get_or_insert(message.to_string());
+                }
+                0
+            })
+        }
+    };
+
+    let raw = if std::io::stdin().is_terminal() {
+        Some(terminal::Raw::enter().map_err(|e| runtime(e.to_string()))?)
+    } else {
+        None
+    };
+    let shown = display::shown(args.quiet, std::io::stderr().is_terminal());
+    let header = display::Header {
+        title: tune.name.clone(),
+        author: tune.author.clone(),
+        released: tune.released.clone(),
+        format: format!(
+            "{} v{}",
+            match tune.format {
+                sidra_sidfile::Format::Psid => "PSID",
+                sidra_sidfile::Format::Rsid => "RSID",
+            },
+            tune.version
+        ),
+        chips: tune
+            .chips
+            .iter()
+            .enumerate()
+            .map(|(n, chip)| {
+                let model = if n == 0 {
+                    hardware.sid_model
+                } else {
+                    chip.model
+                };
+                let model = match model {
+                    SidModel::Mos8580 => "8580",
+                    _ => "6581",
+                };
+                (model, chip.address)
+            })
+            .collect(),
+        clock: match hardware.standard {
+            Standard::Pal => "PAL",
+            Standard::Ntsc => "NTSC",
+        },
+        songs: tune.songs,
+    };
+    let lengths: Vec<SongLength> = (1..=tune.songs)
+        .map(|song| SongLength::resolve(&tune, song, args.sound.duration, database.as_ref()))
+        .collect();
+    let block_text = |deck: &keys::Deck, with_status: bool| {
+        let song = now.song.load(Relaxed).max(1);
+        let length = &lengths[usize::from(song) - 1];
+        let mut text = display::header(&header, song, length.length, length.source);
+        if with_status {
+            let muted = now.muted.load(Relaxed);
+            text.push_str(&display::status(&display::Status {
+                elapsed: Duration::from_secs_f64(
+                    now.position.load(Relaxed) as f64 / f64::from(rate),
+                ),
+                length: length.length,
+                speed: f32::from_bits(now.speed.load(Relaxed)),
+                muted: (0..chips)
+                    .map(|chip| std::array::from_fn(|voice| muted & 1 << (3 * chip + voice) != 0))
+                    .collect(),
+                looping: deck.looping,
+                paused: deck.paused,
+                seeking: status.seeking.load(Relaxed),
+            }));
+            if deck.help {
+                text.push('\n');
+                text.push_str(display::HELP);
+            }
+        }
+        text
+    };
+    let mut deck = keys::Deck::new(chips, args.looping);
+    let mut block = terminal::Block::default();
+    let mut drawn = Instant::now() - Duration::from_secs(1);
+    let tick = || {
+        if let Some(raw) = &raw {
+            for key in raw.keys() {
+                match deck.press(key) {
+                    Some(keys::Command::Quit) => return false,
+                    Some(command) => {
+                        let _ = commands.send(command);
+                    }
+                    None => {}
+                }
+            }
+            status.paused.store(deck.paused, Relaxed);
+        }
+        if shown && drawn.elapsed() >= Duration::from_millis(100) {
+            let _ = block.draw(&block_text(&deck, true));
+            drawn = Instant::now();
+        }
+        true
+    };
+    let played = realtime::play(device, &config, render, Arc::clone(&status), tick);
+    if shown {
+        let _ = block.draw(&block_text(&deck, false));
+        eprint!("\r\n");
+    }
+    drop(raw);
+    let underruns = played.map_err(runtime)?;
+    if let Some(message) = failure.lock().ok().and_then(|mut f| f.take()) {
+        return Err(runtime(message));
+    }
     if underruns > 0 {
         eprintln!("sidra: {underruns} audio underruns; the emulation fell behind the device");
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// What the emulation thread publishes for the display.
+#[derive(Default)]
+struct Now {
+    song: std::sync::atomic::AtomicU16,
+    position: std::sync::atomic::AtomicU64,
+    /// Bit `3 * chip + voice` is set for each muted voice.
+    muted: std::sync::atomic::AtomicU16,
+    /// The latest speed as an `f32`'s bits.
+    speed: std::sync::atomic::AtomicU32,
+}
+
+/// The jukebox's tune: a player over the tune's subtunes and their lengths, flagging loads and
+/// seeks to the audio callback.
+struct Loaded {
+    player: Player,
+    tune: SidFile,
+    duration: Option<Duration>,
+    database: Option<Songlengths>,
+    status: std::sync::Arc<realtime::Status>,
+}
+
+impl Loaded {
+    fn seeking<T>(&mut self, work: impl FnOnce(&mut Player, &SidFile) -> T) -> T {
+        use std::sync::atomic::Ordering::Relaxed;
+        self.status.seeking.store(true, Relaxed);
+        let result = work(&mut self.player, &self.tune);
+        self.status.seeking.store(false, Relaxed);
+        result
+    }
+}
+
+impl jukebox::Tune for Loaded {
+    type Error = LoadError;
+    fn load(&mut self, song: u16) -> Result<Option<u64>, LoadError> {
+        self.seeking(|player, tune| player.load(tune, song))?;
+        let length = SongLength::resolve(&self.tune, song, self.duration, self.database.as_ref());
+        Ok(length.length.map(|length| self.player.frames(length)))
+    }
+    fn render(&mut self, out: &mut [f32]) {
+        self.player.render(out);
+    }
+    fn position(&self) -> u64 {
+        self.player.position()
+    }
+    fn seek(&mut self, frame: u64) {
+        self.seeking(|player, _| player.seek(frame));
+    }
+    fn set_muted(&mut self, chip: usize, voice: usize, muted: bool) {
+        self.player.set_muted(chip, voice, muted);
+    }
 }
 
 /// The song length database: `named` (from the flag, environment or config), else
@@ -699,6 +910,47 @@ fn chip_model(
     Ok(model)
 }
 
+/// The player config for `sound` at `rate`, with the SID `model` override.
+fn player_config(sound: &Sound, model: Option<Model>, rate: u32) -> PlayerConfig {
+    PlayerConfig {
+        rate,
+        overrides: Overrides {
+            standard: sound.clock.map(standard),
+            sid_model: model.map(sid_model),
+            ..Overrides::default()
+        },
+        ..PlayerConfig::default()
+    }
+}
+
+/// `sound`'s muted voices as (chip, voice) pairs, each checked against `tune`'s chips.
+fn mutes(sound: &Sound, tune: &SidFile) -> Result<Vec<(usize, usize)>, Failure> {
+    let voices = 3 * tune.chips.len();
+    sound
+        .mute
+        .iter()
+        .map(|&n| {
+            if (1..=voices).contains(&n) {
+                Ok(((n - 1) / 3, (n - 1) % 3))
+            } else {
+                Err(usage(format!("--mute {n}: the tune has voices 1–{voices}")))
+            }
+        })
+        .collect()
+}
+
+/// Why `path`'s tune did not load: invalid input when its driver does not fit, else a runtime
+/// failure.
+fn load_failure(path: &Path, e: LoadError) -> Failure {
+    match e {
+        LoadError::Driver(_) => Failure::invalid(format!("{}: {e}", path.display())),
+        _ => Failure {
+            message: e.to_string(),
+            code: 1,
+        },
+    }
+}
+
 /// A player at `rate` with `tune`'s `song` loaded and `sound`'s voices muted.
 fn player(
     path: &Path,
@@ -709,29 +961,11 @@ fn player(
     model: Option<Model>,
     rate: u32,
 ) -> Result<Player, Failure> {
-    let config = PlayerConfig {
-        rate,
-        overrides: Overrides {
-            standard: sound.clock.map(standard),
-            sid_model: model.map(sid_model),
-            ..Overrides::default()
-        },
-        ..PlayerConfig::default()
-    };
-    let mut player = Player::new(roms, config);
-    player.load(tune, song).map_err(|e| match e {
-        LoadError::Driver(_) => Failure::invalid(format!("{}: {e}", path.display())),
-        _ => Failure {
-            message: e.to_string(),
-            code: 1,
-        },
-    })?;
-    let voices = 3 * tune.chips.len();
-    for &n in &sound.mute {
-        if !(1..=voices).contains(&n) {
-            return Err(usage(format!("--mute {n}: the tune has voices 1–{voices}")));
-        }
-        player.set_muted((n - 1) / 3, (n - 1) % 3, true);
+    let muted = mutes(sound, tune)?;
+    let mut player = Player::new(roms, player_config(sound, model, rate));
+    player.load(tune, song).map_err(|e| load_failure(path, e))?;
+    for (chip, voice) in muted {
+        player.set_muted(chip, voice, true);
     }
     Ok(player)
 }
