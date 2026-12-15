@@ -203,6 +203,8 @@ fn a_config_that_is_malformed_unknown_or_out_of_range_is_a_usage_error_naming_fi
         (b"version = 1\nroms = 5\n", "roms"),
         (b"version = 1\nfilter = 'muddy'\n", "filter"),
         (b"version = 1\ncombined = 1\n", "combined"),
+        (b"version = 1\ndevice = 0\n", "device"),
+        (b"version = 1\ndevice = true\n", "device"),
         (b"version = 1\n# \xFF\n", "UTF-8"),
         (&oversized, "64 KiB"),
     ];
@@ -219,6 +221,15 @@ fn a_config_that_is_malformed_unknown_or_out_of_range_is_a_usage_error_naming_fi
             "{text:?}: {stderr}"
         );
         assert!(stderr.contains(key), "{text:?}: {stderr}");
+    }
+    for text in [
+        "version = 1\ndevice = 'Speakers'\n",
+        "version = 1\ndevice = 2\n",
+    ] {
+        std::fs::write(&path, text).unwrap();
+        let roms = ["--roms", dir.to_str().unwrap()];
+        let output = render(&dir, &roms, &[("XDG_CONFIG_HOME", &dir.join("xdg"))]);
+        assert_eq!(output.status.code(), Some(0), "{text:?}");
     }
     let mut largest = b"version = 1\n".to_vec();
     largest.resize(64 * 1024, b'\n');

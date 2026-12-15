@@ -2,6 +2,7 @@
 
 mod config;
 mod info;
+mod realtime;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -67,6 +68,10 @@ enum Command {
         #[arg(long, env = "SIDRA_ROMS")]
         roms: Option<PathBuf>,
     },
+    /// Play a tune on an audio device, to its song length (until interrupted when unknown).
+    Play(PlayArgs),
+    /// List the audio output devices `play --device` can name.
+    Devices,
     /// Render a tune to a stereo WAV.
     Render(RenderArgs),
     /// Write a tune's SID-write stream: `sidra-dump 1`, then `<cycle> <chip> <register>
@@ -101,6 +106,21 @@ enum Command {
 }
 
 #[derive(clap::Args)]
+struct PlayArgs {
+    /// The PSID file.
+    tune: PathBuf,
+    /// The 1-based subtune; the tune's start song by default.
+    #[arg(short, long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
+    song: Option<u16>,
+    /// The output device: its number or exact name from `sidra devices`; the config's
+    /// `device`, else the system's default.
+    #[arg(long, value_name = "NAME|INDEX")]
+    device: Option<String>,
+    #[command(flatten)]
+    sound: Sound,
+}
+
+#[derive(clap::Args)]
 struct RenderArgs {
     /// The PSID file.
     tune: PathBuf,
@@ -113,14 +133,6 @@ struct RenderArgs {
     /// The 1-based subtune, or `all`; the tune's start song by default.
     #[arg(short, long, value_name = "N|all", value_parser = subtunes)]
     song: Option<Subtunes>,
-    /// Seconds of audio; else the tune's song length table, then the Songlengths.md5 database,
-    /// then 180 with a warning.
-    #[arg(long, value_parser = length)]
-    duration: Option<Duration>,
-    /// The Songlengths.md5 database; then `$SIDRA_SONGLENGTHS`, the config's `songlengths`,
-    /// then `DOCUMENTS/Songlengths.md5` in the nearest directory above the tune that has one.
-    #[arg(long, env = "SIDRA_SONGLENGTHS", value_name = "PATH")]
-    songlengths: Option<PathBuf>,
     /// Milliseconds of linear fade-out appended after the duration; none by default.
     #[arg(long, value_name = "MS")]
     fade: Option<u32>,
@@ -131,6 +143,24 @@ struct RenderArgs {
     /// The sample format; s16 is TPDF-dithered.
     #[arg(long, value_enum, default_value_t = Format::S16)]
     format: Format,
+    /// Mix down to one channel, (L+R)/2.
+    #[arg(long)]
+    mono: bool,
+    #[command(flatten)]
+    sound: Sound,
+}
+
+/// The flags `render` and `play` share: what to play and how the machine sounds.
+#[derive(clap::Args)]
+struct Sound {
+    /// Seconds to play; else the tune's song length table, then the Songlengths.md5 database,
+    /// then 180 with a warning (`play`: until interrupted).
+    #[arg(long, value_parser = length)]
+    duration: Option<Duration>,
+    /// The Songlengths.md5 database; then `$SIDRA_SONGLENGTHS`, the config's `songlengths`,
+    /// then `DOCUMENTS/Songlengths.md5` in the nearest directory above the tune that has one.
+    #[arg(long, env = "SIDRA_SONGLENGTHS", value_name = "PATH")]
+    songlengths: Option<PathBuf>,
     /// A SID model, repeatable: `6581`, `8580`, or `CHIP=MODEL` for SID #1–#3; the tune's by
     /// default.
     #[arg(long = "model", value_name = "[CHIP=]MODEL", value_parser = |s: &str| per_chip(s, |v| Model::from_str(v, false)))]
@@ -144,9 +174,6 @@ struct RenderArgs {
     /// fitted.
     #[arg(long = "combined", value_name = "[CHIP=]PRESET", value_parser = |s: &str| per_chip(s, preset::<CombinedPreset>))]
     combined: Vec<PerChip<CombinedPreset>>,
-    /// Mix down to one channel, (L+R)/2.
-    #[arg(long)]
-    mono: bool,
     /// Mute voice N, repeatable: 1–3 on SID #1, 4–6 on SID #2, 7–9 on SID #3. A muted
     /// voice still syncs and ring-modulates.
     #[arg(long = "mute", value_name = "N")]
@@ -375,6 +402,20 @@ fn main() -> ExitCode {
             clock,
             roms,
         } => test(&prg, limit, cia, clock, &rom_dir(roms, &settings)),
+        Command::Play(args) => match play(&args, &settings) {
+            Ok(code) => code,
+            Err(Failure { message, code }) => {
+                eprintln!("sidra: {message}");
+                ExitCode::from(code)
+            }
+        },
+        Command::Devices => match realtime::devices() {
+            Ok((_, devices)) => write_out(None, realtime::list(&devices)),
+            Err(message) => {
+                eprintln!("sidra: {message}");
+                ExitCode::from(1)
+            }
+        },
         Command::Render(args) => match render(&args, &settings) {
             Ok(code) => code,
             Err(Failure { message, code }) => {
@@ -519,30 +560,22 @@ fn render(args: &RenderArgs, settings: &config::Settings) -> Result<ExitCode, Fa
         Some(Subtunes::One(n)) => vec![n],
         None => vec![tune.start_song],
     };
-    let model = first_chip("model", &args.models, tune.chips.len())?;
-    let filter = first_chip("filter", &args.filters, tune.chips.len())?.or(settings.filter);
-    let combined = first_chip("combined", &args.combined, tune.chips.len())?.or(settings.combined);
-    if args.filters.iter().any(|p| !p.value.is_fitted())
-        || args.combined.iter().any(|p| !p.value.is_fitted())
-        || filter.is_some_and(|p| !p.is_fitted())
-        || combined.is_some_and(|p| !p.is_fitted())
-    {
-        return Err(usage(
-            "only the default filter and combined presets exist until they are fitted (M7)".into(),
-        ));
-    }
+    let model = chip_model(&args.sound, &tune, settings)?;
     let rate = args
         .rate
         .or(settings.rate)
         .unwrap_or(PlayerConfig::DEFAULT_RATE);
-    let roms = load_roms(&rom_dir(args.roms.clone(), settings)).map_err(Failure::invalid)?;
+    let roms = load_roms(&rom_dir(args.sound.roms.clone(), settings)).map_err(Failure::invalid)?;
     let database = songlengths(
-        args.songlengths.as_ref().or(settings.songlengths.as_ref()),
+        args.sound
+            .songlengths
+            .as_ref()
+            .or(settings.songlengths.as_ref()),
         path,
     )?;
     let name = path.file_stem().unwrap_or_default().to_string_lossy();
     for &song in &songs {
-        let length = SongLength::resolve(&tune, song, args.duration, database.as_ref())
+        let length = SongLength::resolve(&tune, song, args.sound.duration, database.as_ref())
             .length
             .unwrap_or_else(|| {
                 eprintln!(
@@ -563,6 +596,59 @@ fn render(args: &RenderArgs, settings: &config::Settings) -> Result<ExitCode, Fa
         if code != ExitCode::SUCCESS {
             return Ok(code);
         }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Plays the subtune on the chosen device until its length (or an interrupt).
+fn play(args: &PlayArgs, settings: &config::Settings) -> Result<ExitCode, Failure> {
+    let path = args.tune.as_path();
+    let tune = SidFile::parse(&read(path).map_err(Failure::invalid)?)
+        .map_err(|e| Failure::invalid(format!("{}: {e}", path.display())))?;
+    let song = args.song.unwrap_or(tune.start_song);
+    if song > tune.songs {
+        return Err(usage(format!(
+            "-s {song}: the tune has subtunes 1–{}",
+            tune.songs
+        )));
+    }
+    let model = chip_model(&args.sound, &tune, settings)?;
+    let roms = load_roms(&rom_dir(args.sound.roms.clone(), settings)).map_err(Failure::invalid)?;
+    let database = songlengths(
+        args.sound
+            .songlengths
+            .as_ref()
+            .or(settings.songlengths.as_ref()),
+        path,
+    )?;
+    let length = SongLength::resolve(&tune, song, args.sound.duration, database.as_ref()).length;
+    let runtime = |message| Failure { message, code: 1 };
+    let (handles, devices) = realtime::devices().map_err(runtime)?;
+    let wanted = args.device.as_deref().or(settings.device.as_deref());
+    let device = &handles[realtime::select(&devices, wanted).map_err(|message| {
+        if wanted.is_some() {
+            usage(message)
+        } else {
+            runtime(message)
+        }
+    })?];
+    let config = realtime::stream_config(device).map_err(runtime)?;
+    let mut player = player(
+        path,
+        &tune,
+        &args.sound,
+        roms,
+        song,
+        model,
+        config.sample_rate(),
+    )?;
+    let frames = length.map(|length| player.frames(length));
+    let render = move |buffer: &mut [f32]| {
+        player.render(buffer);
+    };
+    let underruns = realtime::play(device, &config, render, frames).map_err(runtime)?;
+    if underruns > 0 {
+        eprintln!("sidra: {underruns} audio underruns; the emulation fell behind the device");
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -592,21 +678,41 @@ fn songlengths(named: Option<&PathBuf>, tune: &Path) -> Result<Option<Songlength
         .map_err(|e| Failure::invalid(format!("{}: {e}", path.display())))
 }
 
-/// Renders `tune`'s `song` as a WAV in memory.
-fn render_song(
-    args: &RenderArgs,
+/// Checks the per-chip flags against `tune` and returns the SID model override.
+fn chip_model(
+    sound: &Sound,
     tune: &SidFile,
+    settings: &config::Settings,
+) -> Result<Option<Model>, Failure> {
+    let model = first_chip("model", &sound.models, tune.chips.len())?;
+    let filter = first_chip("filter", &sound.filters, tune.chips.len())?.or(settings.filter);
+    let combined = first_chip("combined", &sound.combined, tune.chips.len())?.or(settings.combined);
+    if sound.filters.iter().any(|p| !p.value.is_fitted())
+        || sound.combined.iter().any(|p| !p.value.is_fitted())
+        || filter.is_some_and(|p| !p.is_fitted())
+        || combined.is_some_and(|p| !p.is_fitted())
+    {
+        return Err(usage(
+            "only the default filter and combined presets exist until they are fitted (M7)".into(),
+        ));
+    }
+    Ok(model)
+}
+
+/// A player at `rate` with `tune`'s `song` loaded and `sound`'s voices muted.
+fn player(
+    path: &Path,
+    tune: &SidFile,
+    sound: &Sound,
     roms: Roms,
     song: u16,
     model: Option<Model>,
     rate: u32,
-    length: Duration,
-) -> Result<Vec<u8>, Failure> {
-    let (path, mono) = (args.tune.as_path(), args.mono);
+) -> Result<Player, Failure> {
     let config = PlayerConfig {
         rate,
         overrides: Overrides {
-            standard: args.clock.map(standard),
+            standard: sound.clock.map(standard),
             sid_model: model.map(sid_model),
             ..Overrides::default()
         },
@@ -621,15 +727,28 @@ fn render_song(
         },
     })?;
     let voices = 3 * tune.chips.len();
-    for &n in &args.mute {
+    for &n in &sound.mute {
         if !(1..=voices).contains(&n) {
-            return Err(Failure {
-                message: format!("--mute {n}: the tune has voices 1–{voices}"),
-                code: 2,
-            });
+            return Err(usage(format!("--mute {n}: the tune has voices 1–{voices}")));
         }
         player.set_muted((n - 1) / 3, (n - 1) % 3, true);
     }
+    Ok(player)
+}
+
+/// Renders `tune`'s `song` as a WAV in memory.
+fn render_song(
+    args: &RenderArgs,
+    tune: &SidFile,
+    roms: Roms,
+    song: u16,
+    model: Option<Model>,
+    rate: u32,
+    length: Duration,
+) -> Result<Vec<u8>, Failure> {
+    let mono = args.mono;
+    let mut player = player(&args.tune, tune, &args.sound, roms, song, model, rate)?;
+    let seed = PlayerConfig::default().seed;
     let channels = if mono { 1 } else { 2 };
     let (bits_per_sample, sample_format) = match args.format {
         Format::S16 => (16, hound::SampleFormat::Int),
@@ -644,7 +763,7 @@ fn render_song(
     };
     let frames = usize::try_from(player.frames(length)).unwrap_or(usize::MAX);
     let fade = (f64::from(args.fade.unwrap_or(0)) * f64::from(rate) / 1000.0).round() as usize;
-    let mut dither = Dither::new(config.seed);
+    let mut dither = Dither::new(seed);
     let bytes = usize::from(channels) * usize::from(bits_per_sample / 8);
     let mut wav = std::io::Cursor::new(Vec::with_capacity(44 + bytes * (frames + fade)));
     let mut writer = hound::WavWriter::new(&mut wav, spec).map_err(wav_error)?;

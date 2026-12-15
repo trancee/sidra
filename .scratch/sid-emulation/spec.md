@@ -508,9 +508,10 @@ Sources: [Rust audio stack and resampling](issues/04-rust-audio-and-resampling.m
   Both are Kaiser-windowed sincs for 96 dB rejection, flat to 20 kHz within ±0.1 dB. Stage 2's stopband starts at the output rate − 20 kHz, so aliases land only above 20 kHz. It interpolates linearly between 256 phases, driven by an exact integer clock accumulator. The resampler is causal with a fixed group delay: after N cycles exactly ⌊N·rate/clock⌋ samples exist. Coefficients come from `sidra_sid::math`, so output is bit-identical on every target.
 - **Native real-time path:**
   - `cpal` (CoreAudio/ALSA/WASAPI) drives the output.
-  - The emulation thread produces f32 frames into an `rtrb` SPSC ring (100–200 ms capacity, ~50 ms target fill).
-  - The callback only copies and never blocks. On underrun it outputs silence or a fade and increments an atomic counter.
-  - Control messages go via `crossbeam-channel`.
+  - The emulation thread produces f32 frames into an `rtrb` SPSC ring: 150 ms capacity, 50 ms target fill, rendered 256 frames at a time and idling 2 ms while full enough. Playback starts once the target is queued.
+  - The callback only copies and never allocates, locks, blocks or does I/O. It uses the device's default output config (any of cpal's 8–64-bit integer or float formats). A mono device gets (L+R)/2, and channels beyond two get silence. If the default rate is outside 8–96 kHz, the supported config nearest 48 kHz is used instead.
+  - On underrun it fades the last frame linearly to 0 over 64 frames, then outputs silence, and increments an atomic counter once per short callback. `play` reports a non-zero count on stderr. Once the producer has finished and the ring has drained, the song has ended; that is not an underrun.
+  - Control messages go via `crossbeam-channel`, which arrives with the `play` keys (M6, issue 56).
   - The audio device is the master clock, so there is no drift servo in v1.
 - **Output rate:** the device's own rate; the player resamples to it.
 - **Offline path:** single-threaded emulation → stage 1 → stage 2 → `hound`. 16-bit output gets TPDF dither from a seeded deterministic PRNG (§2.4). The offline render path is built in M5; real-time playback in M6. See [Spec review gaps](issues/25-spec-review-gaps.md).
@@ -555,7 +556,9 @@ Sources: [Crate layout](issues/09-crate-layout-and-public-api.md), [CLI UX detai
 
 `render` writes stereo WAV by default.
 
-**`play` flags:** the same as `render` minus the output options, plus `--device NAME|INDEX` (default: the system device), `--loop` and `--quiet`.
+**`play` flags:** the same as `render` minus the output options, plus `--device NAME|INDEX` (default: the config's `device`, then the system device), `--loop` and `--quiet`. `-s` takes one subtune. `play` stops at the song length; it runs until interrupted when the length is unknown. `--loop`, `--quiet`, the keys and the display arrive in issue 56.
+
+**`devices`** lists one output device per line: a 1-based index, the name, the default config's rate and channel count, and `(default)` on the system device. For `--device`, all digits is an index; anything else must match a name exactly. An unknown name or an out-of-range index is a usage error (exit 2) pointing to `sidra devices`.
 
 **`play` keys** (only when attached to a terminal)
 
@@ -590,7 +593,7 @@ Sources: [Crate layout](issues/09-crate-layout-and-public-api.md), [CLI UX detai
 - Precedence: flags, then environment, then config file, then built-in defaults.
 - It MUST start with `version = 1` (C6). A missing or other version, unknown keys, wrong types, out-of-range values, more than 64 KiB, or non-UTF-8 text is a usage error (exit 2) naming the file and key. A missing file means no settings.
 - A relative path is from the config file's directory; a leading `~/` is `$HOME`. `filter` and `combined` are single presets for every chip; per-chip presets are flags only.
-- Keys join the schema with their feature: `roms`, `rate`, `filter` and `combined` first, then `songlengths` (a path, resolved like `roms`); `device` and `fidelity` arrive with their commands.
+- Keys join the schema with their feature: `roms`, `rate`, `filter` and `combined` first, then `songlengths` (a path, resolved like `roms`), then `device` (a name, or an index from 1); `fidelity` arrives with its command.
 
 **Exit codes**
 
