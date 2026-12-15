@@ -8,7 +8,7 @@ mod common;
 use common::{C64, NoSid, SidWrites, booted, tune};
 use sidra_cpu::{Cpu, Regs};
 use sidra_machine::cia::{Cia, CiaModel, Output};
-use sidra_machine::psid::{DriverError, Warning};
+use sidra_machine::psid::{DriverError, Warning, driver_page};
 use sidra_machine::vic::{self, Standard, Vic};
 use sidra_machine::{Chips, Config, Machine, Roms};
 use sidra_sidfile::{Format, SidFile};
@@ -343,7 +343,7 @@ fn a_tune_without_play_gets_its_interrupt_source_running_before_init_and_no_vect
 }
 
 #[test]
-fn the_driver_goes_where_the_header_says_or_in_the_highest_free_page() {
+fn the_driver_goes_where_the_header_says_or_in_the_highest_free_page_known_before_booting() {
     // (load, image length, startPage, pageLength) -> page, whether it warns of no free page
     let cases = [
         (0x1000, 0x10, 0, 0, 0xCF, false),
@@ -364,6 +364,11 @@ fn the_driver_goes_where_the_header_says_or_in_the_highest_free_page() {
         let psid = m.start_psid(&file, 1, Standard::Pal).unwrap();
         m.run(3 * 19_656);
         let warnings: &[Warning] = if warned { &[Warning::NoFreePage] } else { &[] };
+        assert_eq!(
+            driver_page(&file),
+            (page, warnings.to_vec()),
+            "load {load:#06X}, without booting"
+        );
         assert_eq!(
             (psid.page(), psid.warnings()),
             (page, warnings),
