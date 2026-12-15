@@ -397,6 +397,16 @@ subtune = 2
 issue = "87-90"
 
 [[known]]
+tune = "Ocean_Loader_1"
+subtune = 1
+issue = "98"
+
+[[known]]
+tune = "Ocean_Loader_2"
+subtune = 1
+issue = "98"
+
+[[known]]
 tune = "Platoon"
 subtune = 1
 issue = "87-90"

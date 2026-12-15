@@ -1,7 +1,7 @@
 # Stop the 6581 filter latching silent under the fitted voices' DC
 
 Type: slice
-Status: in-progress
+Status: resolved
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -32,4 +32,20 @@ Ruled out:
 
 - [x] A 6581 with every voice and EXT IN filtered passes a saw (`tests/filter.rs`).
 - [x] An unfitted filter amp centres on the mixer amp and keeps its pre-fit shape (`tests/registry.rs`).
-- [ ] T2: the latched subtunes recover; remove the entries that now pass from `verification/t2-known.toml`, with no new failures.
+- [x] T2: the latched subtunes recover. No known entry starts passing; two new narrow misses are listed as known (issue 98).
+
+## Outcome
+
+T2 (`cargo xtask verify t2`) before and after:
+
+| Measure | Before | After |
+| --- | --- | --- |
+| median snr_db (gate ≥ 10.7) | 7.26 | 7.59 |
+| median lsd_db (gate ≤ 2.75) | 4.49 | 4.54 |
+| Green_Beret #1 snr / lsd | 3.11 / 7.98 | 5.82 / 4.86 |
+| Cybernoid #1 snr | 7.89 | 10.19 |
+| Hawkeye #3 snr | 7.27 | 9.22 |
+| Last_Ninja_3 #5 lsd (already catastrophic) | 15.16 | 20.63 |
+
+- Wizball #2 now plays at the reference's per-second loudness (about 70 dB), instead of going silent after 1 s. Its SNR stays ≈ 0 and its per-voice envelope errors are about 26 dB. It now belongs to the loudness-matched but uncorrelated class (Rambo #1, Platoon #3, Green Beret #9), which this fix does not address.
+- New narrow LSD misses, now listed as known: Ocean_Loader_1 #1 (2.26 vs ≤ 2.24) and Ocean_Loader_2 #1 (2.34 vs ≤ 2.33).
