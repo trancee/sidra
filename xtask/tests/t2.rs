@@ -19,13 +19,14 @@ D,1,RSID,,13.0,2.0,1.0,4.0
 ";
 
 /// sidra's metrics for subtunes A#1, A#2 and B#1 as `(snr, lsd, env_act, env_act_p95)`
-/// against reSIDfp; against vsid they agree worse (SNR -10 dB, LSD 20 dB).
+/// against reSIDfp; against vsid they agree worse (SNR -10 dB, LSD 20 dB, envelopes 30 dB).
 fn ours(rows: [(f64, f64, f64, f64); 3]) -> Vec<Row> {
     let mut csv = String::from(
-        "tune,subtune,snr_db,lsd_db,env_act_max_db,env_act_p95_max_db,vice_snr_db,vice_lsd_db\n",
+        "tune,subtune,snr_db,lsd_db,env_act_max_db,env_act_p95_max_db,\
+         vice_snr_db,vice_lsd_db,vice_env_act_max_db,vice_env_act_p95_max_db\n",
     );
     for ((tune, n), (snr, lsd, env, p95)) in [("A", 1), ("A", 2), ("B", 1)].into_iter().zip(rows) {
-        csv += &format!("{tune},{n},{snr},{lsd},{env},{p95},-10,20\n");
+        csv += &format!("{tune},{n},{snr},{lsd},{env},{p95},-10,20,30,30\n");
     }
     spread::parse(&csv).unwrap()
 }
@@ -130,13 +131,12 @@ fn corpus_medians_below_the_limits_fail_the_tier() {
 }
 
 #[test]
-fn a_subtune_that_agrees_better_with_vsid_is_gated_on_its_vsid_snr_and_lsd() {
-    let mut rows = at_spread();
-    rows[0].0 = 0.0;
-    rows[0].1 = 9.0;
-    let mut rows = ours(rows);
-    rows[0].insert("vice_snr_db".into(), "12.0".into());
-    rows[0].insert("vice_lsd_db".into(), "2.0".into());
+fn a_subtune_that_agrees_better_with_vsid_is_gated_on_its_vsid_metrics() {
+    let mut rows = ours([(0.0, 9.0, 20.0, 20.0), at_spread()[1], at_spread()[2]]);
+    for (metric, value) in [("snr", "12.0"), ("lsd", "2.0"), ("env_act_max", "1.0")] {
+        rows[0].insert(format!("vice_{metric}_db"), value.into());
+    }
+    rows[0].insert("vice_env_act_p95_max_db".into(), "4.0".into());
 
     let (lines, passed) = judge(&rows, "");
 

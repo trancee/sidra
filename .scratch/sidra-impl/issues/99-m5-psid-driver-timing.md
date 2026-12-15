@@ -42,7 +42,7 @@ Several T2 subtunes score SNR ≈ 0 even though their loudness matches the refer
 
 - T2 scores sidra's mix against both reSIDfp and the VICE vsid mix.
 - Per subtune, SNR and LSD both come from the reference with the higher SNR, and the gate line names that reference.
-- The envelope gates stay on the reSIDfp stems.
+- The envelope gates stay on the reSIDfp stems (see Decision 2 for their gain).
 - vsid renders are required: `verify t2` runs `render-vice.sh` for any that are missing.
 - Spec §4.3 has been amended to match.
 
@@ -53,3 +53,14 @@ Several T2 subtunes score SNR ≈ 0 even though their loudness matches the refer
 - 12 known subtunes now pass and were removed: Green Beret #4/#7, Last Ninja #3/#11, Last Ninja 2 #3/#8, Platoon #1/#7/#8 and Rambo #2/#7/#10.
 - No new failures.
 - The driver-timing subtunes (Rambo #1, Platoon #3, Green Beret #9, Last Ninja 2 #13) now fail only the envelope gates (10–19 dB). Their stems are scaled by the gain fitted against the uncorrelated reSIDfp mix.
+
+## Decision 2 (envelope gain)
+
+- When vsid is the closer reference, every gated metric comes from it. The envelope metrics still use the reSIDfp stems, but scale them by an RMS loudness gain (`r.std()/t.std()`) instead of the least-squares gain fitted against the uncorrelated reSIDfp mix.
+- metrics.py emits `vice_env_act_max_db` and `vice_env_act_p95_max_db`, and the judge swaps all four `GATES` metrics together.
+
+## Outcome 2 (full `verify t2`)
+
+- Rambo #1: env_act went from 13.78 to 0.86 and p95 from 15.43 to 3.64. Platoon #3: env_act went from 10.14 to 1.28.
+- 4 more known subtunes now pass and were removed: Green Beret #13, Last Ninja 2 #6, Platoon #4 and Warhawk #2.
+- No new failures. Median SNR is 12.35 (passes). Median LSD stays at 3.43 (known failure, issue 95).

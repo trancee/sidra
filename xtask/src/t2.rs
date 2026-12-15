@@ -171,14 +171,15 @@ fn median(mut values: Vec<f64>) -> f64 {
     }
 }
 
-/// `our` with its SNR and LSD taken against whichever reference it agrees with better, by SNR:
+/// `our` with its gated metrics taken against whichever reference it agrees with better, by SNR:
 /// reSIDfp, or VICE vsid (`vice_*` columns), whose PSID driver timing sidra follows (spec §3.7).
+/// vsid has no stems: its envelopes are the reSIDfp stems' at a loudness-matched gain.
 fn against_closer_reference(our: &Row) -> Result<(Row, &'static str), String> {
     if number(our, "vice_snr_db")? <= number(our, "snr_db")? {
         return Ok((our.clone(), "reSIDfp"));
     }
     let mut row = our.clone();
-    for metric in ["snr_db", "lsd_db"] {
+    for metric in GATES.map(|gate| gate.metric) {
         row.insert(metric.into(), our[&format!("vice_{metric}")].clone());
     }
     Ok((row, "vsid"))
