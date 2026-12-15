@@ -47,3 +47,7 @@ Prototype data and tools: branch `proto/95-filter` (`prototype/95-filter/`, `pro
 - About 0.06 is the oracle's LP stopband floor at FC ≤ 256, which is incoherent with the input (coherence 0.2–0.6), so a linear model cannot reproduce it.
 - HP/BP at FC ≥ 1664 is up to +1 dB.
 - The RES 14–15 shape is still wrong in every mode.
+
+**Ruled out: the log-PSD floor (branch `proto/95-floor`, `xtask/examples/floor95.rs`).** The fit floors each series 100 dB below its own peak; T2's LSD (spec §4.3) uses 80 dB below the reference's peak. With the shipped values, the 80 dB floor (still each series' own peak) lowers the filter loss by only about 0.03, so 0.647 would become about 0.62, which still misses 0.6. Anchoring both series to the reference's peak, as T2 does literally, breaks the comparison (8–11 dB) because the fit compares series at different scales before it removes the offset.
+
+**Parked.** Issue 39's gate needs `fit --check` to pass (the losses reproduce), not the target met; the T2 known list is what blocks M5.
