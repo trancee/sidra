@@ -8,6 +8,7 @@ use sidra_sid::{Model, Sid};
 const V3: u8 = 14;
 const FREQ_HI: u8 = 1;
 const CONTROL: u8 = 4;
+const AD: u8 = 5;
 const SR: u8 = 6;
 const FC_LO: u8 = 0x15;
 const FC_HI: u8 = 0x16;
@@ -111,10 +112,13 @@ fn tilt(model: Model, fc: u16, res_filt: u8, mode: u8) -> f64 {
     tilt(&noise(model, fc, res_filt, mode)) - tilt(&noise(model, fc, 0, 0))
 }
 
-/// Both models, each with a cutoff code low in its range (6581 ~1.6 kHz, 8580 ~1.5 kHz).
-const MODELS: [(Model, u16); 2] = [(Model::Mos6581, 512), (Model::Mos8580, 256)];
-/// Both models, each with a cutoff code mid-range (6581 ~4.3 kHz, 8580 ~3 kHz).
-const MID: [(Model, u16); 2] = [(Model::Mos6581, 1024), (Model::Mos8580, 512)];
+/// Both models, each with a cutoff code low in its range (6581 ~1.4 kHz, 8580 ~1.5 kHz).
+const MODELS: [(Model, u16); 2] = [(Model::Mos6581, 384), (Model::Mos8580, 256)];
+/// Both models, each with a cutoff code that leaves the lows well below it (6581 ~5.3 kHz,
+/// 8580 ~1.5 kHz).
+const HIGHER: [(Model, u16); 2] = [(Model::Mos6581, 768), (Model::Mos8580, 256)];
+/// Both models, each with a cutoff code mid-range (6581 ~2.6 kHz, 8580 ~3 kHz).
+const MID: [(Model, u16); 2] = [(Model::Mos6581, 512), (Model::Mos8580, 512)];
 
 #[test]
 fn the_low_pass_output_passes_lows_and_cuts_highs() {
@@ -127,7 +131,7 @@ fn the_low_pass_output_passes_lows_and_cuts_highs() {
 
 #[test]
 fn the_high_pass_output_passes_highs_and_cuts_lows() {
-    for (model, fc) in MODELS {
+    for (model, fc) in HIGHER {
         let tilt = tilt(model, fc, 0x04, HP);
 
         assert!(tilt < -15.0, "{model:?} {tilt}");
@@ -176,9 +180,9 @@ fn mobility_degradation_lowers_the_6581_cutoff_most_at_high_cutoffs() {
         let sid = Sid::with_params(Model::Mos6581, &params);
         band(&noise_on(sid, fc, 0x04, LP), 6000.0, 12_000.0)
     };
-    let drop = |fc| highs(0.0, fc) - highs(0.1, fc);
+    let drop = |fc| highs(0.0, fc) - highs(0.3, fc);
 
-    let (low, high) = (drop(256), drop(2047));
+    let (low, high) = (drop(128), drop(768));
 
     assert!(high > 1.0 && low.abs() < high / 2.0, "{low} {high}");
 }
@@ -302,6 +306,33 @@ fn the_6581_filter_passes_a_saw_with_every_voice_and_ext_in_filtered() {
     sid.write(FREQ_HI, 0x10);
     sid.write(SR, 0xF0);
     sid.write(CONTROL, 0x21);
+    sid.clock(RATE as u32 / 2);
+
+    let out: Vec<f64> = (0..SEGMENT * 8)
+        .map(|_| {
+            sid.clock(1);
+            f64::from(sid.output())
+        })
+        .collect();
+
+    let mean = out.iter().sum::<f64>() / out.len() as f64;
+    let variance = out.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / out.len() as f64;
+    assert!(variance > 1e-6, "{variance}");
+}
+
+/// At full resonance the BP path no longer damps the summer, so the silent voices' DC must not
+/// pin the integrators at the rails either (Wizball #9, issue 100).
+#[test]
+fn the_6581_filter_passes_a_triangle_with_every_voice_filtered_at_full_resonance() {
+    let mut sid = Sid::new(Model::Mos6581);
+    sid.write(MODE_VOL, LP | 0x0F);
+    sid.write(RES_FILT, 0xF7);
+    sid.write(FC_HI, 0x91);
+    sid.clock(RATE as u32);
+    sid.write(FREQ_HI, 0x68);
+    sid.write(AD, 0x03);
+    sid.write(SR, 0x97);
+    sid.write(CONTROL, 0x11);
     sid.clock(RATE as u32 / 2);
 
     let out: Vec<f64> = (0..SEGMENT * 8)

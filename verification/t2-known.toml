@@ -124,11 +124,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Green_Beret"
-subtune = 5
-issue = "87-90"
-
-[[known]]
-tune = "Green_Beret"
 subtune = 6
 issue = "87-90"
 
@@ -299,11 +294,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Last_Ninja_3"
-subtune = 2
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja_3"
 subtune = 3
 issue = "87-90"
 
@@ -354,11 +344,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Ocean_Loader_1"
-subtune = 1
-issue = "98"
-
-[[known]]
-tune = "Ocean_Loader_2"
 subtune = 1
 issue = "98"
 
@@ -451,6 +436,11 @@ issue = "87-90"
 tune = "Warhawk"
 subtune = 1
 issue = "87-90"
+
+[[known]]
+tune = "Warhawk"
+subtune = 2
+issue = "100"
 
 [[known]]
 tune = "Warhawk"
