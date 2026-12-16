@@ -150,18 +150,23 @@ def fit_pair(args):
     return args, fit_warp(load(f"{prefix}-residfp-mix.wav"), load(path))
 
 
-def compare(prefix, test_engine, fit, test_suffix="", voices=0, prior=None, test_prefix=None):
+def compare(prefix, test_engine, fit, test_suffix="", voices=0, prior=None, test_prefix=None, ref_engine="residfp"):
     test_prefix = test_prefix or prefix
-    ref = load(f"{prefix}-residfp-mix.wav")
+    ref = load(f"{prefix}-{ref_engine}-mix.wav")
     test = load(f"{test_prefix}-{test_engine}-mix{test_suffix}.wav")
     w = fit if fit[2] else fit_warp(ref, test, prior)
     r, t = align(ref, test, w)
     g = ls_gain(r, t)
     row = {"lag": round(w[0], 1), "drift_ppm": round(w[1] * 1e6, 1), "drift_fit": w[2], "gain": round(g, 4), "snr_db": round(snr_db(r, g * t), 2),
            "lsd_db": round(lsd_db(r, g * t), 2)}
-    if not voices:
-        return row
-    errs, act = [], []
+    if voices:
+        row.update(envelopes(prefix, test_engine, test_prefix, w, g, voices))
+    return row
+
+
+def envelopes(prefix, test_engine, test_prefix, w, g, voices):
+    """Per-voice envelope errors of the test stems, warped by `w` and scaled by `g`, against the reSIDfp stems."""
+    row, errs, act = {}, [], []
     for v in range(1, voices + 1):
         rv, tv = align(load(f"{prefix}-residfp-v{v}.wav"), load(f"{test_prefix}-{test_engine}-v{v}.wav"), w)
         e = env_err_db(rv, g * tv) or (0.0, 0.0)
@@ -258,12 +263,24 @@ def sidra_fit(args):
 def sidra_row(args):
     prefix, test_prefix, sids, fit, prior = args
     tune, n = re.match(r"(.+)-(\d+)$", os.path.basename(prefix)).groups()
-    return {"tune": tune, "subtune": int(n), **compare(prefix, "sidra", fit, voices=3 * sids, prior=prior, test_prefix=test_prefix)}
+    row = {"tune": tune, "subtune": int(n), **compare(prefix, "sidra", fit, voices=3 * sids, prior=prior, test_prefix=test_prefix)}
+    # sidra's PSID driver follows vsid's timing (spec §3.7), which sidplayfp's doesn't; both clocks are exact, so no drift.
+    vice = compare(prefix, "sidra", (0.0, 0.0, False), prior=0.0, test_prefix=test_prefix, ref_engine="vice")
+    row.update({"vice_lag": vice["lag"], "vice_snr_db": vice["snr_db"], "vice_lsd_db": vice["lsd_db"]})
+    # vsid has no stems. Where its timing differs, sidra and reSIDfp are uncorrelated and the least-squares
+    # gain collapses, so the envelopes are compared at the mixes' loudness ratio instead.
+    w = fit if fit[2] else fit_warp(load(f"{prefix}-residfp-mix.wav"), load(f"{test_prefix}-sidra-mix.wav"), prior)
+    r, t = align(load(f"{prefix}-residfp-mix.wav"), load(f"{test_prefix}-sidra-mix.wav"), w)
+    env = envelopes(prefix, "sidra", test_prefix, w, r.std() / max(t.std(), 1e-12), 3 * sids)
+    row.update({f"vice_{k}": env[k] for k in ("env_act_max_db", "env_act_p95_max_db")})
+    return row
 
 
 def sidra_main(test_dir, out):
     """`--sidra DIR --out CSV`: sidra's mono renders `DIR/<tune>-<n>-sidra-{mix,v<k>}.wav` against the reSIDfp
-    references, one metrics row per subtune for `cargo xtask verify t2` to gate (spec §4.3)."""
+    references, plus the mix against the VICE vsid one and the stems' envelopes at a loudness-matched gain
+    (`vice_*`), one metrics row per subtune for
+    `cargo xtask verify t2` to gate (spec §4.3)."""
     corpus = {r["tune"]: r for r in csv.DictReader(open(os.path.join(ROOT, ".cache", "t2", "corpus.csv")))}
     tests = sorted(glob.glob(os.path.join(test_dir, "*-sidra-mix.wav")))
     pairs = [(os.path.join(RENDER, os.path.basename(t)[: -len("-sidra-mix.wav")]), t[: -len("-sidra-mix.wav")]) for t in tests]

@@ -18,11 +18,15 @@ C,1,PSID,silent,0.0,9.0,0.0,0.0
 D,1,RSID,,13.0,2.0,1.0,4.0
 ";
 
-/// sidra's metrics for subtunes A#1, A#2 and B#1 as `(snr, lsd, env_act, env_act_p95)`.
+/// sidra's metrics for subtunes A#1, A#2 and B#1 as `(snr, lsd, env_act, env_act_p95)`
+/// against reSIDfp; against vsid they agree worse (SNR -10 dB, LSD 20 dB, envelopes 30 dB).
 fn ours(rows: [(f64, f64, f64, f64); 3]) -> Vec<Row> {
-    let mut csv = String::from("tune,subtune,snr_db,lsd_db,env_act_max_db,env_act_p95_max_db\n");
+    let mut csv = String::from(
+        "tune,subtune,snr_db,lsd_db,env_act_max_db,env_act_p95_max_db,\
+         vice_snr_db,vice_lsd_db,vice_env_act_max_db,vice_env_act_p95_max_db\n",
+    );
     for ((tune, n), (snr, lsd, env, p95)) in [("A", 1), ("A", 2), ("B", 1)].into_iter().zip(rows) {
-        csv += &format!("{tune},{n},{snr},{lsd},{env},{p95}\n");
+        csv += &format!("{tune},{n},{snr},{lsd},{env},{p95},-10,20,30,30\n");
     }
     spread::parse(&csv).unwrap()
 }
@@ -71,7 +75,7 @@ fn each_relative_gate_fails_just_past_its_margin() {
         let (lines, passed) = judge(&ours(rows), "");
 
         assert!(!passed, "{gate}");
-        assert!(lines[0].starts_with("verify t2: A #1: ") && lines[0].contains(gate));
+        assert!(lines[0].starts_with("verify t2: A #1 (reSIDfp): ") && lines[0].contains(gate));
         assert!(!lines[0].contains("ok"), "{}", lines[0]);
     }
 }
@@ -124,6 +128,28 @@ fn corpus_medians_below_the_limits_fail_the_tier() {
         "{}",
         lines[4]
     );
+}
+
+#[test]
+fn a_subtune_that_agrees_better_with_vsid_is_gated_on_its_vsid_metrics() {
+    let mut rows = ours([(0.0, 9.0, 20.0, 20.0), at_spread()[1], at_spread()[2]]);
+    for (metric, value) in [("snr", "12.0"), ("lsd", "2.0"), ("env_act_max", "1.0")] {
+        rows[0].insert(format!("vice_{metric}_db"), value.into());
+    }
+    rows[0].insert("vice_env_act_p95_max_db".into(), "4.0".into());
+
+    let (lines, passed) = judge(&rows, "");
+
+    assert!(passed, "{lines:#?}");
+    assert_eq!(
+        lines[0],
+        "verify t2: A #1 (vsid): snr 12.00 dB, lsd 2.00 dB: ok"
+    );
+    assert_eq!(
+        lines[1],
+        "verify t2: A #2 (reSIDfp): snr 14.00 dB, lsd 2.50 dB: ok"
+    );
+    assert_eq!(lines[3], "verify t2: median snr_db 12.00: ok");
 }
 
 #[test]
@@ -218,7 +244,7 @@ fn a_known_entry_missing_a_field_is_rejected() {
     }
 }
 
-/// A workspace whose one gated subtune has its references, with a `sidra` that writes its
+/// A workspace whose gated subtunes have their reSIDfp and vsid references, with a `sidra` that writes its
 /// output file, then hangs.
 fn hanging_workspace() -> (PathBuf, PathBuf) {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("t2-cancel");
@@ -236,6 +262,7 @@ fn hanging_workspace() -> (PathBuf, PathBuf) {
         "tune,path,sids\nA,files/A.sid,1\nB,files/B.sid,1\nC,files/C.sid,1\nD,files/D.sid,1\n",
     );
     for (tune, n) in [("A", 1), ("A", 2), ("B", 1)] {
+        write(&format!(".cache/t2/render/{tune}-{n}-vice-mix.wav"), "");
         for part in ["mix", "v1", "v2", "v3"] {
             write(
                 &format!(".cache/t2/render/{tune}-{n}-residfp-{part}.wav"),

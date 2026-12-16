@@ -1,5 +1,5 @@
-//! T2: sidra's audio against the pinned reSIDfp renders, gated per subtune relative to the
-//! reSID-vs-reSIDfp spread (spec §4.3).
+//! T2: sidra's audio against the pinned reSIDfp renders, or the VICE vsid mix where sidra agrees
+//! with it better, gated per subtune relative to the reSID-vs-reSIDfp spread (spec §4.3).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -171,6 +171,20 @@ fn median(mut values: Vec<f64>) -> f64 {
     }
 }
 
+/// `our` with its gated metrics taken against whichever reference it agrees with better, by SNR:
+/// reSIDfp, or VICE vsid (`vice_*` columns), whose PSID driver timing sidra follows (spec §3.7).
+/// vsid has no stems: its envelopes are the reSIDfp stems' at a loudness-matched gain.
+fn against_closer_reference(our: &Row) -> Result<(Row, &'static str), String> {
+    if number(our, "vice_snr_db")? <= number(our, "snr_db")? {
+        return Ok((our.clone(), "reSIDfp"));
+    }
+    let mut row = our.clone();
+    for metric in GATES.map(|gate| gate.metric) {
+        row.insert(metric.into(), our[&format!("vice_{metric}")].clone());
+    }
+    Ok((row, "vsid"))
+}
+
 /// The non-degenerate PSID rows of `spread`.
 fn candidates(spread: &[Row]) -> impl Iterator<Item = &Row> {
     spread
@@ -200,20 +214,25 @@ pub fn judge(spread: &[Row], ours: &[Row], list: &List) -> Result<(Vec<String>, 
         }
         let key = key(row);
         let known = list.subtunes.get(&key);
-        let (ok, text) = match ours.get(&key) {
-            None => (false, "no metrics from sidra".to_owned()),
+        let (ok, text, reference) = match ours.get(&key) {
+            None => (false, "no metrics from sidra".to_owned(), String::new()),
             Some(our) => {
-                scored.push(*our);
+                let (our, reference) = against_closer_reference(our)?;
                 let ok = format!(
                     "snr {:.2} dB, lsd {:.2} dB: ok",
-                    number(our, "snr_db")?,
-                    number(our, "lsd_db")?
+                    number(&our, "snr_db")?,
+                    number(&our, "lsd_db")?
                 );
-                verdict(&misses(row, our)?, known, ok)
+                let (ok, text) = verdict(&misses(row, &our)?, known, ok);
+                scored.push(our);
+                (ok, text, format!(" ({reference})"))
             }
         };
         passed &= ok;
-        lines.push(format!("verify t2: {} #{}: {text}", key.0, key.1));
+        lines.push(format!(
+            "verify t2: {} #{}{reference}: {text}",
+            key.0, key.1
+        ));
     }
     for (metric, at_least, limit) in MEDIANS {
         let values = scored.iter().map(|row| number(row, metric));
@@ -249,21 +268,24 @@ fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// The mix and solo stems of every subtune `judge` gates, with whether their reSIDfp
-/// references are all rendered.
+/// The mix and solo stems of every subtune `judge` gates, with the scripts that render their
+/// missing references: `render.sh` (reSIDfp mix and stems) and `render-vice.sh` (vsid mix).
 fn renders(
     root: &Path,
     spread: &[Row],
     corpus: &[Row],
     list: &List,
-) -> Result<(Vec<Render>, bool), String> {
+) -> Result<(Vec<Render>, Vec<&'static str>), String> {
     let corpus: BTreeMap<_, _> = corpus.iter().map(|r| (r["tune"].as_str(), r)).collect();
     let reference = root.join(".cache/t2/render");
     let mut renders = Vec::new();
-    let mut complete = true;
+    let (mut residfp, mut vice) = (true, true);
     let gated = candidates(spread).filter(|row| !list.excluded.contains_key(&row["tune"]));
     for row in gated {
         let (tune, song) = (&row["tune"], &row["subtune"]);
+        vice &= reference
+            .join(format!("{tune}-{song}-vice-mix.wav"))
+            .is_file();
         let entry = corpus
             .get(tune.as_str())
             .ok_or_else(|| format!("{tune}: not in .cache/t2/corpus.csv"))?;
@@ -276,7 +298,7 @@ fn renders(
             (format!("v{v}"), others)
         }));
         for (part, mute) in parts {
-            complete &= reference
+            residfp &= reference
                 .join(format!("{tune}-{song}-residfp-{part}.wav"))
                 .is_file();
             renders.push(Render {
@@ -287,7 +309,9 @@ fn renders(
             });
         }
     }
-    Ok((renders, complete))
+    let scripts = [(residfp, "render.sh"), (vice, "render-vice.sh")];
+    let missing = scripts.into_iter().filter(|(complete, _)| !complete);
+    Ok((renders, missing.map(|(_, script)| script).collect()))
 }
 
 fn clear(dir: &Path, all: bool) -> Result<(), String> {
@@ -365,7 +389,7 @@ pub const SECONDS: u64 = 60;
 
 /// Renders every gated subtune of `scripts/t2-calibrate/spread-6581.csv` (mix and solo voice
 /// stems) with the `sidra` binary at `sidra` into `.cache/t2/sidra/`, renders any missing
-/// reSIDfp references with `render.sh`, scores them with `metrics.py --sidra` and judges the
+/// reSIDfp references with `render.sh` and vsid ones with `render-vice.sh`, scores them with `metrics.py --sidra` and judges the
 /// metrics against `verification/t2-known.toml`. Reports one line per subtune and median; the
 /// flag is false when any failed. Cancelling kills the running processes, removes partial
 /// renders and returns `Err("cancelled")`.
@@ -382,11 +406,14 @@ pub fn run(root: &Path, sidra: &Path, cancel: &AtomicBool) -> Result<(Vec<String
             &list,
         )?
     } else {
-        (vec![], false)
+        // render.sh writes the corpus; render-vice.sh reads it.
+        (vec![], vec!["render.sh", "render-vice.sh"])
     };
-    if !work.1 {
-        let script = root.join("scripts/t2-calibrate/render.sh");
-        crate::spread::run_cancellable(Command::new(script).stdin(Stdio::null()), cancel)?;
+    if !work.1.is_empty() {
+        for script in &work.1 {
+            let script = root.join("scripts/t2-calibrate").join(script);
+            crate::spread::run_cancellable(Command::new(script).stdin(Stdio::null()), cancel)?;
+        }
         work = renders(
             root,
             &spread,
