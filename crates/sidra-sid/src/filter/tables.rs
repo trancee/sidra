@@ -68,7 +68,21 @@ pub(super) fn die(p: &DieFilter) -> Die {
     let ladder: Vec<f64> = dac::table(&p.fc_dac.value, 12);
     // FC selects within the upper half of the 12-bit ladder (bit 11 set).
     let fc = &ladder[0x800..];
-    let vfc = (0..0x800).map(|code| p.fc_volts.value * fc[code]).collect();
+    // PROTOTYPE (issue 101): PROTO_CEIL="ceiling,knee" caps the VCR gate drive.
+    let ceil: Option<(f64, f64)> = option_env!("PROTO_CEIL").map(|s| {
+        let (c, k) = s.split_once(',').unwrap();
+        (c.parse().unwrap(), k.parse().unwrap())
+    });
+    let vfc = (0..0x800)
+        .map(|code| {
+            let v = p.fc_volts.value * fc[code];
+            match ceil {
+                None => v,
+                Some((c, k)) if k == 0.0 => v.min(c),
+                Some((c, k)) => c - k * math::ln(1.0 + math::exp((c - v) / k)),
+            }
+        })
+        .collect();
     let v = p.vcr.value;
     let rest = Node {
         vx: a.centre,
