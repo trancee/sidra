@@ -297,65 +297,31 @@ const VOL_MSB_LEG: f64 = 99.001_771_496_837_29;
 
 const MIXER_AMP: Param<Amp> = fitted::AMP.fitted_or(DIE_6581_PREFIT.amp);
 
-/// The pre-fit VCR with its threshold moved by the filter amp's shift onto the mixer amp's
-/// centre, so the integrators keep their gate overdrive, and the cutoff, about the new rest
-/// point: the gate follows the input by the BP gate's divider, the pinch-off by `n` (issue 98).
-const PREFIT_VCR_ABOUT_MIXER_CENTRE: Param<Vcr> = {
-    let prefit = DIE_6581_PREFIT.vcr;
-    let shift = MIXER_AMP.value.centre - DIE_6581_PREFIT.filter_amp.value.centre;
-    let (to_fc, to_input) = DIE_6581_PREFIT.resistors.value.bp_gate;
-    let follows = to_fc / (to_fc + to_input);
-    Param {
-        value: Vcr {
-            vt: prefit.value.vt + shift * (follows - prefit.value.n),
-            ..prefit.value
-        },
-        provenance: Provenance::Placeholder,
-        source: "pre-fit, its threshold following the filter amp's centre until fitted (M5, \
-                 issue 98)",
-    }
-};
-
 pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
     amp: MIXER_AMP,
     vol_amp: fitted::VOL_AMP.fitted_or(MIXER_AMP),
     ext_in: fitted::EXT_IN.fitted_or(DIE_6581_PREFIT.ext_in),
-    // Until the filter stage meets its target, the filter keeps its pre-fit gain and swing but
-    // centres on the fitted mixer amp, the same op-amp design: left at the pre-fit 6 V under the
-    // fitted voices' DC, the summer pins both integrators at the rails and the filter latches
-    // silent (issue 98).
-    filter_amp: fitted::FILTER_AMP.fitted_or(Param {
+    // The filter stage's best fit, met or missed: its stimuli cover the filtered voices' DC at
+    // every resonance, which the pre-fit values latch silent under (issues 98, 100). Its amp
+    // centres on the mixer amp, the same op-amp design, as the fit ties it.
+    filter_amp: Param {
         value: Amp {
             centre: MIXER_AMP.value.centre,
-            ..DIE_6581_PREFIT.filter_amp.value
+            ..fitted::FILTER_AMP.value
         },
-        provenance: Provenance::Placeholder,
-        source: "centre: the mixer amp's, the same op-amp design; gain and swing pre-fit until \
-                 fitted (M5, issue 98)",
-    }),
-    vcr: fitted::VCR.fitted_or(PREFIT_VCR_ABOUT_MIXER_CENTRE),
-    fc_dac: fitted::FC_DAC.fitted_or(DIE_6581_PREFIT.fc_dac),
-    fc_volts: fitted::FC_VOLTS.fitted_or(DIE_6581_PREFIT.fc_volts),
-    voice_resistor: fitted::VOICE_RESISTOR.fitted_or(DIE_6581_PREFIT.voice_resistor),
-    res_feedback: fitted::RES_FEEDBACK.fitted_or(DIE_6581_PREFIT.res_feedback),
-    // The die's resistors, but the integrators' leaks once the filter fits them and the filtered
+        ..fitted::FILTER_AMP
+    },
+    vcr: fitted::VCR,
+    fc_dac: fitted::FC_DAC,
+    fc_volts: fitted::FC_VOLTS,
+    voice_resistor: fitted::VOICE_RESISTOR,
+    res_feedback: fitted::RES_FEEDBACK,
+    // The die's resistors, but the integrators' leaks from the filter stage and the filtered
     // path's level into the mixer once distortion fits it.
     resistors: Param {
         value: Resistors {
-            bp_leak: fitted::BP_LEAK
-                .fitted_or(Param {
-                    value: DIE_6581_PREFIT.resistors.value.bp_leak,
-                    provenance: DIE_6581_PREFIT.resistors.provenance,
-                    source: DIE_6581_PREFIT.resistors.source,
-                })
-                .value,
-            lp_leak: fitted::LP_LEAK
-                .fitted_or(Param {
-                    value: DIE_6581_PREFIT.resistors.value.lp_leak,
-                    provenance: DIE_6581_PREFIT.resistors.provenance,
-                    source: DIE_6581_PREFIT.resistors.source,
-                })
-                .value,
+            bp_leak: fitted::BP_LEAK.value,
+            lp_leak: fitted::LP_LEAK.value,
             mode: fitted::MODE_RESISTOR
                 .fitted_or(Param {
                     value: DIE_6581_PREFIT.resistors.value.mode,

@@ -1,3 +1,4 @@
+use sidra_sid::params::fitted;
 use sidra_sid::registry;
 use sidra_sid::registry::{Filter, Params, Provenance};
 use sidra_sid::{BoardKind, Model};
@@ -30,7 +31,8 @@ fn the_6581_dacs_come_from_the_die_and_its_zero_level_from_the_fit() {
 }
 
 #[test]
-fn the_6581_filter_resistors_come_from_the_die_its_amp_from_the_fit_and_its_vcr_is_a_placeholder() {
+fn the_6581_filter_resistors_come_from_the_die_its_amp_from_the_fit_and_its_filter_stage_is_a_placeholder()
+ {
     let entries = Params::of(Model::Mos6581).entries();
     let provenance = |name: &str| {
         entries
@@ -40,7 +42,7 @@ fn the_6581_filter_resistors_come_from_the_die_its_amp_from_the_fit_and_its_vcr_
     };
 
     assert_eq!(provenance("filter.resistors"), Some(Provenance::Die));
-    assert_eq!(provenance("filter.fc_dac"), Some(Provenance::Die));
+    assert_eq!(provenance("filter.fc_dac"), Some(Provenance::Placeholder));
     assert_eq!(provenance("filter.cap"), Some(Provenance::Documented));
     assert_eq!(provenance("filter.amp"), Some(Provenance::Fitted));
     assert_eq!(provenance("filter.vol_amp"), Some(Provenance::Fitted));
@@ -48,22 +50,22 @@ fn the_6581_filter_resistors_come_from_the_die_its_amp_from_the_fit_and_its_vcr_
     assert_eq!(provenance("filter.vcr"), Some(Provenance::Placeholder));
 }
 
-/// While the filter stage misses its target, the filter amp centres on the fitted mixer amp,
-/// the same op-amp design, under the fitted voices' DC, and keeps its pre-fit gain and swing
-/// (issue 98).
+/// The filter amp centres on the fitted mixer amp, the same op-amp design, and takes the
+/// filter stage's fitted gain and swing even while that stage misses its target (issues 98,
+/// 100).
 #[test]
-fn an_unfitted_6581_filter_amp_centres_on_the_mixer_amp_with_its_prefit_shape() {
+fn the_6581_filter_amp_centres_on_the_mixer_amp_with_the_filter_stage_shape() {
     let Filter::Die(die) = Params::of(Model::Mos6581).filter else {
         panic!("the 6581 has a die filter");
     };
-    let prefit = registry::DIE_6581_PREFIT.filter_amp.value;
+    let fitted = fitted::FILTER_AMP.value;
 
     let amp = die.filter_amp.value;
 
     assert_eq!(amp.centre, die.amp.value.centre);
     assert_eq!(
         (amp.gain, amp.swing, amp.tail),
-        (prefit.gain, prefit.swing, prefit.tail)
+        (fitted.gain, fitted.swing, fitted.tail)
     );
 }
 

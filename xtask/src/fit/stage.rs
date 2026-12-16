@@ -67,7 +67,7 @@ impl Candidate {
 
 /// The values `fitted.rs` records from a fitted 6581 candidate.
 pub fn fitted(c: &Candidate) -> super::render::Fitted {
-    let mut c = *c;
+    let mut c = centred(c);
     let combined = c.params.combined;
     let die = *die(&mut c);
     super::render::Fitted {
@@ -191,6 +191,7 @@ impl Fit<'_> {
         }
         let mut board = candidate.board;
         board.highpass.value = candidate.comparison_highpass;
+        let candidate = &centred(candidate);
         Ok(std::thread::scope(|s| {
             let handles: Vec<_> = self
                 .references
@@ -371,10 +372,11 @@ impl Fit<'_> {
             vcr.vt = x[0];
             vcr.kp = positive(x[1]);
             vcr.n = positive(x[2]);
+            let centre = d.amp.value.centre;
             let amp = &mut d.filter_amp.value;
             amp.gain = positive(x[3]);
             // The amp swings within its supply rails, 0 V and VDD.
-            amp.swing = x[4].clamp(f64::MIN_POSITIVE, amp.centre.min(VDD - amp.centre));
+            amp.swing = x[4].clamp(f64::MIN_POSITIVE, centre.min(VDD - centre));
             d.fc_volts.value = x[5].clamp(f64::MIN_POSITIVE, VDD);
             d.fc_dac.value.two_r = positive(x[6]);
             d.voice_resistor.value = positive(x[7]);
@@ -614,6 +616,16 @@ fn profile(counts: &[((u16, u8), u64)]) -> Pulldown {
         threshold: solution[threshold],
         slope: solution[slope],
     }
+}
+
+/// `c` with the 6581 filter amp centred on the mixer amp, the same op-amp design, as at
+/// runtime: the fit leaves the centre to the dac_dc stage (issue 100).
+fn centred(c: &Candidate) -> Candidate {
+    let mut c = *c;
+    if let Filter::Die(die) = &mut c.params.filter {
+        die.filter_amp.value.centre = die.amp.value.centre;
+    }
+    c
 }
 
 /// The candidate's die filter; fitting covers the 6581 only.
