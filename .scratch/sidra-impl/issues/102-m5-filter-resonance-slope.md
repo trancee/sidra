@@ -1,7 +1,7 @@
 # Raise the 6581 resonance rise at high cutoffs
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: none
