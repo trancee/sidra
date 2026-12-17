@@ -1,7 +1,7 @@
 # Flatten the 6581 cutoff at the top of its range
 
 Type: slice
-Status: open
+Status: resolved
 Label: needs-triage
 Milestone: M5
 Blocked by: none
