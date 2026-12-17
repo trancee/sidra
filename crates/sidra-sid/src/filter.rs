@@ -209,7 +209,14 @@ impl Die {
                 n += 1;
             }
         }
+        let prev_res = self.res;
         self.res = Self::node(&self.filter_amp, &inputs[..n], g(self.res_feedback));
+        // PROTOTYPE (issue 102): op-amp lag and fc-scaled resonance feedback.
+        let tau: f64 = option_env!("PROTO_TAU").map_or(0.0, |v| v.parse().unwrap());
+        let alpha = if tau > 0.0 { 1.0 - crate::math::exp(-self.dt / tau) } else { 1.0 };
+        self.res.out = prev_res.out + alpha * (self.res.out - prev_res.out);
+        let resk: f64 = option_env!("PROTO_RESK").map_or(0.0, |v| v.parse().unwrap());
+        let res_scale = 1.0 + resk * f64::from(regs.fc) / 2047.0;
 
         // HP summer: the filtered voices, LP and the resonance feedback.
         n = 0;
@@ -218,8 +225,10 @@ impl Die {
             n += 1;
         }
         inputs[n] = (self.lp.node.out, g(r.hp_lp));
-        inputs[n + 1] = (self.res.out, g(r.hp_res));
+        inputs[n + 1] = (self.res.out, g(r.hp_res) * res_scale);
+        let prev_hp = self.hp;
         self.hp = Self::node(&self.filter_amp, &inputs[..n + 2], g(r.hp_feedback));
+        self.hp.out = prev_hp.out + alpha * (self.hp.out - prev_hp.out);
 
         let vfc = self.vfc[usize::from(regs.fc)];
         self.bp = self.integrate(self.bp, self.hp.out, vfc, r.bp_gate, r.bp_leak);

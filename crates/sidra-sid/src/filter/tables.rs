@@ -68,8 +68,10 @@ pub(super) fn die(p: &DieFilter) -> Die {
     let ladder: Vec<f64> = dac::table(&p.fc_dac.value, 12);
     // FC selects within the upper half of the 12-bit ladder (bit 11 set).
     let fc = &ladder[0x800..];
+    // PROTOTYPE (issue 102): override fc_volts.
+    let fc_volts: f64 = option_env!("PROTO_FCV").map_or(p.fc_volts.value, |v| v.parse().unwrap());
     let vfc = (0..0x800)
-        .map(|code| (p.fc_volts.value * fc[code]).min(p.fc_ceiling.value))
+        .map(|code| (fc_volts * fc[code]).min(p.fc_ceiling.value))
         .collect();
     let v = p.vcr.value;
     let rest = Node {

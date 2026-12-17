@@ -24,3 +24,12 @@ Issue 101's refit also left the mid-range BP peak high: fc 768 peaks at 5.77 kHz
 - [ ] The RES 15 rise is within 1.5 dB of reSIDfp's for fc 1024–2047.
 - [ ] The 6581 BP peak is within ±10% of reSIDfp's at fc 768 and 1024.
 - [ ] No new T2 failures; `cargo xtask fit --check` passes.
+
+## Decision
+
+- Prototype first on the throwaway branch `proto/102-res-slope`, using issue 101's probe (sidra against the reSIDfp fit-oracle, BP at RES 0 and RES 15 for fc 768–2047).
+- Candidates to probe:
+  - (a) a gain-bandwidth pole in the integrators' op-amps;
+  - (b) resonance feedback taken from a node whose gain scales with the VCR's conductance;
+  - (c) the fc 768/1024 peak drift as a product of the refit's lower fc_volts: refit with fc_volts pinned at main's 6.59 V.
+- Test seam: `tests/filter.rs`. The 6581's RES 15 rise at fc 2047 exceeds fc 1024's by at least 2 dB (reSIDfp +3.2 dB).
