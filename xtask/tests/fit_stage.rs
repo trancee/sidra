@@ -221,9 +221,11 @@ fn filter_recovers_the_vcrs_mobility_degradation_and_the_integrators_leaks() {
     // The search's seed but for the degradation and the leaks: away from it, the degradation
     // trades off against the VCR's transconductance and slope factor. The degradation is
     // recovered within the seed's basin (0.0885); from truths of 0.05 or 0.2 the search stalls
-    // in that valley at a 0.05-0.1 loss (issue 95).
+    // in that valley at a 0.05-0.1 loss (issue 95). The cutoff ceiling (issue 101) is lifted out
+    // of range: it hides the top of the curve, where the degradation shows.
     let mut truth = Candidate::initial(Model::Mos6581);
     let d = die(&mut truth);
+    d.fc_ceiling.value = 12.0;
     (d.vcr.value.vt, d.vcr.value.kp, d.vcr.value.n) = (0.5935, 6.94e-5, 0.7634);
     (d.filter_amp.value.gain, d.filter_amp.value.swing) = (6.289, 4.559);
     (d.fc_volts.value, d.fc_dac.value.two_r) = (7.515, 46.82);
@@ -234,6 +236,7 @@ fn filter_recovers_the_vcrs_mobility_degradation_and_the_integrators_leaks() {
     let references = [synthesise(&truth, stimulus(Group::Filter, commands))];
 
     let mut fitted = Candidate::initial(Model::Mos6581);
+    die(&mut fitted).fc_ceiling.value = 12.0;
     let loss = fit_stage(
         Stage::Filter,
         &mut fitted,

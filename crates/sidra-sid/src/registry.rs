@@ -193,6 +193,9 @@ pub struct DieFilter {
     /// The cutoff DAC, MSB tied high, driven between 0 V and `fc_volts`.
     pub fc_dac: Param<Ladder>,
     pub fc_volts: Param<f64>,
+    /// The highest VCR gate drive the cutoff DAC reaches, in volts: the cutoff flattens at the
+    /// top of its range (issue 101).
+    pub fc_ceiling: Param<f64>,
     /// A filtered voice's input resistor to the HP summer, in kΩ.
     pub voice_resistor: Param<f64>,
     /// The resonance amp's feedback resistor, in kΩ.
@@ -314,6 +317,7 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
     vcr: fitted::VCR,
     fc_dac: fitted::FC_DAC,
     fc_volts: fitted::FC_VOLTS,
+    fc_ceiling: DIE_6581_PREFIT.fc_ceiling,
     voice_resistor: fitted::VOICE_RESISTOR,
     res_feedback: fitted::RES_FEEDBACK,
     // The die's resistors, but the integrators' leaks from the filter stage and the filtered
@@ -404,6 +408,11 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
         value: 12.0,
         provenance: Provenance::Documented,
         source: "the 6581's 12 V VDD supply, which the FC DAC's drivers swing to",
+    },
+    fc_ceiling: Param {
+        value: 6.0,
+        provenance: Provenance::Placeholder,
+        source: "issue 101's prototype: reSIDfp's 6581 cutoff flattens above fc 1792; fixed, a joint fit traded it against θ",
     },
     voice_resistor: Param {
         value: 328.79,
@@ -586,6 +595,7 @@ impl Params {
                 die.cap.entry("filter.cap"),
                 die.fc_dac.entry("filter.fc_dac"),
                 die.fc_volts.entry("filter.fc_volts"),
+                die.fc_ceiling.entry("filter.fc_ceiling"),
                 die.voice_resistor.entry("filter.voice_resistor"),
                 die.res_feedback.entry("filter.res_feedback"),
                 die.resistors.entry("filter.resistors"),

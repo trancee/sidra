@@ -343,11 +343,6 @@ subtune = 2
 issue = "87-90"
 
 [[known]]
-tune = "Ocean_Loader_1"
-subtune = 1
-issue = "98"
-
-[[known]]
 tune = "Platoon"
 subtune = 2
 issue = "87-90"
@@ -428,19 +423,9 @@ subtune = 2
 issue = "87-90"
 
 [[known]]
-tune = "Supremacy"
-subtune = 3
-issue = "87-90"
-
-[[known]]
 tune = "Warhawk"
 subtune = 1
 issue = "87-90"
-
-[[known]]
-tune = "Warhawk"
-subtune = 2
-issue = "100"
 
 [[known]]
 tune = "Warhawk"
