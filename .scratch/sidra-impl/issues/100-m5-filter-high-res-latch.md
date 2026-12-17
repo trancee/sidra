@@ -44,7 +44,7 @@ The fit never sees this: its filter stimuli filter voice 1 only (`$x1`), and the
 
 T2 with the adopted filter showed one new failure: Warhawk #2 (vsid) env_act p95 2.71 dB against a 2.67 dB limit. The overall gain outweighs it, so Warhawk #2 joins `t2-known.toml` under issue 100.
 
-The adopted fit steepens the 6581 cutoff curve: fc 512 ≈ 2.6 kHz, fc 768 ≈ 5.3 kHz, and fc ≥ 1024 is effectively open (captures can't observe above ~20 kHz, so the fit is unconstrained there). The `tests/filter.rs` shape tests were retuned to the new curve: LP at fc 384, HP at fc 768, BP and resonance at fc 512, mobility comparing fc 128 with fc 768 at θ 0 vs 0.3. Bounding the cutoff span in the fit is a follow-up.
+The adopted fit steepens the 6581 cutoff curve to match reSIDfp's: fc 512 ≈ 2.6 kHz, fc 768 ≈ 5.3 kHz, fc 1024 ≈ 7.9 kHz, fc 1536 ≈ 14.9 kHz. The `tests/filter.rs` shape tests were retuned to it: LP at fc 384, HP at fc 768, BP and resonance at fc 512, mobility comparing fc 128 with fc 768 at θ 0 vs 0.3. (An earlier probe that searched up to 96 kHz wrongly reported fc ≥ 1024 as open; issue 101 records the actual remaining gaps.)
 
 ## Outcome
 
