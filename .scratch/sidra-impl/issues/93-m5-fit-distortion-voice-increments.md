@@ -1,7 +1,7 @@
 # Close the 6581 distortion fit gap: direct voice increments
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: [90-m5-fit-distortion-structure.md](90-m5-fit-distortion-structure.md)
