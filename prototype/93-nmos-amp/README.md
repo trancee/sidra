@@ -15,9 +15,13 @@ Joint per-group mean SNR (dB), the fit's harness (comparison high-pass, `centred
 | NMOS 1 stage, mixer+volume | 27.95 | 29.02 | 13.42 |
 | NMOS 1 stage, +filter amp | 29.93 | 26.80 | 14.49 |
 | NMOS 3 stages, mixer+volume | 6.72 | 4.20 | 6.21 |
+| NMOS 1 stage, own design per amp (`PER=1 ON=7`) | 32.55 | 32.18 | 18.56 |
 
 The recorded distortion loss 20.9 is a distortion-only optimum: that stage refits the amps and
 the shipped amps come from dac_dc.
 
 Verdict: stop rule hit (distortion < 30 with dac_dc < 40). A shared NMOS curve trades about 12 dB
 of DAC/DC for about 7 dB of distortion; it doesn't close the gap.
+
+Upper bound (own driver/load/λ per amp, converged): still below tanh on DAC/DC and below 20 dB on
+distortion. The amp curve's shape is not what limits the joint fit.

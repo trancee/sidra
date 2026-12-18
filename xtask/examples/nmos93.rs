@@ -55,6 +55,16 @@ fn design(x: &[f64]) -> [f64; 5] {
     ]
 }
 
+/// With `PER`, the volume and filter amps' own (vtl, ln_k, λ) at x[8..14]; the mixer's at x[1..4].
+fn designs(x: &[f64]) -> [[f64; 5]; 3] {
+    let mixer = design(x);
+    if x.len() < 14 {
+        return [mixer; 3];
+    }
+    let own = |o: usize| design(&[x[0], x[o], x[o + 1], x[o + 2]]);
+    [mixer, own(8), own(11)]
+}
+
 fn place(base: &Params, x: &[f64]) -> Params {
     let mut p = *base;
     let registry::Filter::Die(d) = &mut p.filter else {
@@ -109,7 +119,7 @@ impl Ctx {
     /// Residuals of one parameter set over all references, across the cores. The prototype's
     /// design switch is global, so sets run one at a time.
     fn residuals(&self, on: u64, x: &[f64]) -> Vec<f64> {
-        proto_nmos::set(on, design(x));
+        proto_nmos::set_each(on, designs(x));
         let p = centred(place(&self.base, x));
         let next = AtomicUsize::new(0);
         let out: Vec<std::sync::Mutex<Vec<f64>>> =
@@ -133,7 +143,7 @@ impl Ctx {
     }
 
     fn report(&self, on: u64, x: &[f64]) -> String {
-        proto_nmos::set(on, design(x));
+        proto_nmos::set_each(on, designs(x));
         let p = centred(if on == 0 && std::env::var("RAW").is_ok() { self.base } else { place(&self.base, x) });
         let mut per = [(0.0, 0.0); 3];
         for r in &self.refs {
@@ -204,6 +214,11 @@ fn main() {
     ];
     if let Ok(seed) = std::env::var("SEED") {
         x = seed.split(',').map(|v| v.trim().parse().unwrap()).collect();
+    }
+    if std::env::var("PER").is_ok() && x.len() < 14 {
+        let own = [x[1], x[2], x[3]];
+        x.extend(own);
+        x.extend(own);
     }
     if mode == "curve" {
         let p = design(&x);
@@ -283,6 +298,7 @@ fn main() {
         }
         let named: Vec<String> = NAMES
             .iter()
+            .chain(["vol_vtl", "vol_ln_k", "vol_lambda", "flt_vtl", "flt_ln_k", "flt_lambda"].iter())
             .zip(&x)
             .map(|(n, v)| format!("{n} {v:.4}"))
             .collect();

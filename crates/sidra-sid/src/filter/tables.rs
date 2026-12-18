@@ -47,19 +47,27 @@ pub mod proto {
     /// Bit 1 the mixer amp, 2 the volume amp, 4 the filter amp.
     pub static ON: AtomicU64 = AtomicU64::new(0);
     /// Driver threshold, load threshold (negative, depletion), driver/load β ratio, λ, stages.
-    static P: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+    /// One design per amp: mixer, volume, filter.
+    static P: [[AtomicU64; 5]; 3] = [const { [const { AtomicU64::new(0) }; 5] }; 3];
 
     pub fn set(on: u64, p: [f64; 5]) {
-        for (a, v) in P.iter().zip(p) {
-            a.store(v.to_bits(), Ordering::SeqCst);
+        set_each(on, [p; 3]);
+    }
+
+    pub fn set_each(on: u64, p: [[f64; 5]; 3]) {
+        for (amp, p) in P.iter().zip(p) {
+            for (a, v) in amp.iter().zip(p) {
+                a.store(v.to_bits(), Ordering::SeqCst);
+            }
         }
         ON.store(on, Ordering::SeqCst);
     }
 
-    pub(crate) fn get() -> (u64, [f64; 5]) {
+    pub(crate) fn get(bit: u64) -> (u64, [f64; 5]) {
+        let amp = &P[bit.trailing_zeros() as usize];
         (
             ON.load(Ordering::SeqCst),
-            core::array::from_fn(|i| f64::from_bits(P[i].load(Ordering::SeqCst))),
+            core::array::from_fn(|i| f64::from_bits(amp[i].load(Ordering::SeqCst))),
         )
     }
 
@@ -106,7 +114,7 @@ pub mod proto {
 
 /// The amp's transfer curve: the tanh model, or the prototype NMOS inverter biased to `centre`.
 fn curve(a: &registry::Amp, bit: u64) -> Box<dyn Fn(f64) -> f64 + '_> {
-    let (on, p) = proto::get();
+    let (on, p) = proto::get(bit);
     if on & bit == 0 {
         return Box::new(amp(a));
     }
@@ -125,7 +133,7 @@ fn curve(a: &registry::Amp, bit: u64) -> Box<dyn Fn(f64) -> f64 + '_> {
 fn amp_tables(a: &registry::Amp, bit: u64) -> Amp {
     let (lo, hi) = AMP_RANGE;
     let a = *a;
-    if proto::get().0 & bit != 0 {
+    if proto::get(bit).0 & bit != 0 {
         let out = sample(lo, hi, AMP_POINTS, curve(&a, bit));
         let step = (hi - lo) / (AMP_POINTS - 1) as f64;
         let slope_y: Vec<f64> = (0..AMP_POINTS)
