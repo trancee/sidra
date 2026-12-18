@@ -19,7 +19,7 @@ Candidates to investigate, each justified from the die or the schematic:
 
 Tools: branch `proto/90-dc-structure` (`probe90.rs` for the static probes, `fitdc90.rs` with the NM drivers for per-group SNR).
 
-Also: the dac_dc stage's alternation of the levels (now 9-D) and the voice DC code stalls short of the truth. In `dac_dc_recovers_the_voice_dc_…` it converges 0x317 → 0x30E → 0x30C → 0x30B and holds at 65.5 dB, while the truth (0x300) holds at 103 dB. Neither more Nelder–Mead iterations nor more rounds move it, so the test's tolerance is ±0x10. A joint search (refitting the levels per code, or folding the code into the levels' search) would close it.
+Also: the dac_dc stage's alternation of the levels (now 9-D) and the voice DC code stalls short of the truth. In `dac_dc_recovers_the_voice_dc_…` it converges 0x317 → 0x30E → 0x30C → 0x30B and holds at 65.5 dB, while the truth (0x300) holds at 103 dB. Neither more Nelder–Mead iterations nor more rounds move it, so the test's tolerance is ±0x10. A joint search (refitting the levels per code, or folding the code into the levels' search) would close it. Split to [103](103-m5-dac-dc-voice-dc-stall.md).
 
 ## Acceptance criteria
 
@@ -53,3 +53,11 @@ Prototype `proto/93-residual` (README, `lm93`/`mix93r`/`seg93r` probes):
 Shipping the tie with the tanh model (branch `feat/93-ext-tie`, not merged): full fit dac_dc 39.63 (missed; main 41.19), filter 0.740 (main 0.704), distortion 20.46 (main 19.61); the shipped amps fall to the distortion basin's flat mixer and the mute tests fail.
 
 Verdict: parked. The tie is physically supported, but the 40 dB distortion target needs a better amp/mixer structure before it can pay off.
+
+## Decision (round 1, after the EXT tie was parked)
+
+- On a throwaway branch, prototype a die-structured mixer and volume stage. Each is an NMOS inverter op-amp with real input and feedback resistors, solved through the same op-amp transfer tables as the filter integrators, replacing the fitted tanh curves. The mixer's gain then follows the number and resistance of its connected inputs.
+- Adopt the EXT IN = silent-voice tie as part of that structure.
+- The voice DC code stall is split to issue 103.
+- Stop rule: if the prototype stays below 30 dB on distortion with dac_dc ≥ 40 dB, stop and ask whether to revise the 40 dB distortion target.
+- Test seams are agreed after the prototype.
