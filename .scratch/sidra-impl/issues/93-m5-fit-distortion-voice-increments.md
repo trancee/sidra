@@ -61,3 +61,10 @@ Verdict: parked. The tie is physically supported, but the 40 dB distortion targe
 - The voice DC code stall is split to issue 103.
 - Stop rule: if the prototype stays below 30 dB on distortion with dac_dc ≥ 40 dB, stop and ask whether to revise the 40 dB distortion target.
 - Test seams are agreed after the prototype.
+
+## Decision (round 2)
+
+The mixer and volume stages are already inverter op-amps with the die's resistors, solved by KCL. What limits the fit is each amp's fitted tanh-plus-tail curve. Refined prototype:
+
+- Derive the amp transfer from transistors: an NMOS inverter with an enhancement driver and a depletion load on the 12 V VDD, from textbook square-law and triode equations, cascaded in stages.
+- One design is shared by the mixer, volume and filter amps. Each amp differs only by its fitted bias.
