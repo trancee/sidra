@@ -103,3 +103,19 @@ Jumps 1 ms after removing inputs from the mixer (vol F, mode 0F), oracle vs mode
 - The model's fitted EXT bias sits on the wrong side of the mixer centre.
 - The oracle's mixer is strongly nonlinear in its connected-input count: removing the last input moves it about 13× as far as removing any other.
 - FC and RES do not affect these steps.
+
+## Decision (round 3) and per-n prototype result
+
+- Adopt the EXT tie: EXT IN equals the voices' zero level.
+- Prototype a mixer amp curve per connected-input count n.
+
+Result (`mix93`, branch `proto/93-nmos-amp`): joint LM, converged in 18 iterations, dac 36.92, dc 41.23, distortion 35.96 (shipped: 36.82 / 45.75 / 7.10).
+
+Fitted values:
+
+- empty mixer centre 8.57 V
+- n 1–5: centres about 7.0 V, gains 0.62–0.96 rising with n
+- zero 8.06 V
+- mode resistor 188 kΩ
+
+The input count, not the amp curve shape, carried the distortion gap. Not yet checked: the filter stage loss and T2.
