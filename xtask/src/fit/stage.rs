@@ -90,7 +90,7 @@ pub fn fitted(c: &Candidate) -> super::render::Fitted {
         bp_leak: die.resistors.value.bp_leak,
         lp_leak: die.resistors.value.lp_leak,
         mode_resistor: die.resistors.value.mode,
-        amp: die.mixer.value[MIXER_REFERENCE],
+        mixer: die.mixer.value,
         vol_amp: die.vol_amp.value,
         ext_in: die.ext_in.value,
         voice_volts: c.params.voice_volts.value,

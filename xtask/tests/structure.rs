@@ -163,12 +163,12 @@ fn generated() -> String {
         bp_leak: 1035.01,
         lp_leak: 1011.52,
         mode_resistor: 251.54,
-        amp: Amp {
+        mixer: [Amp {
             centre: 6.0,
             gain: 20.0,
             swing: 4.5,
             tail: 0.0,
-        },
+        }; 8],
         vol_amp: Amp {
             centre: 6.0,
             gain: 20.0,
