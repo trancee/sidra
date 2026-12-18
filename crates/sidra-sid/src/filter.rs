@@ -3,7 +3,7 @@
 //! The per-cycle step runs on table lookups and arithmetic alone; `tables` builds the tables
 //! from `crate::math` at construction (`cargo xtask check-structure`).
 
-mod tables;
+pub(crate) mod tables;
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;

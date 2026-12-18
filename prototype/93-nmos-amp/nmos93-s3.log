@@ -1,0 +1,10 @@
+refs 6 decimation 51 on 3 stages 3
+shipped (tanh): dac 17.58 dc 33.92 distortion 7.33
+start: dac 6.72 dc 1.00 distortion 3.20  x [1.0, -3.0, 2.1972245773362196, 0.02, 6.551549915383092, 7.083361947760386, 7.899582836999179, 251.54]
+iter 0 cost 2.46903 lambda 3.3e-3 | vtd 8.1319, vtl -3.1246, ln_k 2.1157, lambda 0.0207, mix_c 6.5522, vol_c 7.0834, zero 7.8096, mode 235.3235
+iter 1 cost 2.39773 lambda 1.1e0 | vtd 8.1319, vtl -3.1122, ln_k 2.1235, lambda 0.0206, mix_c 6.5522, vol_c 7.0833, zero 7.7839, mode 241.6837
+iter 2 cost 2.09917 lambda 3.8e-1 | vtd 8.1319, vtl -3.1850, ln_k 2.0768, lambda 0.0211, mix_c 6.5521, vol_c 7.0834, zero 7.7439, mode 276.4388
+iter 3 cost 1.66504 lambda 1.3e-1 | vtd 8.1319, vtl -3.1442, ln_k 2.0373, lambda 0.0199, mix_c 6.5521, vol_c 7.0835, zero 7.4910, mode 297.7910
+iter 4 cost 1.66504 lambda 8.3e3 | vtd 8.1319, vtl -3.1442, ln_k 2.0373, lambda 0.0199, mix_c 6.5521, vol_c 7.0835, zero 7.4910, mode 297.7910
+end: dac 6.72 dc 4.20 distortion 6.21
+SEED=8.131893911523642,-3.144175515099999,2.037271527803551,0.019864796255706453,6.552103030078443,7.083455891409149,7.491047503304438,297.7909820906089

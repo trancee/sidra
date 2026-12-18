@@ -1,0 +1,25 @@
+refs 6 decimation 51 on 3 stages 1
+shipped (tanh): dac 19.01 dc 41.05 distortion 10.34
+start: dac 23.72 dc 29.70 distortion 11.81  x [1.0, -4.64132289852996, -0.27030900050903256, 0.010527879095828013, 5.620799518779102, 3.804855218702037, 7.859433784466832, 401.8445557675735]
+iter 0 cost 0.09915 lambda 3.3e-3 | vtd 1.0000, vtl -4.6344, ln_k -0.2652, lambda 0.0099, mix_c 5.3532, vol_c 3.7927, zero 7.4225, mode 618.8808
+iter 1 cost 0.09704 lambda 1.1e-3 | vtd 1.0000, vtl -4.6265, ln_k -0.2647, lambda 0.0104, mix_c 5.3486, vol_c 3.7942, zero 7.4067, mode 628.2894
+iter 2 cost 0.09696 lambda 5.9e-3 | vtd 1.0000, vtl -4.6240, ln_k -0.2635, lambda 0.0105, mix_c 5.3476, vol_c 3.7948, zero 7.3995, mode 630.5745
+iter 3 cost 0.09695 lambda 5.1e-1 | vtd 1.0000, vtl -4.6238, ln_k -0.2634, lambda 0.0105, mix_c 5.3472, vol_c 3.7946, zero 7.4000, mode 630.5174
+iter 4 cost 0.09694 lambda 6.7e-1 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7945, zero 7.4000, mode 630.3434
+iter 5 cost 0.09694 lambda 3.6e0 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.3179
+iter 6 cost 0.09694 lambda 4.8e0 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2977
+iter 7 cost 0.09694 lambda 2.6e1 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2939
+iter 8 cost 0.09694 lambda 3.5e4 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2938
+iter 9 cost 0.09694 lambda 4.7e4 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2938
+iter 10 cost 0.09694 lambda 6.2e4 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2938
+iter 11 cost 0.09694 lambda 3.3e5 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2938
+iter 12 cost 0.09694 lambda 4.4e5 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2938
+iter 13 cost 0.09694 lambda 2.4e6 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2938
+iter 14 cost 0.09694 lambda 5.0e7 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2938
+iter 15 cost 0.09694 lambda 6.7e7 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2938
+iter 16 cost 0.09694 lambda 8.9e7 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2938
+iter 17 cost 0.09694 lambda 1.2e8 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2938
+iter 18 cost 0.09694 lambda 7.8e12 | vtd 1.0000, vtl -4.6237, ln_k -0.2634, lambda 0.0105, mix_c 5.3471, vol_c 3.7944, zero 7.4001, mode 630.2938
+end: dac 27.95 dc 29.02 distortion 13.42
+SEED=1,-4.623709906365796,-0.26336691430607684,0.010515022104443269,5.347091725758521,3.7944089171042124,7.400122554174433,630.2938441019932
+EXIT

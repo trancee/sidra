@@ -1,5 +1,6 @@
 //! Builds the filter's tables from `crate::math` (construction only).
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use super::{Amp, Die, Integrator, Linear, Node, Table};
@@ -39,10 +40,115 @@ fn amp(p: &registry::Amp) -> impl Fn(f64) -> f64 {
     }
 }
 
+/// PROTOTYPE (issue 93, throwaway): a square-law NMOS inverter op-amp, switched on per amp.
+pub mod proto {
+    use core::sync::atomic::{AtomicU64, Ordering};
+
+    /// Bit 1 the mixer amp, 2 the volume amp, 4 the filter amp.
+    pub static ON: AtomicU64 = AtomicU64::new(0);
+    /// Driver threshold, load threshold (negative, depletion), driver/load β ratio, λ, stages.
+    static P: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+
+    pub fn set(on: u64, p: [f64; 5]) {
+        for (a, v) in P.iter().zip(p) {
+            a.store(v.to_bits(), Ordering::SeqCst);
+        }
+        ON.store(on, Ordering::SeqCst);
+    }
+
+    pub(crate) fn get() -> (u64, [f64; 5]) {
+        (
+            ON.load(Ordering::SeqCst),
+            core::array::from_fn(|i| f64::from_bits(P[i].load(Ordering::SeqCst))),
+        )
+    }
+
+    const VDD: f64 = 12.0;
+
+    /// One inverter stage's output: the driver's current meets the depletion load's.
+    pub fn stage(vin: f64, p: &[f64; 5]) -> f64 {
+        let (vtd, vtl, k, lambda) = (p[0], p[1], p[2], p[3]);
+        let od = vin - vtd;
+        let driver = |vo: f64| {
+            if od <= 0.0 {
+                0.0
+            } else if vo >= od {
+                0.5 * k * od * od * (1.0 + lambda * vo)
+            } else {
+                k * (od * vo - 0.5 * vo * vo) * (1.0 + lambda * vo)
+            }
+        };
+        let load = |vo: f64| {
+            let vds = VDD - vo;
+            let pinch = -vtl;
+            if vds >= pinch {
+                0.5 * pinch * pinch * (1.0 + lambda * vds)
+            } else {
+                (pinch * vds - 0.5 * vds * vds) * (1.0 + lambda * vds)
+            }
+        };
+        let (mut lo, mut hi) = (0.0, VDD);
+        for _ in 0..50 {
+            let m = 0.5 * (lo + hi);
+            if driver(m) < load(m) { lo = m } else { hi = m }
+        }
+        0.5 * (lo + hi)
+    }
+
+    pub fn cascade(v: f64, p: &[f64; 5]) -> f64 {
+        let mut x = v;
+        for _ in 0..(p[4] as usize).max(1) {
+            x = stage(x, p);
+        }
+        x
+    }
+}
+
+/// The amp's transfer curve: the tanh model, or the prototype NMOS inverter biased to `centre`.
+fn curve(a: &registry::Amp, bit: u64) -> Box<dyn Fn(f64) -> f64 + '_> {
+    let (on, p) = proto::get();
+    if on & bit == 0 {
+        return Box::new(amp(a));
+    }
+    // Shift the input so the cascade's fixed point sits at the amp's centre.
+    let c = a.centre;
+    let (mut lo, mut hi) = (-24.0, 36.0);
+    for _ in 0..60 {
+        let m = 0.5 * (lo + hi);
+        if proto::cascade(m, &p) > c { lo = m } else { hi = m }
+    }
+    let shift = 0.5 * (lo + hi) - c;
+    Box::new(move |v| proto::cascade(v + shift, &p))
+}
+
 /// An amp's transfer and slope tables.
-fn amp_tables(a: &registry::Amp) -> Amp {
+fn amp_tables(a: &registry::Amp, bit: u64) -> Amp {
     let (lo, hi) = AMP_RANGE;
     let a = *a;
+    if proto::get().0 & bit != 0 {
+        let out = sample(lo, hi, AMP_POINTS, curve(&a, bit));
+        let step = (hi - lo) / (AMP_POINTS - 1) as f64;
+        let slope_y: Vec<f64> = (0..AMP_POINTS)
+            .map(|i| {
+                let (i0, i1) = (i.saturating_sub(1), (i + 1).min(AMP_POINTS - 1));
+                (out.y[i1] - out.y[i0]) / (step * (i1 - i0) as f64)
+            })
+            .collect();
+        let centre_slope = {
+            let i = ((a.centre - lo) / step) as usize;
+            slope_y[i.min(AMP_POINTS - 1)]
+        };
+        return Amp {
+            slope: Table {
+                lo,
+                scale: 1.0 / step,
+                y: slope_y,
+            },
+            out,
+            centre: a.centre,
+            gain: -centre_slope,
+        };
+    }
     let slope = move |v: f64| {
         let t = math::tanh(a.gain * (v - a.centre) / a.swing);
         -a.gain * (1.0 - t * t) - a.tail
@@ -60,7 +166,7 @@ pub(super) fn die(p: &DieFilter) -> Die {
     let (lo, hi) = AMP_RANGE;
     // vx − A(vx) rises monotonically: invert the filter amp's by bisection on a uniform grid of
     // its values.
-    let out = amp(&p.filter_amp.value);
+    let out = curve(&p.filter_amp.value, 4);
     let h = |v: f64| v - out(v);
     let integrator = sample(h(lo), h(hi), AMP_POINTS, |u| {
         let (mut l, mut r) = (lo, hi);
@@ -86,9 +192,9 @@ pub(super) fn die(p: &DieFilter) -> Die {
         out: a.centre,
     };
     Die {
-        amp: amp_tables(&a),
-        vol_amp: amp_tables(&p.vol_amp.value),
-        filter_amp: amp_tables(&p.filter_amp.value),
+        amp: amp_tables(&a, 1),
+        vol_amp: amp_tables(&p.vol_amp.value, 2),
+        filter_amp: amp_tables(&p.filter_amp.value, 4),
         integrator,
         ekv,
         vfc,
