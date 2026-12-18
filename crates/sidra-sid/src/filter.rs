@@ -8,7 +8,7 @@ mod tables;
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
-use crate::registry::{Filter as Params, Resistors};
+use crate::registry::{Filter as Params, MIXER_INPUTS, Resistors};
 
 /// The φ2 period of a PAL C64, in seconds: every chip's until `Sid::set_clock`.
 pub(crate) const PAL_DT: f64 = 1.0 / 985_248.0;
@@ -81,8 +81,8 @@ struct Integrator {
 /// The 6581's die-structured filter state (`registry::DieFilter`).
 #[derive(Clone, Debug)]
 pub(crate) struct Die {
-    /// The mixer amp.
-    amp: Amp,
+    /// The mixer amp by its connected-input count.
+    mixer: [Amp; MIXER_INPUTS],
     vol_amp: Amp,
     /// The resonance amp, the HP summer and the integrators.
     filter_amp: Amp,
@@ -262,7 +262,7 @@ impl Die {
                 n += 1;
             }
         }
-        self.mix = Self::node(&self.amp, &inputs[..n], g(r.mix_feedback));
+        self.mix = Self::node(&self.mixer[n], &inputs[..n], g(r.mix_feedback));
 
         // Volume: the mixer output through the VOL switches, which conduct on a 1 bit.
         n = 0;
@@ -345,7 +345,7 @@ impl Linear {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::DIE_6581_FILTER;
+    use crate::registry::{DIE_6581_FILTER, MIXER_REFERENCE};
 
     #[test]
     fn a_table_interpolates_between_samples_and_clamps_at_both_ends() {
@@ -370,7 +370,7 @@ mod tests {
                 res_filt,
                 mode_vol: LP | BP | HP | 0x0F,
             };
-            let centre = die.amp.value.centre;
+            let centre = die.mixer.value[MIXER_REFERENCE].centre;
             let (mut lo, mut hi) = (f64::MAX, f64::MIN);
             for i in 0..40_000 {
                 let v = centre + if i / 2000 % 2 == 0 { 1.0 } else { -1.0 };
@@ -396,7 +396,7 @@ mod tests {
             res_filt,
             mode_vol,
         };
-        let centre = die.amp.value.centre;
+        let centre = die.mixer.value[MIXER_REFERENCE].centre;
         let mut out = 0.0;
         for _ in 0..20_000 {
             out = filter.clock([centre; 3], regs);
@@ -409,7 +409,7 @@ mod tests {
     #[test]
     fn a_volume_step_moves_the_dc_of_an_empty_mixer_by_the_volume_amps_offset() {
         let mut die = DIE_6581_FILTER;
-        die.vol_amp.value.centre = die.amp.value.centre + 1.0;
+        die.vol_amp.value.centre = die.mixer.value[MIXER_REFERENCE].centre + 1.0;
 
         let step = settled(die, 0x0F, 0x0F) - settled(die, 0x0F, 0x00);
 
@@ -422,8 +422,10 @@ mod tests {
     #[test]
     fn ext_in_routed_direct_shifts_the_dc_by_its_bias() {
         let mut die = DIE_6581_FILTER;
-        die.amp.value.gain = 6.0;
-        die.ext_in.value = die.amp.value.centre + 1.0;
+        let mut amp = die.mixer.value[MIXER_REFERENCE];
+        amp.gain = 6.0;
+        die.mixer.value = [amp; MIXER_INPUTS];
+        die.ext_in.value = amp.centre + 1.0;
 
         let shift = settled(die, 0x00, 0x0F) - settled(die, 0x08, 0x0F);
 
@@ -436,12 +438,12 @@ mod tests {
     fn a_saturated_mixer_amp_follows_a_direct_voice_by_its_tail() {
         let swing = |tail: f64| {
             let mut die = DIE_6581_FILTER;
-            die.amp.value = crate::registry::Amp {
+            die.mixer.value = [crate::registry::Amp {
                 centre: 6.0,
                 gain: 50.0,
                 swing: 1.0,
                 tail,
-            };
+            }; MIXER_INPUTS];
             // EXT IN routed direct at the centre, so the voice alone drives the amp.
             die.ext_in.value = 6.0;
             let level = |v: f64| {
@@ -469,7 +471,7 @@ mod tests {
     /// The amp's input node obeys KCL to 1 µV, even when the inputs drive it into saturation.
     #[test]
     fn the_amp_solve_meets_kcl_in_and_out_of_saturation() {
-        let amp = tables::die(&DIE_6581_FILTER).amp;
+        let [.., amp] = tables::die(&DIE_6581_FILTER).mixer;
         let feedback = g(330.0);
         for inputs in [
             [(5.0, g(233.67)), (6.5, g(233.67))],

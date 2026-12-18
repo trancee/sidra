@@ -56,7 +56,7 @@ fn amp_tables(a: &registry::Amp) -> Amp {
 }
 
 pub(super) fn die(p: &DieFilter) -> Die {
-    let a = p.amp.value;
+    let a = p.mixer.value[registry::MIXER_REFERENCE];
     let (lo, hi) = AMP_RANGE;
     // vx − A(vx) rises monotonically: invert the filter amp's by bisection on a uniform grid of
     // its values.
@@ -86,7 +86,7 @@ pub(super) fn die(p: &DieFilter) -> Die {
         out: a.centre,
     };
     Die {
-        amp: amp_tables(&a),
+        mixer: p.mixer.value.map(|a| amp_tables(&a)),
         vol_amp: amp_tables(&p.vol_amp.value),
         filter_amp: amp_tables(&p.filter_amp.value),
         integrator,

@@ -176,11 +176,20 @@ pub struct Resistors {
     pub vol_feedback: f64,
 }
 
+/// The mixer's input counts, 0 to its four direct inputs plus three modes.
+pub const MIXER_INPUTS: usize = 8;
+
+/// The input count whose mixer curve the dac and dc stimuli fit, all four inputs direct, and on
+/// which the filter amp, the same op-amp design, centres.
+pub const MIXER_REFERENCE: usize = 4;
+
 /// The 6581's die-structured filter, mixer and volume amp.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DieFilter {
-    /// The mixer amp.
-    pub amp: Param<Amp>,
+    /// The mixer amp by its connected-input count, the direct inputs and the selected modes
+    /// (0–7): the mixer's transfer moves with its input count, more than the inputs' resistors
+    /// give (issue 93).
+    pub mixer: Param<[Amp; MIXER_INPUTS]>,
     /// The volume amp: a separate inverter, self-biased apart from the mixer's.
     pub vol_amp: Param<Amp>,
     /// EXT IN's DC bias, in volts.
@@ -303,15 +312,26 @@ const GATE_OFF_RATE_HOLD: Param<u8> = Param {
 /// The MSB VOL leg, in kΩ, of a binary ladder with the die legs' total conductance.
 const VOL_MSB_LEG: f64 = 99.001_771_496_837_29;
 
-const MIXER_AMP: Param<Amp> = fitted::AMP.fitted_or(DIE_6581_PREFIT.amp);
+/// One mixer curve for every input count, from a fit that had only one.
+const MIXER: Param<[Amp; MIXER_INPUTS]> = Param {
+    value: [fitted::AMP.value; MIXER_INPUTS],
+    provenance: fitted::AMP.provenance,
+    source: fitted::AMP.source,
+}
+.fitted_or(DIE_6581_PREFIT.mixer);
+const MIXER_AMP: Param<Amp> = Param {
+    value: MIXER.value[MIXER_REFERENCE],
+    provenance: MIXER.provenance,
+    source: MIXER.source,
+};
 
 pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
-    amp: MIXER_AMP,
+    mixer: MIXER,
     vol_amp: fitted::VOL_AMP.fitted_or(MIXER_AMP),
     ext_in: fitted::EXT_IN.fitted_or(DIE_6581_PREFIT.ext_in),
     // The filter stage's best fit, met or missed: its stimuli cover the filtered voices' DC at
     // every resonance, which the pre-fit values latch silent under (issues 98, 100). Its amp
-    // centres on the mixer amp, the same op-amp design, as the fit ties it.
+    // centres on the reference mixer curve, the same op-amp design, as the fit ties it.
     filter_amp: Param {
         value: Amp {
             centre: MIXER_AMP.value.centre,
@@ -350,13 +370,13 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
 /// The 6581's die filter before the fit: the documented, die and placeholder values the fit
 /// starts from.
 pub const DIE_6581_PREFIT: DieFilter = DieFilter {
-    amp: Param {
-        value: Amp {
+    mixer: Param {
+        value: [Amp {
             centre: 6.0,
             gain: 20.0,
             swing: 4.5,
             tail: 0.0,
-        },
+        }; MIXER_INPUTS],
         provenance: Provenance::Placeholder,
         source: "centre: the schematic's ~6 V audio DC; gain and swing until fitted (M5)",
     },
@@ -604,7 +624,7 @@ impl Params {
         ];
         match &self.filter {
             Filter::Die(die) => entries.extend([
-                die.amp.entry("filter.amp"),
+                die.mixer.entry("filter.mixer"),
                 die.filter_amp.entry("filter.filter_amp"),
                 die.vol_amp.entry("filter.vol_amp"),
                 die.ext_in.entry("filter.ext_in"),
