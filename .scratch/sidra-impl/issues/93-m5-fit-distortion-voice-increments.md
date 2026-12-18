@@ -84,3 +84,13 @@ Joint Levenberg–Marquardt fit over the Dac, Dc and Distortion references (per-
 The recorded distortion loss (20.9) is a distortion-only optimum: that stage refits the amps, and the shipped amps come from dac_dc. Jointly, the shipped set scores 7.1 dB on distortion.
 
 Verdict: stop rule hit. The shared NMOS curve trades about 12 dB of DAC/DC for about 7 dB of distortion. Even with its own design per amp (the upper bound), it stays below the tanh model on DAC/DC and below 20 dB on distortion, so the amp curve's shape is not the limit.
+
+## Error breakdown (round 3 input)
+
+The user kept the 40 dB target (no revision). Per-segment error shares with the shipped tanh set (`nmos93 seg`) show that the distortion loss is dominated by EXT IN routed into the filter, not by the saw distortion:
+
+- saw part: 19.6 dB
+- DC structure before EXT is filtered: 15.6 dB
+- EXT-filtered tail (FILT bit 3, silent voices): 0.76 dB, about 90% of the error energy
+
+Direct EXT segments match. The oracle's level swings by thousands of sample units when EXT enters the filter; the model's barely moves.
