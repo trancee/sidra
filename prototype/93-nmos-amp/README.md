@@ -25,3 +25,10 @@ of DAC/DC for about 7 dB of distortion; it doesn't close the gap.
 
 Upper bound (own driver/load/λ per amp, converged): still below tanh on DAC/DC and below 20 dB on
 distortion. The amp curve's shape is not what limits the joint fit.
+
+## Where the distortion loss comes from (`RAW=1 ON=0 nmos93 seg`, shipped tanh)
+
+The saw part scores 19.6 dB, the DC structure before EXT is filtered 15.6 dB, and the tail
+that routes EXT IN into the filter (FILT bit 3, silent voices, segments 73–84) only 0.76 dB.
+That tail holds about 90% of the error energy. Direct EXT segments (FILT 00) match. The oracle's
+level swings by thousands of units when EXT enters the filter; the model's barely moves.

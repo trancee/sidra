@@ -248,6 +248,54 @@ fn main() {
         ctx.refs.len(),
         env("STAGES", 1.0)
     );
+    if mode == "seg" {
+        // Error-energy share per segment of each Distortion reference, with one global level
+        // match per reference (as the loss), so level errors show.
+        proto_nmos::set_each(on, designs(&x));
+        let p = centred(if std::env::var("RAW").is_ok() { ctx.base } else { place(&ctx.base, &x) });
+        for r in ctx.refs.iter().filter(|r| r.stimulus.group == Group::Distortion) {
+            let m = simulate(&p, &ctx.board, &r.stimulus).output;
+            let segs = r.stimulus.segments();
+            let k = segs[0].len;
+            let (a, b) = (&r.output[k..], &m[k..]);
+            let n = a.len() as f64;
+            let (ma, mb) = (a.iter().sum::<f64>() / n, b.iter().sum::<f64>() / n);
+            let sxy: f64 = a.iter().zip(b).map(|(x, y)| (x - ma) * (y - mb)).sum();
+            let sxx: f64 = b.iter().map(|y| (y - mb).powi(2)).sum();
+            let g = sxy / sxx;
+            let err = |i: usize| ((r.output[i] - ma) - g * (m[i] - mb)).powi(2);
+            let sig = |i: usize| (r.output[i] - ma).powi(2);
+            let total: f64 = (k..m.len()).map(err).sum();
+            println!("ref {} samples, total snr {:.2}", m.len(), snr_db(a, b).db);
+            let split = segs[25].start;
+            let ext = segs.iter().position(|s| s.regs[0x17] & 0x08 != 0).map_or(m.len(), |j| segs[j].start);
+            println!(
+                "saw part snr {:.2} | dc_structure before EXT-filtered {:.2} | EXT-filtered tail {:.2}",
+                snr_db(&r.output[k..split], &m[k..split]).db,
+                snr_db(&r.output[split..ext], &m[split..ext]).db,
+                snr_db(&r.output[ext..], &m[ext..]).db
+            );
+            for (j, s) in segs.iter().enumerate().skip(1) {
+                let e: f64 = s.range().map(err).sum();
+                let sg: f64 = s.range().map(sig).sum();
+                let len = s.len as f64;
+                let tail = s.start + s.len * 3 / 4..s.start + s.len;
+                let q = (s.len / 4) as f64;
+                let mean_ref = tail.clone().map(|i| r.output[i] - ma).sum::<f64>() / q;
+                let mean_model = tail.map(|i| g * (m[i] - mb)).sum::<f64>() / q;
+                let _ = len;
+                if j >= 61 {
+                    println!("      last-quarter mean oracle {mean_ref:9.1} model {mean_model:9.1}");
+                }
+                println!(
+                    "{j:3} filt {:02X} mode {:02X} v1 {:02X} v2 {:02X} v3 {:02X} share {:5.1}% seg_snr {:6.2}",
+                    s.regs[0x17], s.regs[0x18], s.regs[4], s.regs[11], s.regs[18],
+                    100.0 * e / total, 10.0 * (sg / e).log10()
+                );
+            }
+        }
+        return;
+    }
     if mode == "base" {
         println!("shipped (tanh): {}", ctx.report(0, &x));
         return;

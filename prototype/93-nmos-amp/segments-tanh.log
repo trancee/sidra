@@ -1,0 +1,221 @@
+refs 6 decimation 51 on 0 stages 1
+ref 4413864 samples, total snr 7.10
+saw part snr 19.60 | dc_structure before EXT-filtered 15.65 | EXT-filtered tail 0.76
+  1 filt 00 mode 1F v1 21 v2 00 v3 00 share   0.0% seg_snr  29.53
+  2 filt 00 mode 1B v1 21 v2 00 v3 00 share   0.0% seg_snr  27.61
+  3 filt 00 mode 17 v1 21 v2 00 v3 00 share   0.0% seg_snr  23.57
+  4 filt 00 mode 13 v1 21 v2 00 v3 00 share   0.0% seg_snr  15.59
+  5 filt 00 mode 1F v1 21 v2 21 v3 00 share   0.0% seg_snr  22.83
+  6 filt 00 mode 1B v1 21 v2 21 v3 00 share   0.0% seg_snr  21.01
+  7 filt 00 mode 17 v1 21 v2 21 v3 00 share   0.0% seg_snr  16.42
+  8 filt 00 mode 13 v1 21 v2 21 v3 00 share   0.0% seg_snr  25.84
+  9 filt 00 mode 1F v1 21 v2 21 v3 21 share   0.0% seg_snr  19.18
+ 10 filt 00 mode 1B v1 21 v2 21 v3 21 share   0.0% seg_snr  17.25
+ 11 filt 00 mode 17 v1 21 v2 21 v3 21 share   0.0% seg_snr  14.58
+ 12 filt 00 mode 13 v1 21 v2 21 v3 21 share   0.0% seg_snr  29.43
+ 13 filt 07 mode 1F v1 21 v2 00 v3 00 share   0.1% seg_snr  15.55
+ 14 filt 07 mode 1B v1 21 v2 00 v3 00 share   0.0% seg_snr  17.19
+ 15 filt 07 mode 17 v1 21 v2 00 v3 00 share   0.0% seg_snr  22.14
+ 16 filt 07 mode 13 v1 21 v2 00 v3 00 share   0.0% seg_snr  27.24
+ 17 filt 07 mode 1F v1 21 v2 21 v3 00 share   0.1% seg_snr  14.61
+ 18 filt 07 mode 1B v1 21 v2 21 v3 00 share   0.0% seg_snr  17.28
+ 19 filt 07 mode 17 v1 21 v2 21 v3 00 share   0.0% seg_snr  21.60
+ 20 filt 07 mode 13 v1 21 v2 21 v3 00 share   0.0% seg_snr  10.64
+ 21 filt 07 mode 1F v1 21 v2 21 v3 21 share   0.0% seg_snr  14.54
+ 22 filt 07 mode 1B v1 21 v2 21 v3 21 share   0.0% seg_snr  16.47
+ 23 filt 07 mode 17 v1 21 v2 21 v3 21 share   0.0% seg_snr  15.60
+ 24 filt 07 mode 13 v1 21 v2 21 v3 21 share   0.0% seg_snr   1.37
+ 25 filt 00 mode 1F v1 00 v2 00 v3 00 share   0.0% seg_snr  26.22
+ 26 filt 07 mode 1F v1 00 v2 00 v3 00 share   0.1% seg_snr  12.34
+ 27 filt 07 mode 0F v1 00 v2 00 v3 00 share   1.2% seg_snr   2.17
+ 28 filt 00 mode 9F v1 00 v2 00 v3 00 share   0.2% seg_snr   9.73
+ 29 filt 01 mode 0F v1 00 v2 00 v3 00 share   0.0% seg_snr  24.80
+ 30 filt 00 mode 1F v1 00 v2 00 v3 00 share   0.1% seg_snr   8.31
+ 31 filt 07 mode 1F v1 00 v2 00 v3 00 share   0.0% seg_snr  22.28
+ 32 filt 00 mode 17 v1 00 v2 00 v3 00 share   0.1% seg_snr  -3.52
+ 33 filt 07 mode 17 v1 00 v2 00 v3 00 share   0.0% seg_snr  42.67
+ 34 filt 00 mode 1F v1 41 v2 00 v3 00 share   0.0% seg_snr  33.87
+ 35 filt 07 mode 1F v1 41 v2 00 v3 00 share   0.0% seg_snr  24.51
+ 36 filt 07 mode 0F v1 41 v2 00 v3 00 share   1.1% seg_snr  -0.86
+ 37 filt 00 mode 9F v1 41 v2 00 v3 00 share   0.3% seg_snr  13.54
+ 38 filt 01 mode 0F v1 41 v2 00 v3 00 share   0.0% seg_snr  21.81
+ 39 filt 00 mode 1F v1 41 v2 00 v3 00 share   0.1% seg_snr  17.51
+ 40 filt 07 mode 1F v1 41 v2 00 v3 00 share   0.0% seg_snr  34.85
+ 41 filt 00 mode 17 v1 41 v2 00 v3 00 share   0.1% seg_snr   7.05
+ 42 filt 07 mode 17 v1 41 v2 00 v3 00 share   0.0% seg_snr  29.50
+ 43 filt 00 mode 1F v1 41 v2 41 v3 00 share   0.1% seg_snr  22.90
+ 44 filt 07 mode 1F v1 41 v2 41 v3 00 share   0.0% seg_snr  38.73
+ 45 filt 07 mode 0F v1 41 v2 41 v3 00 share   1.0% seg_snr  -0.87
+ 46 filt 00 mode 9F v1 41 v2 41 v3 00 share   0.1% seg_snr  22.00
+ 47 filt 01 mode 0F v1 41 v2 41 v3 00 share   0.0% seg_snr  36.41
+ 48 filt 00 mode 1F v1 41 v2 41 v3 00 share   0.0% seg_snr  27.65
+ 49 filt 07 mode 1F v1 41 v2 41 v3 00 share   0.0% seg_snr  29.49
+ 50 filt 00 mode 17 v1 41 v2 41 v3 00 share   0.0% seg_snr  12.55
+ 51 filt 07 mode 17 v1 41 v2 41 v3 00 share   0.1% seg_snr  22.49
+ 52 filt 00 mode 1F v1 41 v2 41 v3 41 share   0.5% seg_snr  17.81
+ 53 filt 07 mode 1F v1 41 v2 41 v3 41 share   0.1% seg_snr  27.92
+ 54 filt 07 mode 0F v1 41 v2 41 v3 41 share   0.8% seg_snr  -1.97
+ 55 filt 00 mode 9F v1 41 v2 41 v3 41 share   0.1% seg_snr  20.11
+ 56 filt 01 mode 0F v1 41 v2 41 v3 41 share   0.0% seg_snr  28.90
+ 57 filt 00 mode 1F v1 41 v2 41 v3 41 share   0.2% seg_snr  17.01
+ 58 filt 07 mode 1F v1 41 v2 41 v3 41 share   0.2% seg_snr  24.94
+ 59 filt 00 mode 17 v1 41 v2 41 v3 41 share   0.0% seg_snr  15.01
+ 60 filt 07 mode 17 v1 41 v2 41 v3 41 share   0.2% seg_snr  20.03
+      last-quarter mean oracle   -3584.5 model   -2457.3
+ 61 filt 07 mode 00 v1 00 v2 00 v3 00 share   0.1% seg_snr   9.95
+      last-quarter mean oracle    2442.0 model    -945.2
+ 62 filt 07 mode 0F v1 00 v2 00 v3 00 share   1.2% seg_snr  -2.72
+      last-quarter mean oracle   -3336.9 model   -1546.8
+ 63 filt 07 mode 00 v1 00 v2 00 v3 00 share   0.3% seg_snr   5.30
+      last-quarter mean oracle     528.4 model    -676.9
+ 64 filt 07 mode 08 v1 00 v2 00 v3 00 share   0.1% seg_snr  -6.64
+      last-quarter mean oracle   -2567.0 model   -1014.3
+ 65 filt 07 mode 00 v1 00 v2 00 v3 00 share   0.2% seg_snr   4.21
+      last-quarter mean oracle    3140.8 model      35.1
+ 66 filt 07 mode 0F v1 00 v2 00 v3 00 share   1.0% seg_snr   0.22
+      last-quarter mean oracle   -2858.0 model    -880.8
+ 67 filt 00 mode 00 v1 00 v2 00 v3 00 share   0.4% seg_snr   3.07
+      last-quarter mean oracle    8196.3 model    8129.8
+ 68 filt 00 mode 0F v1 00 v2 00 v3 00 share   0.0% seg_snr  44.67
+      last-quarter mean oracle   -4640.8 model   -3385.4
+ 69 filt 00 mode 00 v1 00 v2 00 v3 00 share   0.2% seg_snr  11.30
+      last-quarter mean oracle    2628.7 model    2680.9
+ 70 filt 00 mode 08 v1 00 v2 00 v3 00 share   0.0% seg_snr  29.80
+      last-quarter mean oracle   -4120.4 model   -3339.9
+ 71 filt 00 mode 00 v1 00 v2 00 v3 00 share   0.1% seg_snr  14.39
+      last-quarter mean oracle    7329.3 model    6459.1
+ 72 filt 00 mode 0F v1 00 v2 00 v3 00 share   0.1% seg_snr  19.01
+      last-quarter mean oracle   -5235.2 model   -4520.4
+ 73 filt 0F mode 00 v1 00 v2 00 v3 00 share   0.1% seg_snr  17.31
+      last-quarter mean oracle  -20091.8 model    -396.4
+ 74 filt 0F mode 0F v1 00 v2 00 v3 00 share  39.7% seg_snr   0.16
+      last-quarter mean oracle    2588.7 model   -3124.5
+ 75 filt 0F mode 00 v1 00 v2 00 v3 00 share   3.3% seg_snr  -6.77
+      last-quarter mean oracle   -7984.9 model    -635.8
+ 76 filt 0F mode 08 v1 00 v2 00 v3 00 share   5.5% seg_snr   0.68
+      last-quarter mean oracle    4168.8 model   -2099.3
+ 77 filt 0F mode 00 v1 00 v2 00 v3 00 share   4.0% seg_snr  -3.48
+      last-quarter mean oracle  -13633.6 model    1248.5
+ 78 filt 0F mode 0F v1 00 v2 00 v3 00 share  22.7% seg_snr  -0.79
+      last-quarter mean oracle    7023.7 model   -2006.9
+ 79 filt 08 mode 00 v1 00 v2 00 v3 00 share   8.3% seg_snr  -2.14
+      last-quarter mean oracle   13520.8 model    9542.5
+ 80 filt 08 mode 0F v1 00 v2 00 v3 00 share   1.6% seg_snr  10.77
+      last-quarter mean oracle     477.5 model   -4603.4
+ 81 filt 08 mode 00 v1 00 v2 00 v3 00 share   2.6% seg_snr -19.84
+      last-quarter mean oracle    5313.2 model    3142.4
+ 82 filt 08 mode 08 v1 00 v2 00 v3 00 share   0.5% seg_snr   7.94
+      last-quarter mean oracle   -1447.7 model   -4315.4
+ 83 filt 08 mode 00 v1 00 v2 00 v3 00 share   0.8% seg_snr  -6.10
+      last-quarter mean oracle    7703.2 model    7974.1
+ 84 filt 08 mode 0F v1 00 v2 00 v3 00 share   0.0% seg_snr  27.48
+ref 4581786 samples, total snr 7.10
+saw part snr 19.57 | dc_structure before EXT-filtered 15.57 | EXT-filtered tail 0.75
+  1 filt 00 mode 1F v1 21 v2 00 v3 00 share   0.0% seg_snr  29.43
+  2 filt 00 mode 1B v1 21 v2 00 v3 00 share   0.0% seg_snr  28.51
+  3 filt 00 mode 17 v1 21 v2 00 v3 00 share   0.0% seg_snr  26.29
+  4 filt 00 mode 13 v1 21 v2 00 v3 00 share   0.0% seg_snr  23.25
+  5 filt 00 mode 1F v1 21 v2 21 v3 00 share   0.0% seg_snr  23.26
+  6 filt 00 mode 1B v1 21 v2 21 v3 00 share   0.0% seg_snr  21.61
+  7 filt 00 mode 17 v1 21 v2 21 v3 00 share   0.0% seg_snr  18.07
+  8 filt 00 mode 13 v1 21 v2 21 v3 00 share   0.0% seg_snr  30.12
+  9 filt 00 mode 1F v1 21 v2 21 v3 21 share   0.0% seg_snr  19.18
+ 10 filt 00 mode 1B v1 21 v2 21 v3 21 share   0.0% seg_snr  18.14
+ 11 filt 00 mode 17 v1 21 v2 21 v3 21 share   0.0% seg_snr  15.40
+ 12 filt 00 mode 13 v1 21 v2 21 v3 21 share   0.0% seg_snr  28.75
+ 13 filt 07 mode 1F v1 21 v2 00 v3 00 share   0.1% seg_snr  15.87
+ 14 filt 07 mode 1B v1 21 v2 00 v3 00 share   0.0% seg_snr  17.30
+ 15 filt 07 mode 17 v1 21 v2 00 v3 00 share   0.0% seg_snr  21.40
+ 16 filt 07 mode 13 v1 21 v2 00 v3 00 share   0.0% seg_snr  29.21
+ 17 filt 07 mode 1F v1 21 v2 21 v3 00 share   0.1% seg_snr  14.26
+ 18 filt 07 mode 1B v1 21 v2 21 v3 00 share   0.0% seg_snr  16.19
+ 19 filt 07 mode 17 v1 21 v2 21 v3 00 share   0.0% seg_snr  20.28
+ 20 filt 07 mode 13 v1 21 v2 21 v3 00 share   0.0% seg_snr  12.08
+ 21 filt 07 mode 1F v1 21 v2 21 v3 21 share   0.0% seg_snr  13.85
+ 22 filt 07 mode 1B v1 21 v2 21 v3 21 share   0.0% seg_snr  14.78
+ 23 filt 07 mode 17 v1 21 v2 21 v3 21 share   0.0% seg_snr  16.19
+ 24 filt 07 mode 13 v1 21 v2 21 v3 21 share   0.0% seg_snr   2.77
+ 25 filt 00 mode 1F v1 00 v2 00 v3 00 share   0.0% seg_snr  27.55
+ 26 filt 07 mode 1F v1 00 v2 00 v3 00 share   0.1% seg_snr  12.87
+ 27 filt 07 mode 0F v1 00 v2 00 v3 00 share   1.2% seg_snr   2.14
+ 28 filt 00 mode 9F v1 00 v2 00 v3 00 share   0.3% seg_snr   9.28
+ 29 filt 01 mode 0F v1 00 v2 00 v3 00 share   0.0% seg_snr  27.87
+ 30 filt 00 mode 1F v1 00 v2 00 v3 00 share   0.2% seg_snr   7.12
+ 31 filt 07 mode 1F v1 00 v2 00 v3 00 share   0.0% seg_snr  23.32
+ 32 filt 00 mode 17 v1 00 v2 00 v3 00 share   0.1% seg_snr  -3.29
+ 33 filt 07 mode 17 v1 00 v2 00 v3 00 share   0.0% seg_snr  38.40
+ 34 filt 00 mode 1F v1 41 v2 00 v3 00 share   0.0% seg_snr  34.80
+ 35 filt 07 mode 1F v1 41 v2 00 v3 00 share   0.0% seg_snr  24.83
+ 36 filt 07 mode 0F v1 41 v2 00 v3 00 share   1.2% seg_snr  -0.84
+ 37 filt 00 mode 9F v1 41 v2 00 v3 00 share   0.3% seg_snr  13.44
+ 38 filt 01 mode 0F v1 41 v2 00 v3 00 share   0.0% seg_snr  24.54
+ 39 filt 00 mode 1F v1 41 v2 00 v3 00 share   0.1% seg_snr  16.23
+ 40 filt 07 mode 1F v1 41 v2 00 v3 00 share   0.0% seg_snr  36.30
+ 41 filt 00 mode 17 v1 41 v2 00 v3 00 share   0.1% seg_snr   7.77
+ 42 filt 07 mode 17 v1 41 v2 00 v3 00 share   0.0% seg_snr  30.69
+ 43 filt 00 mode 1F v1 41 v2 41 v3 00 share   0.1% seg_snr  22.56
+ 44 filt 07 mode 1F v1 41 v2 41 v3 00 share   0.0% seg_snr  36.42
+ 45 filt 07 mode 0F v1 41 v2 41 v3 00 share   1.1% seg_snr  -0.85
+ 46 filt 00 mode 9F v1 41 v2 41 v3 00 share   0.1% seg_snr  21.91
+ 47 filt 01 mode 0F v1 41 v2 41 v3 00 share   0.0% seg_snr  29.68
+ 48 filt 00 mode 1F v1 41 v2 41 v3 00 share   0.0% seg_snr  33.25
+ 49 filt 07 mode 1F v1 41 v2 41 v3 00 share   0.1% seg_snr  28.19
+ 50 filt 00 mode 17 v1 41 v2 41 v3 00 share   0.0% seg_snr  13.66
+ 51 filt 07 mode 17 v1 41 v2 41 v3 00 share   0.1% seg_snr  23.05
+ 52 filt 00 mode 1F v1 41 v2 41 v3 41 share   0.5% seg_snr  17.59
+ 53 filt 07 mode 1F v1 41 v2 41 v3 41 share   0.1% seg_snr  27.47
+ 54 filt 07 mode 0F v1 41 v2 41 v3 41 share   0.9% seg_snr  -1.90
+ 55 filt 00 mode 9F v1 41 v2 41 v3 41 share   0.1% seg_snr  20.19
+ 56 filt 01 mode 0F v1 41 v2 41 v3 41 share   0.0% seg_snr  31.78
+ 57 filt 00 mode 1F v1 41 v2 41 v3 41 share   0.1% seg_snr  18.15
+ 58 filt 07 mode 1F v1 41 v2 41 v3 41 share   0.2% seg_snr  24.22
+ 59 filt 00 mode 17 v1 41 v2 41 v3 41 share   0.0% seg_snr  16.23
+ 60 filt 07 mode 17 v1 41 v2 41 v3 41 share   0.1% seg_snr  20.41
+      last-quarter mean oracle   -3409.7 model   -2448.8
+ 61 filt 07 mode 00 v1 00 v2 00 v3 00 share   0.1% seg_snr  10.76
+      last-quarter mean oracle    2531.9 model    -941.9
+ 62 filt 07 mode 0F v1 00 v2 00 v3 00 share   1.2% seg_snr  -2.61
+      last-quarter mean oracle   -3239.5 model   -1541.5
+ 63 filt 07 mode 00 v1 00 v2 00 v3 00 share   0.3% seg_snr   5.45
+      last-quarter mean oracle     589.7 model    -674.6
+ 64 filt 07 mode 08 v1 00 v2 00 v3 00 share   0.2% seg_snr  -6.12
+      last-quarter mean oracle   -2497.2 model   -1010.8
+ 65 filt 07 mode 00 v1 00 v2 00 v3 00 share   0.2% seg_snr   4.31
+      last-quarter mean oracle    3149.5 model      35.0
+ 66 filt 07 mode 0F v1 00 v2 00 v3 00 share   1.0% seg_snr   0.21
+      last-quarter mean oracle   -2822.3 model    -877.8
+ 67 filt 00 mode 00 v1 00 v2 00 v3 00 share   0.4% seg_snr   3.08
+      last-quarter mean oracle    8119.2 model    8102.2
+ 68 filt 00 mode 0F v1 00 v2 00 v3 00 share   0.0% seg_snr  47.33
+      last-quarter mean oracle   -4647.0 model   -3373.8
+ 69 filt 00 mode 00 v1 00 v2 00 v3 00 share   0.2% seg_snr  11.06
+      last-quarter mean oracle    2594.8 model    2671.8
+ 70 filt 00 mode 08 v1 00 v2 00 v3 00 share   0.0% seg_snr  29.19
+      last-quarter mean oracle   -4097.6 model   -3328.6
+ 71 filt 00 mode 00 v1 00 v2 00 v3 00 share   0.1% seg_snr  14.24
+      last-quarter mean oracle    7255.8 model    6437.1
+ 72 filt 00 mode 0F v1 00 v2 00 v3 00 share   0.1% seg_snr  19.04
+      last-quarter mean oracle   -5230.5 model   -4505.0
+ 73 filt 0F mode 00 v1 00 v2 00 v3 00 share   0.1% seg_snr  16.85
+      last-quarter mean oracle  -19834.0 model    -395.1
+ 74 filt 0F mode 0F v1 00 v2 00 v3 00 share  39.4% seg_snr   0.16
+      last-quarter mean oracle    2752.4 model   -3113.8
+ 75 filt 0F mode 00 v1 00 v2 00 v3 00 share   3.6% seg_snr  -6.45
+      last-quarter mean oracle   -7779.5 model    -633.7
+ 76 filt 0F mode 08 v1 00 v2 00 v3 00 share   5.3% seg_snr   0.69
+      last-quarter mean oracle    4263.0 model   -2092.2
+ 77 filt 0F mode 00 v1 00 v2 00 v3 00 share   4.2% seg_snr  -3.39
+      last-quarter mean oracle  -13406.9 model    1244.2
+ 78 filt 0F mode 0F v1 00 v2 00 v3 00 share  22.4% seg_snr  -0.80
+      last-quarter mean oracle    7103.4 model   -2000.1
+ 79 filt 08 mode 00 v1 00 v2 00 v3 00 share   8.6% seg_snr  -2.10
+      last-quarter mean oracle   13395.6 model    9510.0
+ 80 filt 08 mode 0F v1 00 v2 00 v3 00 share   1.6% seg_snr  10.77
+      last-quarter mean oracle     367.5 model   -4587.7
+ 81 filt 08 mode 00 v1 00 v2 00 v3 00 share   2.5% seg_snr -21.53
+      last-quarter mean oracle    5170.3 model    3131.7
+ 82 filt 08 mode 08 v1 00 v2 00 v3 00 share   0.4% seg_snr   8.17
+      last-quarter mean oracle   -1534.5 model   -4300.7
+ 83 filt 08 mode 00 v1 00 v2 00 v3 00 share   0.8% seg_snr  -5.20
+      last-quarter mean oracle    7548.0 model    7947.0
+ 84 filt 08 mode 0F v1 00 v2 00 v3 00 share   0.0% seg_snr  25.50
