@@ -32,3 +32,19 @@ The saw part scores 19.6 dB, the DC structure before EXT is filtered 15.6 dB, an
 that routes EXT IN into the filter (FILT bit 3, silent voices, segments 73–84) only 0.76 dB.
 That tail holds about 90% of the error energy. Direct EXT segments (FILT 00) match. The oracle's
 level swings by thousands of units when EXT enters the filter; the model's barely moves.
+
+## EXT and input-count steps (`nmos93`'s sibling `ext93`, log `ext-steps.log`)
+
+Jumps 1 ms after removing inputs from the mixer (vol F, mode 0F, FC 1024), oracle vs model,
+in oracle units (volume 0→F step 14029 both):
+
+| filt 00→ | removed | oracle | model |
+|---|---|---|---|
+| 08 | EXT | −2007 | +3464 |
+| 01 | voice 1 | −1967 | −2526 |
+| 07 | 3 voices | −7215 | −12731 |
+| 0F | all 4 (empty mixer) | −32626 | −9631 |
+
+EXT is a silent voice in the oracle (tie confirmed); the model's EXT bias has the wrong side of
+the mixer centre. The oracle's mixer is strongly nonlinear in its input count: removing the last
+input moves it about 13× as far as removing any other. FC and RES don't change these steps.
