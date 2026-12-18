@@ -68,3 +68,18 @@ The mixer and volume stages are already inverter op-amps with the die's resistor
 
 - Derive the amp transfer from transistors: an NMOS inverter with an enhancement driver and a depletion load on the 12 V VDD, from textbook square-law and triode equations, cascaded in stages.
 - One design is shared by the mixer, volume and filter amps. Each amp differs only by its fitted bias.
+
+## Prototype result (NMOS amp; branch `proto/93-nmos-amp`, `prototype/93-nmos-amp/README.md`)
+
+Joint Levenberg–Marquardt fit over the Dac, Dc and Distortion references (per-group mean SNR, dB):
+
+| model | dac | dc | distortion |
+|---|---|---|---|
+| shipped tanh | 36.82 | 45.75 | 7.10 |
+| NMOS 1 stage, mixer+volume | 27.95 | 29.02 | 13.42 |
+| NMOS 1 stage, +filter amp | 29.93 | 26.80 | 14.49 |
+| NMOS 3 stages | 6.72 | 4.20 | 6.21 |
+
+The recorded distortion loss (20.9) is a distortion-only optimum: that stage refits the amps, and the shipped amps come from dac_dc. Jointly, the shipped set scores 7.1 dB on distortion.
+
+Verdict: stop rule hit. The shared NMOS curve trades about 12 dB of DAC/DC for about 7 dB of distortion.
