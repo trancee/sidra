@@ -79,7 +79,8 @@ Joint Levenberg–Marquardt fit over the Dac, Dc and Distortion references (per-
 | NMOS 1 stage, mixer+volume | 27.95 | 29.02 | 13.42 |
 | NMOS 1 stage, +filter amp | 29.93 | 26.80 | 14.49 |
 | NMOS 3 stages | 6.72 | 4.20 | 6.21 |
+| NMOS 1 stage, own design per amp (upper bound) | 32.55 | 32.18 | 18.56 |
 
 The recorded distortion loss (20.9) is a distortion-only optimum: that stage refits the amps, and the shipped amps come from dac_dc. Jointly, the shipped set scores 7.1 dB on distortion.
 
-Verdict: stop rule hit. The shared NMOS curve trades about 12 dB of DAC/DC for about 7 dB of distortion.
+Verdict: stop rule hit. The shared NMOS curve trades about 12 dB of DAC/DC for about 7 dB of distortion. Even with its own design per amp (the upper bound), it stays below the tanh model on DAC/DC and below 20 dB on distortion, so the amp curve's shape is not the limit.
