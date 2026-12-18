@@ -94,3 +94,12 @@ The user kept the 40 dB target (no revision). Per-segment error shares with the 
 - EXT-filtered tail (FILT bit 3, silent voices): 0.76 dB, about 90% of the error energy
 
 Direct EXT segments match. The oracle's level swings by thousands of sample units when EXT enters the filter; the model's barely moves.
+
+## Oracle step probe (branch `proto/93-nmos-amp`, `ext93`)
+
+Jumps 1 ms after removing inputs from the mixer (vol F, mode 0F), oracle vs model: EXT only −2007 vs +3464; one silent voice −1967 vs −2526; three voices −7215 vs −12731; all four (empty mixer) −32626 vs −9631. (The volume 0→F step is 14029 in both.)
+
+- EXT IN behaves exactly like a silent voice in the oracle, which confirms the tie.
+- The model's fitted EXT bias sits on the wrong side of the mixer centre.
+- The oracle's mixer is strongly nonlinear in its connected-input count: removing the last input moves it about 13× as far as removing any other.
+- FC and RES do not affect these steps.
