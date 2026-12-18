@@ -48,3 +48,18 @@ in oracle units (volume 0→F step 14029 both):
 EXT is a silent voice in the oracle (tie confirmed); the model's EXT bias has the wrong side of
 the mixer centre. The oracle's mixer is strongly nonlinear in its input count: removing the last
 input moves it about 13× as far as removing any other. FC and RES don't change these steps.
+
+## Per-input-count mixer curve + EXT tie (`mix93 fit 40`, log `mix93.log`)
+
+A tanh mixer curve per connected-input count n (counts 0–5 occur in the references), EXT IN tied
+to the voices' zero level, the volume amp, the zero level and the mode resistor; joint LM,
+converged in 18 iterations:
+
+| model | dac | dc | distortion |
+|---|---|---|---|
+| shipped tanh | 36.82 | 45.75 | 7.10 |
+| per-n mixer + tie | 36.92 | 41.23 | 35.96 |
+
+Fitted: empty mixer (n 0) centre 8.57 V; n 1–5 centres 6.98–7.05 V, gains 0.68, 0.62, 0.69,
+0.83, 0.96; zero 8.06 V; mode resistor 188 kΩ. The input count, not the amp curve shape, carried
+the distortion gap. Unchecked: the filter stage loss and T2.

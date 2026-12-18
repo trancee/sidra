@@ -438,5 +438,5 @@ impl Sid {
 
 /// PROTOTYPE (issue 93, throwaway): switch the amps to a square-law NMOS inverter.
 pub mod proto_nmos {
-    pub use crate::filter::tables::proto::{cascade, set, set_each, stage};
+    pub use crate::filter::tables::proto::{cascade, set, set_each, set_mixers, stage};
 }

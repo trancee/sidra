@@ -64,11 +64,35 @@ pub mod proto {
     }
 
     pub(crate) fn get(bit: u64) -> (u64, [f64; 5]) {
+        if bit == 0 {
+            return (0, [0.0; 5]);
+        }
         let amp = &P[bit.trailing_zeros() as usize];
         (
             ON.load(Ordering::SeqCst),
             core::array::from_fn(|i| f64::from_bits(amp[i].load(Ordering::SeqCst))),
         )
+    }
+
+    /// Per-input-count mixer curves (centre, gain, swing), n = 0..8; on when `MIX_ON` is set.
+    pub static MIX_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+    static MIX: [[AtomicU64; 3]; 8] = [const { [const { AtomicU64::new(0) }; 3] }; 8];
+
+    pub fn set_mixers(on: bool, curves: [[f64; 3]; 8]) {
+        for (slot, c) in MIX.iter().zip(curves) {
+            for (a, v) in slot.iter().zip(c) {
+                a.store(v.to_bits(), Ordering::SeqCst);
+            }
+        }
+        MIX_ON.store(on, Ordering::SeqCst);
+    }
+
+    pub(crate) fn mixers() -> Option<[[f64; 3]; 8]> {
+        MIX_ON.load(Ordering::SeqCst).then(|| {
+            core::array::from_fn(|n| {
+                core::array::from_fn(|i| f64::from_bits(MIX[n][i].load(Ordering::SeqCst)))
+            })
+        })
     }
 
     const VDD: f64 = 12.0;
@@ -199,7 +223,16 @@ pub(super) fn die(p: &DieFilter) -> Die {
         vx: a.centre,
         out: a.centre,
     };
+    let mixers = proto::mixers().map_or_else(Vec::new, |curves| {
+        curves
+            .iter()
+            .map(|&[centre, gain, swing]| {
+                amp_tables(&registry::Amp { centre, gain, swing, ..a }, 0)
+            })
+            .collect()
+    });
     Die {
+        mixers,
         amp: amp_tables(&a, 1),
         vol_amp: amp_tables(&p.vol_amp.value, 2),
         filter_amp: amp_tables(&p.filter_amp.value, 4),

@@ -1,0 +1,31 @@
+warning: function `env` is never used
+  --> xtask/examples/mix93.rs:10:4
+   |
+10 | fn env(name: &str, default: f64) -> f64 {
+   |    ^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+used counts [0, 1, 2, 3, 4, 5], 23 parameters
+start (tie, shared curve): dac 17.59 dc 34.23 distortion 7.33
+iter 0 cost 0.00518 lambda 3.3e-3
+iter 1 cost 0.00190 lambda 1.1e-3
+iter 2 cost 0.00136 lambda 3.7e-4
+iter 3 cost 0.00114 lambda 1.2e-4
+iter 4 cost 0.00111 lambda 4.1e-5
+iter 5 cost 0.00110 lambda 1.4e-5
+iter 6 cost 0.00109 lambda 4.6e-6
+iter 7 cost 0.00109 lambda 2.4e-5
+iter 8 cost 0.00109 lambda 8.1e-6
+iter 9 cost 0.00109 lambda 2.7e-6
+iter 10 cost 0.00109 lambda 5.8e-5
+iter 11 cost 0.00109 lambda 7.7e-5
+iter 12 cost 0.00109 lambda 2.6e-5
+iter 13 cost 0.00109 lambda 8.6e-6
+iter 14 cost 0.00109 lambda 4.6e-5
+iter 15 cost 0.00109 lambda 2.4e-4
+iter 16 cost 0.00109 lambda 8.1e-5
+iter 17 cost 0.00109 lambda 5.3e0
+end: dac 36.92 dc 41.23 distortion 35.96
+SEED=8.569326782569595,2.142044343292421,5.448450084616908,7.115494256370304,0.6784046008796848,5.448450084616908,6.979755016200515,0.6160697990058168,5.798355024693133,7.021296127343947,0.6870877452218207,5.804882491269893,7.036524509000956,0.8257913734285538,5.448450084616908,7.053667141966749,0.9611432958311364,5.448450084616908,7.224403545668999,7.459810475674371,6.811201907312229,8.064950829024129,188.08941895092838
+EXIT

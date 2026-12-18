@@ -83,6 +83,8 @@ struct Integrator {
 pub(crate) struct Die {
     /// The mixer amp.
     amp: Amp,
+    /// PROTOTYPE (issue 93): the mixer amp by connected-input count, when set.
+    mixers: Vec<Amp>,
     vol_amp: Amp,
     /// The resonance amp, the HP summer and the integrators.
     filter_amp: Amp,
@@ -262,7 +264,8 @@ impl Die {
                 n += 1;
             }
         }
-        self.mix = Self::node(&self.amp, &inputs[..n], g(r.mix_feedback));
+        let mixer = self.mixers.get(n).unwrap_or(&self.amp);
+        self.mix = Self::node(mixer, &inputs[..n], g(r.mix_feedback));
 
         // Volume: the mixer output through the VOL switches, which conduct on a 1 bit.
         n = 0;
