@@ -15,6 +15,15 @@ const AMP_RANGE: (f64, f64) = (0.0, 12.0);
 const EKV_RANGE: (f64, f64) = (-80.0, 480.0);
 const EKV_POINTS: usize = 11_201;
 
+/// The time constant, in seconds, of the resonance amp's running average (a 20 Hz corner):
+/// below every cutoff the resonance slope shapes, and settled within 50 ms of a change.
+pub(super) const RES_DC_TAU: f64 = 1.0 / (2.0 * core::f64::consts::PI * 20.0);
+
+/// The share of a step a first-order lag of time constant `tau` follows within `dt`.
+pub(super) fn follow(tau: f64, dt: f64) -> f64 {
+    1.0 - math::exp(-dt / tau)
+}
+
 pub(super) fn sample(lo: f64, hi: f64, points: usize, f: impl Fn(f64) -> f64) -> Table {
     let step = (hi - lo) / (points - 1) as f64;
     Table {
@@ -90,6 +99,11 @@ pub(super) fn die(p: &DieFilter) -> Die {
         vcr_is: 2.0 * v.n * v.kp * v.ut * v.ut,
         cap: p.cap.value,
         dt: super::PAL_DT,
+        opamp_tau: p.opamp_tau.value,
+        follow: follow(p.opamp_tau.value, super::PAL_DT),
+        res_slope: p.res_slope.value / 2047.0,
+        res_dc: a.centre,
+        settle: follow(RES_DC_TAU, super::PAL_DT),
         ext: p.ext_in.value,
         r: p.resistors.value,
         voice: p.voice_resistor.value,

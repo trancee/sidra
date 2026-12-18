@@ -200,6 +200,11 @@ pub struct DieFilter {
     pub voice_resistor: Param<f64>,
     /// The resonance amp's feedback resistor, in kΩ.
     pub res_feedback: Param<f64>,
+    /// The HP summer's and resonance amp's response time, in seconds: a first-order lag for the
+    /// op-amps' finite bandwidth, which lifts the resonance at high cutoffs (issue 102).
+    pub opamp_tau: Param<f64>,
+    /// The HP summer's resonance conductance grows by `1 + res_slope·fc/2047` (issue 102).
+    pub res_slope: Param<f64>,
     pub resistors: Param<Resistors>,
 }
 
@@ -320,6 +325,8 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
     fc_ceiling: DIE_6581_PREFIT.fc_ceiling,
     voice_resistor: fitted::VOICE_RESISTOR,
     res_feedback: fitted::RES_FEEDBACK,
+    opamp_tau: DIE_6581_PREFIT.opamp_tau,
+    res_slope: DIE_6581_PREFIT.res_slope,
     // The die's resistors, but the integrators' leaks from the filter stage and the filtered
     // path's level into the mixer once distortion fits it.
     resistors: Param {
@@ -423,6 +430,16 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
         value: 38.667,
         provenance: Provenance::Die,
         source: DIE_6581,
+    },
+    opamp_tau: Param {
+        value: 1.5e-6,
+        provenance: Provenance::Placeholder,
+        source: "issue 102: reSIDfp's 6581 resonance rises with the cutoff; fixed, a joint fit traded it away",
+    },
+    res_slope: Param {
+        value: 0.8,
+        provenance: Provenance::Placeholder,
+        source: "issue 102: reSIDfp's 6581 resonance rises with the cutoff; fixed, a joint fit traded it away",
     },
     // RES switches conduct on a 0 bit: the literal reading makes more RES damp more,
     // contradicting the datasheet. Open question until fitted (M5).
@@ -598,6 +615,8 @@ impl Params {
                 die.fc_ceiling.entry("filter.fc_ceiling"),
                 die.voice_resistor.entry("filter.voice_resistor"),
                 die.res_feedback.entry("filter.res_feedback"),
+                die.opamp_tau.entry("filter.opamp_tau"),
+                die.res_slope.entry("filter.res_slope"),
                 die.resistors.entry("filter.resistors"),
             ]),
             Filter::Linear(svf) => entries.push(svf.entry("filter.svf")),

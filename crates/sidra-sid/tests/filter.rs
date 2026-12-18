@@ -187,6 +187,27 @@ fn mobility_degradation_lowers_the_6581_cutoff_most_at_high_cutoffs() {
     assert!(high > 1.0 && low.abs() < high / 2.0, "{low} {high}");
 }
 
+/// reSIDfp's 6581 RES 15 band-pass peak rises 10.1 dB over RES 0 at fc 1024 and 13.3 dB at
+/// fc 2047 (issue 102).
+#[test]
+fn the_6581_resonance_rises_more_at_high_cutoffs() {
+    let rise = |fc| {
+        let peaked = noise(Model::Mos6581, fc, 0xF4, BP);
+        let open = noise(Model::Mos6581, fc, 0x04, BP);
+        let flat = noise(Model::Mos6581, fc, 0, 0);
+        let bin = RATE / SEGMENT as f64;
+        let audible = 2..=(20_000.0 / bin) as usize;
+        let i = audible
+            .max_by(|&a, &b| (peaked[a] / flat[a]).total_cmp(&(peaked[b] / flat[b])))
+            .unwrap();
+        10.0 * (peaked[i] / open[i]).log10()
+    };
+
+    let (low, high) = (rise(1024), rise(2047));
+
+    assert!(high - low >= 2.0, "{low} {high}");
+}
+
 /// reSIDfp's 6581 peaks at 15.6 kHz at both fc 1792 and fc 2047 (issue 101).
 #[test]
 fn the_6581_cutoff_flattens_at_the_top_of_its_range() {

@@ -100,6 +100,15 @@ pub(crate) struct Die {
     cap: f64,
     /// The φ2 period, in seconds.
     dt: f64,
+    /// The op-amps' response time, in seconds, and the share of a step they follow per φ2
+    /// period.
+    opamp_tau: f64,
+    follow: f64,
+    /// The resonance conductance's growth per 11-bit cutoff code, on the resonance amp's output
+    /// above its running average `res_dc`, which follows within `settle` per φ2 period.
+    res_slope: f64,
+    res_dc: f64,
+    settle: f64,
     /// EXT IN's bias, in volts.
     ext: f64,
     r: Resistors,
@@ -158,7 +167,11 @@ impl Filter {
     /// Integrates at a φ2 period of `dt` seconds from the next cycle; the state carries over.
     pub(crate) fn set_dt(&mut self, dt: f64) {
         match self {
-            Self::Die(die) => die.dt = dt,
+            Self::Die(die) => {
+                die.dt = dt;
+                die.follow = tables::follow(die.opamp_tau, dt);
+                die.settle = tables::follow(tables::RES_DC_TAU, dt);
+            }
             Self::Linear(linear) => {
                 let scale = dt / linear.dt;
                 linear.w.iter_mut().for_each(|w| *w *= scale);
@@ -201,7 +214,7 @@ impl Die {
         // Resonance: BP through the RES switches, which conduct on a 0 bit.
         let res = regs.res_filt >> 4;
         // Up to four direct inputs and three modes into the mixer.
-        let mut inputs = [(0.0, 0.0); 7];
+        let mut inputs = [(0.0, 0.0); 8];
         let mut n = 0;
         for (bit, &kohm) in r.res.iter().enumerate() {
             if res >> bit & 1 == 0 {
@@ -209,7 +222,8 @@ impl Die {
                 n += 1;
             }
         }
-        self.res = Self::node(&self.filter_amp, &inputs[..n], g(self.res_feedback));
+        let res = Self::node(&self.filter_amp, &inputs[..n], g(self.res_feedback));
+        self.res = self.lag(self.res, res);
 
         // HP summer: the filtered voices, LP and the resonance feedback.
         n = 0;
@@ -219,7 +233,14 @@ impl Die {
         }
         inputs[n] = (self.lp.node.out, g(r.hp_lp));
         inputs[n + 1] = (self.res.out, g(r.hp_res));
-        self.hp = Self::node(&self.filter_amp, &inputs[..n + 2], g(r.hp_feedback));
+        // The slope's current, g·(out − res_dc), as a pair whose conductances cancel: it leaves
+        // the summer's DC equilibrium, and so the filter's DC level, independent of FC.
+        let slope = g(r.hp_res) * self.res_slope * f64::from(regs.fc);
+        self.res_dc += self.settle * (self.res.out - self.res_dc);
+        inputs[n + 2] = (self.res.out, slope);
+        inputs[n + 3] = (self.res_dc, -slope);
+        let hp = Self::node(&self.filter_amp, &inputs[..n + 4], g(r.hp_feedback));
+        self.hp = self.lag(self.hp, hp);
 
         let vfc = self.vfc[usize::from(regs.fc)];
         self.bp = self.integrate(self.bp, self.hp.out, vfc, r.bp_gate, r.bp_leak);
@@ -253,6 +274,14 @@ impl Die {
         }
         self.vol = Self::node(&self.vol_amp, &inputs[..n], g(r.vol_feedback));
         self.vol.out
+    }
+
+    /// An op-amp's output moving from `from` toward its settled `to` within one φ2 period.
+    fn lag(&self, from: Node, to: Node) -> Node {
+        Node {
+            out: from.out + self.follow * (to.out - from.out),
+            ..to
+        }
     }
 
     fn node(amp: &Amp, inputs: &[(f64, f64)], feedback: f64) -> Node {

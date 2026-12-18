@@ -216,11 +216,18 @@ fn half_step_seconds(model: Model, clock: u32) -> f64 {
         trace.push(sid.output());
     }
     let high = *trace.last().unwrap();
-    let half = trace
+    let target = (high - low).abs() / 2.0;
+    let after = trace
         .iter()
-        .position(|&v| (v - low).abs() >= (high - low).abs() / 2.0)
+        .position(|&v| (v - low).abs() >= target)
         .unwrap();
-    half as f64 / f64::from(clock)
+    // Between the samples either side of the half-way level: a cycle is ~1.6 % of the time.
+    let (before, at) = (
+        f64::from((trace[after - 1] - low).abs()),
+        f64::from((trace[after] - low).abs()),
+    );
+    let half = after as f64 - (at - f64::from(target)) / (at - before);
+    half / f64::from(clock)
 }
 
 /// The filter's cutoffs are set in hertz: an NTSC chip, clocked faster, filters like a PAL one.
