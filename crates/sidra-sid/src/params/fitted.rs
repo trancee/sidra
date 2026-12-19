@@ -9,7 +9,7 @@
 //! loss combined: inf snr_db (target 40, met)
 //! loss filter: 0.9022489016925336 log_psd_db (target 0.6, missed)
 //! loss distortion: 20.912606802700807 snr_db (target 40, missed)
-//! body: sha256 bbe44ac0b8775435cf95fd0fa4a707be8972498b4fd40f2f35f05aab1e047652
+//! body: sha256 f60251f20592a83992349605e4638b232354cc300703fd23a0fe8e4e25a8c50d
 
 use crate::registry::{Amp, Combined, Ladder, Param, Provenance, Pulldown, Vcr, VoiceVolts};
 
@@ -150,14 +150,58 @@ pub const MODE_RESISTOR: Param<f64> = Param {
     source: "fit:distortion (missed: 20.913 snr_db vs target 40)",
 };
 
-/// The mixer op-amp.
-pub const AMP: Param<Amp> = Param {
-    value: Amp {
-        centre: 6.551549915383092,
-        gain: 2.142044343292421,
-        swing: 5.448450084616908,
-        tail: 0.0,
-    },
+/// The mixer op-amp by connected-input count, the direct inputs and selected modes.
+pub const MIXER: Param<[Amp; 8]> = Param {
+    value: [
+        Amp {
+            centre: 6.551549915383092,
+            gain: 2.142044343292421,
+            swing: 5.448450084616908,
+            tail: 0.0,
+        },
+        Amp {
+            centre: 6.551549915383092,
+            gain: 2.142044343292421,
+            swing: 5.448450084616908,
+            tail: 0.0,
+        },
+        Amp {
+            centre: 6.551549915383092,
+            gain: 2.142044343292421,
+            swing: 5.448450084616908,
+            tail: 0.0,
+        },
+        Amp {
+            centre: 6.551549915383092,
+            gain: 2.142044343292421,
+            swing: 5.448450084616908,
+            tail: 0.0,
+        },
+        Amp {
+            centre: 6.551549915383092,
+            gain: 2.142044343292421,
+            swing: 5.448450084616908,
+            tail: 0.0,
+        },
+        Amp {
+            centre: 6.551549915383092,
+            gain: 2.142044343292421,
+            swing: 5.448450084616908,
+            tail: 0.0,
+        },
+        Amp {
+            centre: 6.551549915383092,
+            gain: 2.142044343292421,
+            swing: 5.448450084616908,
+            tail: 0.0,
+        },
+        Amp {
+            centre: 6.551549915383092,
+            gain: 2.142044343292421,
+            swing: 5.448450084616908,
+            tail: 0.0,
+        },
+    ],
     provenance: Provenance::Fitted,
     source: "fit:dac_dc",
 };

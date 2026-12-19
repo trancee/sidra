@@ -312,13 +312,7 @@ const GATE_OFF_RATE_HOLD: Param<u8> = Param {
 /// The MSB VOL leg, in kΩ, of a binary ladder with the die legs' total conductance.
 const VOL_MSB_LEG: f64 = 99.001_771_496_837_29;
 
-/// One mixer curve for every input count, from a fit that had only one.
-const MIXER: Param<[Amp; MIXER_INPUTS]> = Param {
-    value: [fitted::AMP.value; MIXER_INPUTS],
-    provenance: fitted::AMP.provenance,
-    source: fitted::AMP.source,
-}
-.fitted_or(DIE_6581_PREFIT.mixer);
+const MIXER: Param<[Amp; MIXER_INPUTS]> = fitted::MIXER.fitted_or(DIE_6581_PREFIT.mixer);
 const MIXER_AMP: Param<Amp> = Param {
     value: MIXER.value[MIXER_REFERENCE],
     provenance: MIXER.provenance,
