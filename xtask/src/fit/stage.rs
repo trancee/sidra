@@ -107,6 +107,8 @@ const MAX_ITERS: u64 = 200;
 const RESTARTS: usize = 4;
 /// Alternations of the dac_dc stage's two parameters.
 const ROUNDS: usize = 4;
+/// Steps of the voice DC code's climb along its ridge with the levels, at most.
+const CLIMB_STEPS: usize = 32;
 
 /// Where the filter stage's search starts: VCR vt, kp and n, the filter amp's gain and swing,
 /// the cutoff DAC's drive (V) and 2R leg (kΩ), the voice input and resonance feedback
@@ -237,6 +239,7 @@ impl Fit<'_> {
             }
             scan = (code.saturating_sub(0x40), (code + 0x40).min(0xFFF), 8);
         }
+        self.climb(c)?;
         self.highpass(c)?;
         let (db, gain) = self.snr(c)?;
         c.output_gain = gain;
@@ -261,6 +264,41 @@ impl Fit<'_> {
         }
         let x = self.minimise(vec![best.0], |x| Ok(-self.snr(&place(x))?.0))?;
         *c = place(&x);
+        Ok(())
+    }
+
+    /// The voice DC code a step at a time, refitting the levels at each, while that raises the
+    /// SNR: the code and the levels trade along a ridge (the code's DC shift scales with the
+    /// envelope, the levels' does not), which alternating them crawls along and stops short of
+    /// the truth (0x302 against 0x300, issue 103).
+    fn climb(&self, c: &mut Candidate) -> Result<(), Cancelled> {
+        self.levels(c, false)?;
+        let mut best = self.snr(c)?.0;
+        let mut directions: &[i16] = &[-1, 1];
+        for _ in 0..CLIMB_STEPS {
+            let mut moved = false;
+            for &direction in directions {
+                let Some(code) = c.params.voice_dc.value.checked_add_signed(direction) else {
+                    continue;
+                };
+                if code > 0xFFF {
+                    continue;
+                }
+                let mut t = *c;
+                t.params.voice_dc.value = code;
+                self.levels(&mut t, false)?;
+                let db = self.snr(&t)?.0;
+                if db > best {
+                    (best, *c, moved) = (db, t, true);
+                    // Back the other way is where it came from.
+                    directions = if direction < 0 { &[-1] } else { &[1] };
+                    break;
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
         Ok(())
     }
 

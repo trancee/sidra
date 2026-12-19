@@ -62,9 +62,8 @@ fn dac_dc_recovers_the_voice_dc_and_the_oracles_high_pass_without_touching_the_b
     .unwrap();
 
     assert!(met(Stage::DacDc, loss), "{loss}");
-    // A swing clamped at its rail stalls the levels search, and the code with it (issue 103).
-    assert!(
-        fitted.params.voice_dc.value.abs_diff(0x300) <= 2,
+    assert_eq!(
+        fitted.params.voice_dc.value, 0x300,
         "{:#X}",
         fitted.params.voice_dc.value
     );
