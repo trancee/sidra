@@ -1,6 +1,6 @@
 //! Rendering `fitted.rs` (issue 46, seam c).
 
-use sidra_sid::registry::{Amp, Ladder, Pulldown, Vcr, VoiceVolts};
+use sidra_sid::registry::{Amp, Ladder, MIXER_INPUTS, Pulldown, Vcr, VoiceVolts};
 use xtask::fit::Stage;
 use xtask::fit::render::{Fitted, Header, Report, recorded, render};
 
@@ -43,12 +43,12 @@ fn fitted() -> Fitted {
         bp_leak: 1035.01,
         lp_leak: 1011.52,
         mode_resistor: 251.5,
-        amp: Amp {
+        mixer: [Amp {
             centre: 6.0,
             gain: 20.0,
             swing: 4.5,
             tail: 0.0,
-        },
+        }; MIXER_INPUTS],
         vol_amp: Amp {
             centre: 7.0,
             gain: 20.0,
@@ -180,7 +180,7 @@ fn frozen_fields_keep_their_values() {
 fn the_voice_levels_come_from_the_last_stage_that_met() {
     let dac_dc = fitted();
     let mut distortion = fitted();
-    distortion.amp.gain = 3000.0;
+    distortion.mixer[3].gain = 3000.0;
     distortion.voice_volts.zero = 9.0;
     distortion.vol_amp.gain = 2000.0;
     distortion.ext_in = 9.5;
@@ -188,7 +188,7 @@ fn the_voice_levels_come_from_the_last_stage_that_met() {
     let mut reports = reports(true);
     let item = |text: &str, name: &str| {
         let item = &text[text.find(name).unwrap()..];
-        item[..item.find(';').unwrap()].to_string()
+        item[..item.find("};").unwrap()].to_string()
     };
 
     reports[Stage::Distortion as usize].met = false;
@@ -197,7 +197,7 @@ fn the_voice_levels_come_from_the_last_stage_that_met() {
     let met = render(&after, &reports, &header());
 
     for name in [
-        "pub const AMP",
+        "pub const MIXER",
         "pub const VOL_AMP",
         "pub const EXT_IN",
         "pub const VOICE_VOLTS",
@@ -206,13 +206,37 @@ fn the_voice_levels_come_from_the_last_stage_that_met() {
         assert!(item.contains("Provenance::Fitted"), "{item}");
         assert!(item.contains("source: \"fit:dac_dc\""), "{item}");
     }
-    assert!(item(&missed, "pub const AMP").contains("gain: 20.0,"));
+    assert!(!item(&missed, "pub const MIXER").contains("gain: 3000.0,"));
     assert!(item(&missed, "pub const VOICE_VOLTS").contains("zero: 5.0,"));
     assert!(item(&missed, "pub const EXT_IN").contains("value: 5.5,"));
-    assert!(item(&met, "pub const AMP").contains("gain: 3000.0,"));
+    assert!(item(&met, "pub const MIXER").contains("gain: 3000.0,"));
     assert!(item(&met, "pub const VOL_AMP").contains("gain: 2000.0,"));
     assert!(item(&met, "pub const EXT_IN").contains("value: 9.5,"));
     assert!(item(&met, "pub const VOICE_VOLTS").contains("source: \"fit:distortion\""));
+}
+
+/// The mixer's curves are written in input-count order, the empty mixer's first.
+#[test]
+fn the_mixer_curves_are_written_by_input_count() {
+    let mut fitted = fitted();
+    for (n, amp) in fitted.mixer.iter_mut().enumerate() {
+        amp.centre = n as f64 + 0.5;
+    }
+
+    let text = render(&[fitted; 4], &reports(true), &header());
+
+    let mixer = &text[text.find("pub const MIXER: Param<[Amp; 8]>").unwrap()..];
+    let mixer = &mixer[..mixer.find("};").unwrap()];
+    let centres: Vec<&str> = mixer
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("centre: "))
+        .collect();
+    assert_eq!(
+        centres,
+        [
+            "0.5,", "1.5,", "2.5,", "3.5,", "4.5,", "5.5,", "6.5,", "7.5,"
+        ]
+    );
 }
 
 /// Only distortion fits the amps' tails and the mode resistor: the tails travel with the amps,
@@ -220,7 +244,7 @@ fn the_voice_levels_come_from_the_last_stage_that_met() {
 #[test]
 fn the_tails_and_the_mode_resistor_are_written_from_distortion() {
     let mut distortion = fitted();
-    distortion.amp.tail = 0.125;
+    distortion.mixer[0].tail = 0.125;
     distortion.mode_resistor = 572.5;
     let after = [fitted(), fitted(), fitted(), distortion];
     let mut reports = reports(true);

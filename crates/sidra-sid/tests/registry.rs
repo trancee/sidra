@@ -1,6 +1,6 @@
 use sidra_sid::params::fitted;
 use sidra_sid::registry;
-use sidra_sid::registry::{Filter, Params, Provenance};
+use sidra_sid::registry::{Filter, MIXER_REFERENCE, Params, Provenance};
 use sidra_sid::{BoardKind, Model};
 
 #[test]
@@ -44,7 +44,7 @@ fn the_6581_filter_resistors_come_from_the_die_its_amp_from_the_fit_and_its_filt
     assert_eq!(provenance("filter.resistors"), Some(Provenance::Die));
     assert_eq!(provenance("filter.fc_dac"), Some(Provenance::Placeholder));
     assert_eq!(provenance("filter.cap"), Some(Provenance::Documented));
-    assert_eq!(provenance("filter.amp"), Some(Provenance::Fitted));
+    assert_eq!(provenance("filter.mixer"), Some(Provenance::Fitted));
     assert_eq!(provenance("filter.vol_amp"), Some(Provenance::Fitted));
     assert_eq!(provenance("filter.ext_in"), Some(Provenance::Fitted));
     assert_eq!(provenance("filter.vcr"), Some(Provenance::Placeholder));
@@ -62,7 +62,7 @@ fn the_6581_filter_amp_centres_on_the_mixer_amp_with_the_filter_stage_shape() {
 
     let amp = die.filter_amp.value;
 
-    assert_eq!(amp.centre, die.amp.value.centre);
+    assert_eq!(amp.centre, die.mixer.value[MIXER_REFERENCE].centre);
     assert_eq!(
         (amp.gain, amp.swing, amp.tail),
         (fitted.gain, fitted.swing, fitted.tail)

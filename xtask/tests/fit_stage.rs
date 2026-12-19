@@ -274,8 +274,9 @@ fn distortion_recovers_the_amp_and_the_voices_zero_level() {
         }
     }
     let mut truth = Candidate::initial(Model::Mos6581);
-    let amp = &mut die(&mut truth).amp.value;
-    (amp.gain, amp.swing) = (18.0, 4.0);
+    for amp in &mut die(&mut truth).mixer.value {
+        (amp.gain, amp.swing) = (18.0, 4.0);
+    }
     truth.params.voice_volts.value.zero = 7.2;
     let references = [synthesise(&truth, stimulus(Group::Distortion, commands))];
 
@@ -292,7 +293,7 @@ fn distortion_recovers_the_amp_and_the_voices_zero_level() {
     assert!(
         met(Stage::Distortion, loss),
         "{loss} {:?} {volts:?}",
-        die(&mut fitted).amp.value
+        die(&mut fitted).mixer.value
     );
 }
 
@@ -313,7 +314,9 @@ fn distortion_recovers_the_amps_tails_and_the_mode_resistor() {
     }
     let mut truth = Candidate::initial(Model::Mos6581);
     let die_truth = die(&mut truth);
-    die_truth.amp.value.tail = 0.4;
+    for amp in &mut die_truth.mixer.value {
+        amp.tail = 0.4;
+    }
     die_truth.vol_amp.value.tail = 0.05;
     die_truth.resistors.value.mode = 1000.0;
     let references = [synthesise(&truth, stimulus(Group::Distortion, commands))];
@@ -331,7 +334,7 @@ fn distortion_recovers_the_amps_tails_and_the_mode_resistor() {
     assert!(
         met(Stage::Distortion, loss),
         "{loss} {:?} {:?} {}",
-        die.amp.value,
+        die.mixer.value,
         die.vol_amp.value,
         die.resistors.value.mode
     );

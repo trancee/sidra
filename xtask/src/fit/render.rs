@@ -3,7 +3,7 @@
 
 use super::Stage;
 use sha2::{Digest, Sha256};
-use sidra_sid::registry::{Amp, Ladder, Pulldown, Vcr, VoiceVolts};
+use sidra_sid::registry::{Amp, Ladder, MIXER_INPUTS, Pulldown, Vcr, VoiceVolts};
 use std::fmt::Write;
 
 /// Where the generated file lives, relative to the workspace root.
@@ -12,9 +12,9 @@ const ORACLE: &str = "libsidplayfp 2.16.1 reSIDfp, captured by the fit harness";
 const BODY: &str = "//! body: sha256 ";
 
 /// The 6581 values the fit sets, by stage: dac_dc (`comparison_highpass`, `voice_dc`,
-/// `output_gain`, and first `amp`, `vol_amp`, `ext_in` and `voice_volts`), combined, filter
+/// `output_gain`, and first `mixer`, `vol_amp`, `ext_in` and `voice_volts`), combined, filter
 /// (`vcr`, `filter_amp`, `fc_dac`, `fc_volts`, `voice_resistor`, `res_feedback` and the leaks) and
-/// distortion (`amp`, `vol_amp`, `ext_in` and `voice_volts` again, the amps' tails and
+/// distortion (`mixer`, `vol_amp`, `ext_in` and `voice_volts` again, the amps' tails and
 /// `mode_resistor`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fitted {
@@ -41,7 +41,8 @@ pub struct Fitted {
     pub lp_leak: f64,
     /// The filtered outputs' input resistor to the mixer, in kΩ.
     pub mode_resistor: f64,
-    pub amp: Amp,
+    /// The mixer amp by connected-input count.
+    pub mixer: [Amp; MIXER_INPUTS],
     pub vol_amp: Amp,
     /// Volts.
     pub ext_in: f64,
@@ -74,7 +75,7 @@ pub fn metric(stage: Stage) -> &'static str {
 }
 
 /// `after` holds the values after each stage's last run, in `Stage::ALL` order. Each value
-/// comes from the last stage, but `amp`, `vol_amp`, `ext_in` and `voice_volts` come from the
+/// comes from the last stage, but `mixer`, `vol_amp`, `ext_in` and `voice_volts` come from the
 /// last of dac_dc and distortion that met its target (distortion's if neither did).
 pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> String {
     let levels = [Stage::Distortion, Stage::DacDc]
@@ -214,9 +215,9 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
             param(Stage::Distortion, format!("{:?}", f.mode_resistor)),
         ),
         (
-            "The mixer op-amp.",
-            "AMP: Param<Amp>",
-            param(levels, amp_literal(&l.amp)),
+            "The mixer op-amp by connected-input count, the direct inputs and selected modes.",
+            "MIXER: Param<[Amp; 8]>",
+            param(levels, array_literal(l.mixer.iter().map(amp_literal))),
         ),
         (
             "The volume op-amp.",
@@ -292,6 +293,15 @@ fn amp_literal(amp: &Amp) -> String {
             ("tail", format!("{:?}", amp.tail)),
         ],
     )
+}
+
+/// An array literal laid out like rustfmt, one element per line.
+fn array_literal(items: impl Iterator<Item = String>) -> String {
+    let mut out = String::from("[\n");
+    for item in items {
+        let _ = writeln!(out, "    {},", indent(&item));
+    }
+    out + "]"
 }
 
 /// A struct literal laid out like rustfmt, one field per line.

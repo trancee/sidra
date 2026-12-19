@@ -119,3 +119,57 @@ Fitted values:
 - mode resistor 188 kΩ
 
 The input count, not the amp curve shape, carried the distortion gap. Not yet checked: the filter stage loss and T2.
+
+## Decision (rounds 4–5): implementation
+
+- Registry: `DieFilter.amp` becomes `mixer: Param<[Amp; 8]>`, the mixer amp's curve by connected-input count (direct voices and EXT, plus selected modes). `ext_in` is removed: EXT IN sits at the voices' zero level (`voice_volts.zero`).
+- The filter amp's centre stays tied to the mixer, now to the n = 4 curve (everything direct, the state dac_dc measures).
+- The fit's levels sub-stage uses a deterministic Levenberg–Marquardt with a finite-difference Jacobian, replacing Nelder–Mead.
+- The distortion stimulus is extended to reach n = 6 and 7 (two and three modes), so every count is fitted; this needs an oracle recapture.
+- dac_dc fits only the n = 4 curve (the only count its references reach); distortion fits every count.
+- Test seams:
+  - (a) at `Sid` output, an empty mixer settles at a different DC than one carrying a silent voice;
+  - (b) a filtered EXT IN equals a filtered silent voice;
+  - (c) the existing `fit --check` and T2 gates.
+
+## Progress (branch `feat/93-mixer-per-count`)
+
+- Done:
+  - EXT IN is tied to the voice zero (seam b).
+  - The mixer has a curve per input count (seam a); until the regenerated `fitted.rs` lands, the registry bridges it to the single fitted amp.
+  - LM levels with log-space gain, swing and mode, a central-difference Jacobian, tolerance 1e-6 and 16 rounds.
+  - The renderer writes `MIXER: Param<[Amp; 8]>`.
+  - The distortion stimulus reaches n = 6 and 7.
+- Running: the full `cargo xtask fit`, then the registry switches to `fitted::MIXER`, followed by the gates, `fit --check` and T2.
+
+## Full-fit result (round 6 input)
+
+- LM in dac_dc reached 39.15 in a basin the filter cannot fit from: zero 10.7 V, volume amp centre 1.6 V at its rail. The filter then reached only 12.0 log_psd_db. Fix: dac_dc keeps Nelder–Mead; LM fits only the distortion curves.
+- Then the fit reached:
+  - dac_dc 39.45 (missed; 41.28 shipped, the EXT tie removes `ext_in`'s freedom);
+  - filter 0.98 (0.90 shipped);
+  - distortion 26.32 (20.91 shipped).
+- The distortion LM lands degenerate: the gains of counts 1 and 4 fall to ~0 (1e-18, 3e-81) and the volume amp's to 0. Those amps become straight lines through their tails (0.50, 5.7); the zero sits at 3.4 V.
+- T2 median snr / lsd: main 13.07 / 2.82; strict registry (missed stages fall back to pre-fit) 10.11 / 4.83; adopting the missed values 8.49 / 3.24. Both are worse than main.
+- The prototype (36 dB) differed: it fitted jointly over the Dac, Dc and Distortion references, had no tails, and started from the shipped fit.
+
+## Round 6 result (joint fit, no tails)
+
+- Decision: the distortion LM fits over the Dac, Dc and Distortion references jointly with tails fixed at 0; loss is reported on the Distortion references only.
+- Full fit (release, 2 h 23 min):
+  - dac_dc 37.35, then 39.45 (missed the 40 target);
+  - filter 0.98;
+  - distortion 25.06 (missed; 20.91 shipped).
+- Fitted values: mixer gains 2.51, 2.45, 0.40, 1.00, 1.00, 1.30, 1.40, 1.35. Centres for 1–7 inputs sit near 3.6–4.3 V with the swing at the lower rail. Volume amp: centre 4.31, gain 6.22. Zero 3.67 V; mode resistor 237 kΩ.
+- T2 adopting these values: median snr 10.74, lsd 3.14 (known failure 87-90). Better than run 2, but still worse than main (13.07 / 2.82).
+
+## Round 7 result (third start from the shipped fit)
+
+- Decision: the distortion stage adds a third start from a frozen copy of the values shipped before this issue: mixer and volume amps, the voices' zero level and the mode resistor. They are held as constants in xtask, so `--check` stays reproducible.
+- Full fit (2 h 54 min): dac_dc 37.35, then 39.45; filter 0.98; distortion 25.06. `fitted.rs` is byte-identical to round 6: the shipped start loses on the joint SNR, so the same rail-bound solution wins.
+
+## Decision (round 8): park the per-count fit
+
+- The fit's references and T2 disagree. Every per-count fit that raises the distortion snr_db lowers T2 below main, and the EXT tie alone costs dac_dc its target (39.45 vs 40). `fitted.rs` must stay the fit's own output (E6), so the tie cannot ship with main's values.
+- Shipped from this issue: the registry shape (`DieFilter.mixer: Param<[Amp; 8]>`, a curve per connected-input count) and the renderer writing `MIXER`. Every count carries the one curve that dac_dc and distortion fit, so the output and the fit match main. EXT IN stays a free, fitted bias.
+- Parked, kept on branch `proto/93-mixer-per-count` (primary source): the EXT tie, the per-count Levenberg–Marquardt fit (joint, tail-free, with the frozen shipped start), the six- and seven-input stimuli, and the `probe93` example. Follow-up: [104-m5-mixer-per-count-fit.md](104-m5-mixer-per-count-fit.md).

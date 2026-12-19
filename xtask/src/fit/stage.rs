@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use argmin::core::{CostFunction, Error, Executor};
 use argmin::solver::neldermead::NelderMead;
-use sidra_sid::registry::{self, DieFilter, Filter, Params, Pulldown};
+use sidra_sid::registry::{self, Amp, DieFilter, Filter, MIXER_REFERENCE, Params, Pulldown};
 use sidra_sid::{BoardKind, Model};
 
 use super::Segment;
@@ -90,7 +90,7 @@ pub fn fitted(c: &Candidate) -> super::render::Fitted {
         bp_leak: die.resistors.value.bp_leak,
         lp_leak: die.resistors.value.lp_leak,
         mode_resistor: die.resistors.value.mode,
-        amp: die.amp.value,
+        mixer: die.mixer.value,
         vol_amp: die.vol_amp.value,
         ext_in: die.ext_in.value,
         voice_volts: c.params.voice_volts.value,
@@ -372,7 +372,7 @@ impl Fit<'_> {
             vcr.vt = x[0];
             vcr.kp = positive(x[1]);
             vcr.n = positive(x[2]);
-            let centre = d.amp.value.centre;
+            let centre = d.mixer.value[MIXER_REFERENCE].centre;
             let amp = &mut d.filter_amp.value;
             amp.gain = positive(x[3]);
             // The amp swings within its supply rails, 0 V and VDD.
@@ -423,7 +423,7 @@ impl Fit<'_> {
         let mut initial = Candidate::initial(Model::Mos6581);
         let mut prefit = *c;
         let (from, to) = (*die(&mut initial), die(&mut prefit));
-        (to.amp, to.vol_amp, to.ext_in) = (from.amp, from.vol_amp, from.ext_in);
+        (to.mixer, to.vol_amp, to.ext_in) = (from.mixer, from.vol_amp, from.ext_in);
         prefit.params.voice_volts.value.zero = initial.params.voice_volts.value.zero;
         let mut best = (f64::NEG_INFINITY, *c);
         for mut start in [*c, prefit] {
@@ -447,10 +447,8 @@ impl Fit<'_> {
         let place = |x: &[f64]| {
             let mut t = base;
             let die = die(&mut t);
-            for (amp, x) in [
-                (&mut die.amp.value, &x[0..3]),
-                (&mut die.vol_amp.value, &x[3..6]),
-            ] {
+            let mut mixer = die.mixer.value[MIXER_REFERENCE];
+            for (amp, x) in [(&mut mixer, &x[0..3]), (&mut die.vol_amp.value, &x[3..6])] {
                 // The amp swings within its supply rails, 0 V and VDD.
                 amp.centre = x[0].clamp(f64::MIN_POSITIVE, VDD - f64::EPSILON);
                 amp.gain = x[1].max(f64::MIN_POSITIVE);
@@ -459,15 +457,17 @@ impl Fit<'_> {
             }
             die.ext_in.value = x[6].clamp(0.0, VDD);
             if let [amp, vol, mode] = x[8..] {
-                die.amp.value.tail = amp.max(0.0);
+                mixer.tail = amp.max(0.0);
                 die.vol_amp.value.tail = vol.max(0.0);
                 die.resistors.value.mode = mode.max(f64::MIN_POSITIVE);
             }
+            die.mixer.value = [mixer; registry::MIXER_INPUTS];
             t.params.voice_volts.value.zero = x[7];
             t
         };
         let die = *die(c);
-        let (amp, vol, volts) = (die.amp.value, die.vol_amp.value, c.params.voice_volts.value);
+        let amp: Amp = die.mixer.value[MIXER_REFERENCE];
+        let (vol, volts) = (die.vol_amp.value, c.params.voice_volts.value);
         let mut x0 = vec![
             amp.centre,
             amp.gain,
@@ -623,7 +623,7 @@ fn profile(counts: &[((u16, u8), u64)]) -> Pulldown {
 fn centred(c: &Candidate) -> Candidate {
     let mut c = *c;
     if let Filter::Die(die) = &mut c.params.filter {
-        die.filter_amp.value.centre = die.amp.value.centre;
+        die.filter_amp.value.centre = die.mixer.value[MIXER_REFERENCE].centre;
     }
     c
 }

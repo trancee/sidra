@@ -158,6 +158,34 @@ fn a_filtered_ext_in_adds_no_signal() {
     }
 }
 
+/// The 6581's mixer amp follows a curve per connected input: the oracle's mixer steps by
+/// −2007 when its last input leaves it but by −32626 when all four do (issue 93's
+/// step probe), more than one curve can give. Moving only the empty mixer's curve moves an
+/// empty mixer's DC and leaves a mixer carrying one silent input where it was.
+#[test]
+fn an_empty_6581_mixer_settles_on_its_own_curve() {
+    let settled = |params: &Params, filt: u8| {
+        let mut sid = Sid::with_params(Model::Mos6581, params);
+        sid.write(RES_FILT, filt);
+        sid.write(MODE_VOL, 0x0F);
+        sid.clock(SETTLE);
+        sid.output()
+    };
+    let registry = *Params::of(Model::Mos6581);
+    let mut moved = registry;
+    let Filter::Die(die) = &mut moved.filter else {
+        panic!("the 6581 has the die filter");
+    };
+    die.mixer.value[0].centre += 1.0;
+
+    let (empty, one) = (0x0F, 0x07);
+    let empty_shift = settled(&moved, empty) - settled(&registry, empty);
+    let one_shift = settled(&moved, one) - settled(&registry, one);
+
+    assert!(empty_shift.abs() > 0.1, "{empty_shift}");
+    assert_eq!(one_shift, 0.0);
+}
+
 /// Voice 1 plays a saw (gated when `gate`) at full sustain, and drives voice 2's sync and
 /// ring modulation; voice 2 plays a ring-modulated, synced triangle.
 fn voice_1_driving_voice_2(model: Model, gate: bool) -> Sid {
