@@ -438,7 +438,9 @@ impl Fit<'_> {
     }
 
     /// The mixer and volume amps' centres, gains and swings, EXT IN's bias and the voices' zero
-    /// level, by Nelder–Mead on the level-matched SNR. The voices' range is the filter stage's:
+    /// level, by Nelder–Mead on the level-matched SNR. Each swing is searched as a logistic
+    /// fraction of its rail: clamped at the rail, the flat cost stalls the search there and the
+    /// voice DC code with it (0x30A against 0x300, issue 103). The voices' range is the filter stage's:
     /// against the mixer amp's gain it leaves this SNR nearly flat (issue 92). With `shape`, also both amps'
     /// tails and the mode resistor, which sets the filtered path's level into the mixer: the
     /// filter stage's log-PSD loss removes a common level, so it leaves that level unfitted.
@@ -452,8 +454,7 @@ impl Fit<'_> {
                 // The amp swings within its supply rails, 0 V and VDD.
                 amp.centre = x[0].clamp(f64::MIN_POSITIVE, VDD - f64::EPSILON);
                 amp.gain = x[1].max(f64::MIN_POSITIVE);
-                let rail = amp.centre.min(VDD - amp.centre);
-                amp.swing = x[2].clamp(f64::MIN_POSITIVE, rail);
+                amp.swing = rail(amp) * logistic(x[2]);
             }
             die.ext_in.value = x[6].clamp(0.0, VDD);
             if let [amp, vol, mode] = x[8..] {
@@ -471,10 +472,10 @@ impl Fit<'_> {
         let mut x0 = vec![
             amp.centre,
             amp.gain,
-            amp.swing,
+            logit(amp.swing / rail(&amp)),
             vol.centre,
             vol.gain,
-            vol.swing,
+            logit(vol.swing / rail(&vol)),
             die.ext_in.value,
             volts.zero,
         ];
@@ -634,4 +635,19 @@ fn die(c: &mut Candidate) -> &mut DieFilter {
         Filter::Die(die) => die,
         Filter::Linear(_) => panic!("only the 6581's die filter is fitted"),
     }
+}
+
+/// How far `amp` can swing before it meets the nearer supply rail, 0 V or VDD.
+fn rail(amp: &Amp) -> f64 {
+    amp.centre.min(VDD - amp.centre)
+}
+
+fn logistic(x: f64) -> f64 {
+    1.0 / (1.0 + (-x).exp())
+}
+
+/// The inverse of [`logistic`], with `f` kept off 0 and 1 so the search starts finite.
+fn logit(f: f64) -> f64 {
+    let f = f.clamp(1e-3, 1.0 - 1e-3);
+    (f / (1.0 - f)).ln()
 }

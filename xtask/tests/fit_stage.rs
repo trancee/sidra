@@ -62,10 +62,9 @@ fn dac_dc_recovers_the_voice_dc_and_the_oracles_high_pass_without_touching_the_b
     .unwrap();
 
     assert!(met(Stage::DacDc, loss), "{loss}");
-    // The levels search the amps' centres too (issue 90), and its alternation with the code
-    // stalls a few codes short of the truth, far past the target (issue 93).
+    // A swing clamped at its rail stalls the levels search, and the code with it (issue 103).
     assert!(
-        fitted.params.voice_dc.value.abs_diff(0x300) <= 0x10,
+        fitted.params.voice_dc.value.abs_diff(0x300) <= 2,
         "{:#X}",
         fitted.params.voice_dc.value
     );
