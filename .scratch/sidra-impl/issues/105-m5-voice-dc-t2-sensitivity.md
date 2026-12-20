@@ -29,3 +29,37 @@ So the stalled code was compensating for a model mismatch elsewhere: a voice, mi
 
 - Issue 103 rounds 1–4; logs of both fits and T2 runs are summarised there.
 - Issue 93: per-count mixer, parked as 104.
+
+## Round 1 (user: all yes)
+
+- Q1 method: splice the 103 fit's dac_dc group and filter group into main's `fitted.rs` separately, and run T2 on each splice.
+- Q2 read-out: median snr and lsd, the two tunes, and the 10 tunes that move most.
+- Q3: spliced fits are evidence of which group is responsible, not candidates; any fix needs a real fit and T2.
+
+Results (branch `proto/105-t2-attribution`, `prototype/105-t2-attribution/`), median snr / lsd:
+
+| Variant | snr | lsd | Notes |
+|---|---|---|---|
+| main | 13.07 | 2.82 | |
+| A: dac_dc group from 103 | 13.74 | 3.15 | lsd worse on 75 of 119 subtunes |
+| B: filter group from 103 | 11.34 | 3.36 | |
+| Full 103 fit | 13.44 | 2.99 | lsd better on 46, worse on 34 |
+
+Each half on its own is worse than the joint fit, so the two groups are coupled and splicing can't say which one is responsible. In every variant the losses cluster in Last_Ninja_3 and Hawkeye.
+
+## Round 2 (user: all yes)
+
+- Q1: stop splicing.
+- Q2: per-stem lsd split into three bands (`stems.py`, output in `stems.txt`). Bias is the mean of reference minus sidra in dB, so positive means sidra is quieter.
+
+Per-band bias above 2 kHz:
+
+| Stem | main | 103 |
+|---|---|---|
+| Last_Ninja_3 #2, v1 | +0.30 dB (lsd 4.12) | +3.31 dB (lsd 5.84) |
+| Hawkeye #10, v1 | +0.56 dB | +1.80 dB |
+
+- In both tunes v1 dominates the mix and is routed through the low-pass at full resonance (`$D417 = $F1`, `$D418 = $1F`, per `sidra dump`).
+- So the regression is in the filtered path: with the 103 fit's levels, a resonant low-pass loses high frequencies.
+- The filter stimulus already covers LP/BP/HP at every resonance and FC (`stimuli.rs` `filter`), but only with full-scale noise at full envelope. The 103 fit lowers the voice zero/range (7.90/3.53 → 6.22/2.47), which moves the filter's nonlinear operating point to voltages the full-scale stimulus never visits.
+- Hypothesis: the filter stage is under-constrained in input level. `log_psd` also removes a common offset.
