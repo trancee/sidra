@@ -24,3 +24,17 @@ Add filtered noise at lower envelope levels (sustain 8 and 4) into LP/BP/HP over
 
 - Issue 105 (attribution, probe `xtask/examples/probe105.rs` on branch `proto/105-t2-attribution`).
 - Issue 103 (parked).
+
+## Round 1 (user: all yes)
+
+- **Q1 (stimulus):** append voice 1 noise at sustain 8 and 4 into LP/BP/HP.
+  - res {0, 5, 10, 15} × FC {0, 256, …, 1792, 2047}, 10 ms each, re-gated per level with decay 0.
+  - The full-scale part is unchanged.
+- **Q2 (test seam):** a coverage test in `xtask/tests/capture.rs`, "the filter sweep drives every mode at sustain F, 8 and 4".
+  - No `fit_stage` recovery test: synthetic self-references stay identifiable from full scale alone, so it could not fail for the intended reason.
+  - The behaviour is proved by a real refit and T2.
+- **Q3 (verification):** refit and T2 with main's dac_dc procedure. It must not regress against main (13.07 / 2.82) and must not fail a new tune.
+  - Then the same on a proto branch with issue 103's commits on top.
+  - 106 ships with main's procedure.
+  - 103 is unblocked only if its run passes T2.
+- **Q4 (target):** the filter target stays at 0.6.
