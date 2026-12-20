@@ -427,7 +427,7 @@ Sources: [SID model architecture](issues/07-sid-model-architecture.md), [Sourcin
 
   A stage that misses its target is still written, but tagged `placeholder` and reported.
   The runtime normally keeps its pre-fit value for such a stage. The registry MAY adopt a missed stage's values when T2 improves with them; they keep the `placeholder` tag. The 6581 filter stage is adopted this way (issue 100), with its amp centred on the mixer amp as in the fit.
-- **6581 filter stimuli:** noise on voice 1, filtered alone (`$x1`) and with voices 2–3 silent but filtered (`$x7`), across RES 0–15 and several cutoffs.
+- **6581 filter stimuli:** noise on voice 1, filtered alone (`$x1`) and with voices 2–3 silent but filtered (`$x7`), across RES 0–15 and several cutoffs; and filtered alone at sustain 8 and 4, so the fit sees lower input levels (issue 105).
 - **Stage targets:** the numeric target of each fit stage, derived from the T2 spread, MUST be set in M5's first backlog issue (§5). See [Spec review gaps](issues/25-spec-review-gaps.md).
 - **Reference settings:** fit against the pinned T2 6581 preset and reSIDfp's 8580 defaults.
 - **When T2 fails:** fix the structure or the stimuli, never a fitted value.

@@ -86,6 +86,26 @@ fn the_filter_sweep_covers_fc_0_and_2047_at_every_resonance_in_every_mode() {
 }
 
 #[test]
+fn the_filter_sweep_drives_every_mode_with_filtered_noise_at_sustain_f_8_and_4() {
+    for model in MODELS {
+        let seen: BTreeSet<(u8, u8)> = spans(&group(model, PAL, Group::Filter))
+            .iter()
+            .filter(|r| r[0x04] == 0x81 && r[0x17] & 1 == 1)
+            .map(|r| (r[0x06] >> 4, r[0x18] & 0x70))
+            .collect();
+
+        for sustain in [0xF, 0x8, 0x4] {
+            for mode in [0x10, 0x20, 0x40] {
+                assert!(
+                    seen.contains(&(sustain, mode)),
+                    "{model:?} sustain {sustain:#x} {mode:#x}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn the_combined_scan_reads_osc3_for_every_combined_waveform_and_noise() {
     for model in MODELS {
         let seen: BTreeSet<u8> = spans(&group(model, PAL, Group::Combined))

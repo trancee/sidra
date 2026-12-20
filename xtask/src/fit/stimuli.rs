@@ -15,7 +15,7 @@ pub enum Group {
     Dc,
     /// OSC3 scans of the combined waveforms and noise.
     Combined,
-    /// Noise into LP/BP/HP across FC × resonance.
+    /// Noise into LP/BP/HP across FC × resonance, at full and lower envelope levels.
     Filter,
     /// 1–3 full-scale voices across volume steps, unfiltered and filtered, and static levels
     /// across routings.
@@ -251,7 +251,9 @@ fn combined(b: &mut Builder) {
 
 /// Voice 1 noise into each filter mode across FC 0–2047 (steps of 128, plus 2047) and every
 /// resonance, 10 ms per setting; then the same with the silent voices 2 and 3 filtered too,
-/// whose DC the integrators must sink (issue 100), into LP and BP at three cutoffs.
+/// whose DC the integrators must sink (issue 100), into LP and BP at three cutoffs; then voice 1
+/// alone again at sustain 8 and 4 into each mode across four resonances and FC steps of 256:
+/// full-scale noise alone leaves the filter's level-dependent response unfitted (issue 105).
 fn filter(b: &mut Builder) {
     b.sustain(0).freq(0, 0xFFFF).w(CONTROL, NOISE | GATE);
     for mode in [0x10, 0x20, 0x40] {
@@ -269,6 +271,19 @@ fn filter(b: &mut Builder) {
             b.w(RES_FILT, res << 4 | 0x07);
             for fc in [256, 1024, 1792] {
                 b.fc(fc).ms(20);
+            }
+        }
+    }
+    for sustain in [0x8u8, 0x4] {
+        // Gated at decay 0, the envelope falls to the new sustain within the first setting.
+        b.w(SR, sustain << 4);
+        for mode in [0x10, 0x20, 0x40] {
+            b.w(MODE_VOL, mode | 0x0F);
+            for res in [0u8, 5, 10, 15] {
+                b.w(RES_FILT, res << 4 | 0x01);
+                for fc in (0..2048).step_by(256).chain([2047]) {
+                    b.fc(fc).ms(10);
+                }
             }
         }
     }
