@@ -38,3 +38,29 @@ Add filtered noise at lower envelope levels (sustain 8 and 4) into LP/BP/HP over
   - 106 ships with main's procedure.
   - 103 is unblocked only if its run passes T2.
 - **Q4 (target):** the filter target stays at 0.6.
+
+## Result 1: main's procedure with the level-varied stimulus
+
+Coverage test red, then green (commit 32e253c on `feat/106-filter-stimulus-levels`).
+
+Full fit:
+- dac_dc 40.91 (main 41.28);
+- filter 0.952, missed, on the larger stimulus (main 0.902 on the old one);
+- distortion 24.46, missed.
+
+Fitted values:
+- voice DC 0x5D3 (main 0x5EC);
+- voice zero/range 8.42/3.89 (main 7.90/3.53);
+- the mixer and volume amps sit at their rail again (swing = centre);
+- VCR vt 0.57 (main 0.76).
+
+T2, against main's 13.07 / 2.82: median snr **13.22**, median lsd **3.11** (worse). Nine subtunes that pass on main now fail:
+- Green_Beret #4, #5, #7;
+- Last_Ninja_2 #8;
+- Last_Ninja_3 #2;
+- Platoon #7, #8;
+- Rambo #2, #7.
+
+All fail on lsd. Most of them miss narrowly, and against vsid.
+
+By Q3 this regresses, so I'm asking before going further.
