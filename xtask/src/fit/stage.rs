@@ -476,9 +476,10 @@ impl Fit<'_> {
     }
 
     /// The mixer and volume amps' centres, gains and swings, EXT IN's bias and the voices' zero
-    /// level, by Nelder–Mead on the level-matched SNR. Each swing is searched as a logistic
-    /// fraction of its rail: clamped at the rail, the flat cost stalls the search there and the
-    /// voice DC code with it (0x30A against 0x300, issue 103). The voices' range is the filter stage's:
+    /// level, by Nelder–Mead on the level-matched SNR. Without `shape` (dac_dc), each swing is
+    /// searched as a logistic fraction of its rail: clamped at the rail, the flat cost stalls the
+    /// search there and the voice DC code with it (0x30A against 0x300, issue 103). With `shape`
+    /// it stays clamped: the logistic swing lost 2.8 dB there and failed T2 (issue 103). The voices' range is the filter stage's:
     /// against the mixer amp's gain it leaves this SNR nearly flat (issue 92). With `shape`, also both amps'
     /// tails and the mode resistor, which sets the filtered path's level into the mixer: the
     /// filter stage's log-PSD loss removes a common level, so it leaves that level unfitted.
@@ -492,7 +493,11 @@ impl Fit<'_> {
                 // The amp swings within its supply rails, 0 V and VDD.
                 amp.centre = x[0].clamp(f64::MIN_POSITIVE, VDD - f64::EPSILON);
                 amp.gain = x[1].max(f64::MIN_POSITIVE);
-                amp.swing = rail(amp) * logistic(x[2]);
+                amp.swing = if shape {
+                    x[2].clamp(f64::MIN_POSITIVE, rail(amp))
+                } else {
+                    rail(amp) * logistic(x[2])
+                };
             }
             die.ext_in.value = x[6].clamp(0.0, VDD);
             if let [amp, vol, mode] = x[8..] {
@@ -507,13 +512,20 @@ impl Fit<'_> {
         let die = *die(c);
         let amp: Amp = die.mixer.value[MIXER_REFERENCE];
         let (vol, volts) = (die.vol_amp.value, c.params.voice_volts.value);
+        let swing = |amp: &Amp| {
+            if shape {
+                amp.swing
+            } else {
+                logit(amp.swing / rail(amp))
+            }
+        };
         let mut x0 = vec![
             amp.centre,
             amp.gain,
-            logit(amp.swing / rail(&amp)),
+            swing(&amp),
             vol.centre,
             vol.gain,
-            logit(vol.swing / rail(&vol)),
+            swing(&vol),
             die.ext_in.value,
             volts.zero,
         ];
