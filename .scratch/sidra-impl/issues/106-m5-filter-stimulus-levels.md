@@ -1,7 +1,7 @@
 # M5: filter stimulus across input levels
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: none
