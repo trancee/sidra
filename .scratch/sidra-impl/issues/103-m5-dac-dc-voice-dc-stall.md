@@ -4,7 +4,7 @@ Type: slice
 Status: open
 Label: needs-triage
 Milestone: M5
-Blocked by: 105 (M5: T2 worsens as the dac_dc voice DC fit converges)
+Blocked by: 106 (M5: filter stimulus across input levels)
 
 ## What
 

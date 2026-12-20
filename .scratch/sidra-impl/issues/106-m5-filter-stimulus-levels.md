@@ -1,0 +1,26 @@
+# M5: filter stimulus across input levels
+
+Type: slice
+Status: open
+Label: needs-triage
+Milestone: M5
+Blocked by: none
+
+## What
+
+The filter stage's stimulus (`xtask/src/fit/stimuli.rs` `filter`) drives voice 1 noise only at full sustain. Issue 105 showed that this leaves the filtered path under-constrained in input level.
+
+The fit stalled in issue 103 moves the voices' zero and range. Once that stall is fixed, the low-pass error at sustain 4 almost doubles (log-PSD 4.97 against main's 2.67), and T2 loses resonant low-pass tunes: Warhawk #2 and Last_Ninja_3 #2 fail.
+
+Add filtered noise at lower envelope levels (sustain 8 and 4) into LP/BP/HP over a subset of resonance × FC, so the filter fit sees the operating points the tunes use.
+
+## Acceptance
+
+- A `fit_stage` test at the filter stage seam: a filter fit with the new stimulus recovers a level-dependent truth that the full-scale stimulus cannot.
+- A full refit and T2 with main's dac_dc procedure: no tier regression against main.
+- The same with issue 103's procedure (branch `proto/103-voice-dc-climb`). If T2 passes, 103 is unblocked.
+
+## Context
+
+- Issue 105 (attribution, probe `xtask/examples/probe105.rs` on branch `proto/105-t2-attribution`).
+- Issue 103 (parked).
