@@ -449,11 +449,7 @@ impl Fit<'_> {
             let die = die(&mut t);
             let mut mixer = die.mixer.value[MIXER_REFERENCE];
             for (amp, x) in [(&mut mixer, &x[0..3]), (&mut die.vol_amp.value, &x[3..6])] {
-                // The amp swings within its supply rails, 0 V and VDD.
-                amp.centre = x[0].clamp(f64::MIN_POSITIVE, VDD - f64::EPSILON);
-                amp.gain = x[1].max(f64::MIN_POSITIVE);
-                let rail = amp.centre.min(VDD - amp.centre);
-                amp.swing = x[2].clamp(f64::MIN_POSITIVE, rail);
+                place_amp(amp, x);
             }
             die.ext_in.value = x[6].clamp(0.0, VDD);
             if let [amp, vol, mode] = x[8..] {
@@ -628,10 +624,35 @@ fn centred(c: &Candidate) -> Candidate {
     c
 }
 
+/// Sets `amp`'s centre, gain and swing from the search point `x`, keeping the amp within its
+/// supply rails, 0 V and VDD.
+fn place_amp(amp: &mut Amp, x: &[f64]) {
+    amp.centre = x[0].clamp(f64::MIN_POSITIVE, VDD.next_down());
+    amp.gain = x[1].max(f64::MIN_POSITIVE);
+    let rail = amp.centre.min(VDD - amp.centre);
+    amp.swing = x[2].clamp(f64::MIN_POSITIVE, rail);
+}
+
 /// The candidate's die filter; fitting covers the 6581 only.
 fn die(c: &mut Candidate) -> &mut DieFilter {
     match &mut c.params.filter {
         Filter::Die(die) => die,
         Filter::Linear(_) => panic!("only the 6581's die filter is fitted"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_amp_searched_to_the_upper_rail_keeps_a_positive_swing() {
+        let mut candidate = Candidate::initial(Model::Mos6581);
+        let mut amp = die(&mut candidate).mixer.value[MIXER_REFERENCE];
+
+        place_amp(&mut amp, &[VDD, 1.0, 1.0]);
+
+        assert!(amp.centre < VDD, "centre {} at the rail", amp.centre);
+        assert!(amp.swing > 0.0, "swing {}", amp.swing);
     }
 }
