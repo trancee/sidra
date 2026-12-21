@@ -491,7 +491,7 @@ impl Fit<'_> {
             let mut mixer = die.mixer.value[MIXER_REFERENCE];
             for (amp, x) in [(&mut mixer, &x[0..3]), (&mut die.vol_amp.value, &x[3..6])] {
                 // The amp swings within its supply rails, 0 V and VDD.
-                amp.centre = x[0].clamp(f64::MIN_POSITIVE, VDD - f64::EPSILON);
+                amp.centre = x[0].clamp(f64::MIN_POSITIVE, VDD.next_down());
                 amp.gain = x[1].max(f64::MIN_POSITIVE);
                 amp.swing = if shape {
                     x[2].clamp(f64::MIN_POSITIVE, rail(amp))
