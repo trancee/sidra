@@ -91,3 +91,26 @@ Verdict:
 - 103's procedure fixes most of what 106's stimulus broke, and the pair is better than main on most tunes.
 - It can't ship: two new failures (one at the floor), a worse median lsd, and the outliers. The policy forbids weakening `t2-known.toml`.
 - The losses cluster in Last_Ninja_3, the resonant-LP tune of issue 105.
+
+## Result 3: outlier diagnosis (no refit)
+
+The user chose to diagnose the outliers. Tools and output are on `proto/106-with-103`, in `prototype/106-with-103/` (b76be37):
+- `stems106.py` gives per-stem, per-band lsd for main and the combo;
+- `excess106.py` gives unscaled band powers;
+- `peak106.py` gives 1/6-octave stem spectra.
+
+Two separate mechanisms, neither a level error.
+
+1. **Last_Ninja_3 #9 (+5.4 dB lsd) is an alignment artefact.**
+   - The combo's fitted drift is **−61 ppm**; every other tune and build sits at +193…+219 ppm.
+   - The warp latched onto a wrong solution and the render decorrelated: gain 0.13, snr 0.09.
+   - Undoing the gain, the unscaled band powers match reSIDfp within 2 dB. The v2 stem's 1/6-octave spectrum matches within 1 dB in both builds.
+   - On main too, Last_Ninja_3 #9 and #8 barely correlate with reSIDfp: snr about 1 dB, and #8's lag is +414 against the usual −546.
+   - So their reSIDfp lsd measures alignment, not timbre. Against vsid, #9 still loses 2.3 → 3.1.
+2. **Last_Ninja_3 #2 is a real low-cutoff shift.**
+   - v1 goes through LP at resonance 15 with `$D416` around 44–55 (FC11 about 350–440).
+   - The combo's v1 spectrum peaks at 1796 Hz against reSIDfp's 1425 (main 1425), a third of an octave too high: −1.1 dB below 1 kHz and +1.5…+2.9 dB above 2.5 kHz.
+   - The fit lowered VCR vt (0.76 → 0.55) and raised n (0.66 → 0.75), lifting the bottom of the cutoff curve.
+   - The filter stimulus samples FC at 0, 256, 512 …, so nothing constrains FC11 350–440 at resonance 15.
+
+Miami_Vice #1 and Cybernoid #2 lose snr (8.0 → 6.4 and 12.2 → 8.3) with a matching mix spectrum. This is not diagnosed further.
