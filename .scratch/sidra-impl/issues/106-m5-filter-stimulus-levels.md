@@ -64,3 +64,30 @@ T2, against main's 13.07 / 2.82: median snr **13.22**, median lsd **3.11** (wors
 All fail on lsd. Most of them miss narrowly, and against vsid.
 
 By Q3 this regresses, so I'm asking before going further.
+
+## Result 2: the level-varied stimulus with 103's procedure (Q3 step 2)
+
+The user chose step 2. The work is on branch `proto/106-with-103`:
+- 106's stimulus, plus 103's three commits (the logistic swing only in `dac_dc`, and the voice DC climb).
+- Fit, T2 log and per-tune metrics are in `prototype/106-with-103/` (543086e).
+
+The first run panicked after about 2 h: `levels` let the amp centre reach VDD, because `VDD - f64::EPSILON == VDD`. That bug is fixed on main by PR #79, test first, with no change to fitted output.
+
+Full fit:
+- dac_dc 41.02, then 41.37 after the second pass;
+- filter **0.876**, missed (106 alone 0.952, main 0.902);
+- distortion 19.15, missed, so it falls back at runtime.
+
+T2 against main:
+- Median snr is **13.50** (main 13.07); median lsd is **3.00** (main 2.82, gate 2.75).
+- Per tune, it beats main on 77/119 lsd and 88/119 snr. Against vsid, 72/119 lsd and 88/119 snr. 106 alone managed 33/119 lsd.
+- Four known failures now pass: Last_Ninja_2 #11, Ocean_Loader_1 #1, Ocean_Loader_2 #1, Supremacy #3.
+- Two subtunes that pass on main now fail:
+  - Last_Ninja_3 #2: `env_act_max_db` 5.41, which also crosses the 5.00 floor.
+  - Warhawk #2: `env_act_p95_max_db` 2.70 against 2.67, the same miss as 103 alone.
+- Largest lsd losses: Last_Ninja_3 #9 **+5.42**, Miami_Vice #1 +1.50, Last_Ninja_3 #8 +1.38, Cybernoid #2 +1.35.
+
+Verdict:
+- 103's procedure fixes most of what 106's stimulus broke, and the pair is better than main on most tunes.
+- It can't ship: two new failures (one at the floor), a worse median lsd, and the outliers. The policy forbids weakening `t2-known.toml`.
+- The losses cluster in Last_Ninja_3, the resonant-LP tune of issue 105.
