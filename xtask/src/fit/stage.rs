@@ -180,6 +180,17 @@ pub fn fit_chain(
     Ok(())
 }
 
+/// PROTOTYPE (issue 108): the filter stage's loss on `candidate`, without fitting.
+pub fn score_filter(candidate: &Candidate, references: &[Reference]) -> f64 {
+    let references: Vec<&Reference> = references
+        .iter()
+        .filter(|r| r.stimulus.group == Group::Filter)
+        .collect();
+    let cancel = AtomicBool::new(false);
+    let fit = Fit { references: &references, cancel: &cancel };
+    fit.psd(candidate).unwrap()
+}
+
 struct Fit<'a> {
     references: &'a [&'a Reference],
     cancel: &'a AtomicBool,

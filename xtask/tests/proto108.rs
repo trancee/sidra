@@ -260,3 +260,31 @@ fn proto108_tone() {
     }
     println!("tone loss (mean rms_db): {:.3}", total.0 / total.1 as f64);
 }
+
+/// PROTOTYPE (issue 108, confirm): the fit's own filter scorer on the shipped parameters
+/// (`Params::of`, i.e. after the whole chain), PAL and NTSC, against the header's loss.
+#[test]
+#[ignore]
+fn proto108_shipped_filter_loss() {
+    use xtask::fit::stage::{Candidate, Reference, score_filter};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let harness = harness(root).unwrap();
+    let cache = root.join(CACHE_DIR);
+    let references: Vec<Reference> = [PAL, xtask::fit::NTSC]
+        .into_iter()
+        .flat_map(|clock| stimuli(Model::Mos6581, clock))
+        .filter(|s| s.group == Group::Filter)
+        .map(|stimulus| {
+            let captured = capture(&harness, &stimulus, &cache).unwrap();
+            Reference {
+                output: captured.output.iter().map(|&v| f64::from(v)).collect(),
+                osc3: captured.osc3,
+                stimulus,
+            }
+        })
+        .collect();
+    let mut candidate = Candidate::initial(Model::Mos6581);
+    candidate.params = *Params::of(Model::Mos6581);
+    candidate.comparison_highpass = std::env::var("HP").unwrap().parse().unwrap();
+    println!("shipped filter loss (fit scorer): {:.3}", score_filter(&candidate, &references));
+}
