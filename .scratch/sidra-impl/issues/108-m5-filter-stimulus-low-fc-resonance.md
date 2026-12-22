@@ -96,3 +96,30 @@ At 40 ms, main's fit scores lower on most low-FC LP and BP settings under both t
 ## Decision after result 3
 
 Refit on `proto/106-with-103` with the 40 ms low-FC settings and the current loss: the smallest change, and the 0.6 dB target keeps its meaning. T2 and Last_Ninja_3 #2 judge the result. The 1/f-weighted 8192-cycle loss is tried only if T2 still fails.
+
+## Result 4: refit with 40 ms low-FC settings, current loss
+
+This is the fit plus `verify t2` on `proto/106-with-103`. The fit, the T2 log and the metrics are in `prototype/108-low-fc/`.
+
+- **Fit:**
+  - dac_dc 41.02, then 41.24.
+  - filter 0.837 (missed; the combo had 0.876, but on the 10 ms stimulus).
+  - distortion 18.94 (missed).
+  - The VCR's vt moves only from 0.548 to 0.577; main has 0.76. Its theta rises from 0.057 to 0.097.
+- **T2 against main and the combo:**
+
+  | build | median snr | median lsd |
+  |---|---|---|
+  | this refit | 13.70 | 2.95 |
+  | main | 13.07 | 2.82 |
+  | combo | 13.50 | 3.00 |
+
+- **Last_Ninja_3 #2 gets worse.** Its lsd is 6.22 (combo 4.45, main 4.06), now over both the spread and the 5.40 floor.
+- **New failures:**
+  - Last_Ninja_3 #2;
+  - Green_Beret #5 (vsid), lsd 2.34 against 2.33.
+- **Compared with the combo:**
+  - Warhawk #2 passes again.
+  - Last_Ninja_2 #11, Ocean_Loader_1/2 and Supremacy #3 fail again; the combo had passed them.
+
+Verdict: the acceptance is not met. Longer low-FC settings with the current loss don't pull the VCR back towards main's threshold, and the low-FC region gets worse.
