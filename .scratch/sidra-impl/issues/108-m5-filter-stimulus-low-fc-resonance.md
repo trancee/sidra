@@ -77,3 +77,18 @@ The probe (`proto/106-with-103`, `prototype/108-low-fc/*-proposed-*.txt`) evalua
 ## Decision after result 2
 
 Route B: keep 8192-cycle segments with 1/f weights, and lengthen the filter sweep's settings at FC ≤ 768 from 10 to 40 ms, so each averages about 8 segments. The probe runs again before any refit. The round 2 test is replaced: its seam is decided once the re-probe holds.
+
+## Result 3: 40 ms low-FC settings
+
+On `proto/106-with-103` (`prototype/108-low-fc/ratio-*.txt`), the filter sweep's settings at FC ≤ 768 now last 40 ms (`stimuli.rs`). Recapturing took seconds. Both fits ran on the 10 ms and the 40 ms stimulus.
+
+**The peak estimates are not trustworthy.** Neither the raw-spectrum maximum nor the resonance gain (the PSD at resonance N over resonance 0) gives a stable peak from noise. The oracle's own LP res 15, FC 384 "peak" reads 1579 or 812 Hz (raw) and 1909 or 4871 Hz (gain), depending on the setting's length. Result 1's "the loss prefers the wrong peak" therefore rests on an unreliable estimator. Last_Ninja_3 #2's T2 shift (issue 106, result 3) is the only trustworthy evidence of a shift.
+
+**The robust finding is that the 10 ms per-setting losses are variance-dominated.** The current loss, LP at FC 384, combo against main:
+
+| setting | 10 ms | 40 ms |
+|---|---|---|
+| res 15 | 1.596 < 1.784 (combo ahead) | 1.451 > 1.221 (main ahead) |
+| res 10 | 1.608 < 1.829 (combo ahead) | 1.493 > 1.197 (main ahead) |
+
+At 40 ms, main's fit scores lower on most low-FC LP and BP settings under both the current loss and the 1/f, 8192-cycle loss. The 1/f values settle to about 1–3 dB.
