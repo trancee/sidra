@@ -62,7 +62,9 @@ tunes have voices 1…3·sids (`-u4`…`-u9` address the 2nd and 3rd SID).
 2. Compute the cross-correlation lag in 1 s windows that are not silent (±250 ms).
 3. Fit `lag(t) = lag0 + drift·t` with RANSAC, then warp the test signal onto the reference with a
    cubic spline. reSIDfp emits about 218 ppm more samples per emulated second than reSID or VICE.
-   Short tunes use the corpus-median drift.
+   Short tunes use the corpus-median drift. A confident drift more than 50 ppm from that median is
+   refit with only slopes within 50 ppm competing, so musical repetition can't lock the warp onto a
+   wrong slope (issue 107). Unit tests: `.tools/venv/bin/python -m unittest discover scripts/t2-calibrate`.
 4. Apply a least-squares gain.
 5. Compute:
    - SNR;
