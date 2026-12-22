@@ -34,3 +34,17 @@ Add denser low-FC points at high resonance (for example FC11 64…448 in steps o
 - Q1 yes: diagnose first, before choosing a remedy. A throwaway script on the proto branch compares the combo fit's response with the oracle's at FC 384, resonance 15, LP: the peak frequency and the per-setting loss.
 - Q2 yes: the acceptance is remedy-neutral. The outcome criteria stay: Last_Ninja_3 #2's LP peak within the reference's 1/6-octave band, and no tier regresses against main. The remedy is chosen after Q1.
 - Q3 yes: the work builds on top of `proto/106-with-103`.
+
+## Result 1: diagnosis
+
+Prototype on `proto/106-with-103` (`xtask/tests/proto108.rs`, outputs in `prototype/108-low-fc/`). The probe runs the 6581 PAL filter capture through each build's fitted params and compares, per setting, the oracle's resonance peak (Hann + zero-pad, ±60 Hz smoothing) with sidra's, plus `log_psd_db` for that setting alone:
+
+| LP, res 15, FC 384 | oracle peak | sidra peak | shift | setting loss |
+|---|---|---|---|---|
+| main's fit | 1579 Hz | 1548 Hz | −0.03 oct | 1.784 dB |
+| combo fit (106+103) | 1579 Hz | 1864 Hz | +0.24 oct | **1.596 dB** |
+
+- The combo's shift reproduces Last_Ninja_3 #2 (1796 Hz against reSIDfp's 1425).
+- The loss scores the **wrong** peak lower. `log_psd_db` uses 2048-cycle Welch segments, so its 42 linear bins are each about 481 Hz wide. A third-octave move at 1.5 kHz therefore shifts energy within one or two bins, and the broadband shape outweighs it.
+- Denser FC points would add more settings the loss can't resolve. The remedy belongs in the loss.
+- The peak estimate from 10 ms of noise is rough, but both builds see identical LFSR noise, so the comparison holds. Main has its own misses (LP res 15, FC 640/768, −0.6 oct) that the loss also tolerates.
