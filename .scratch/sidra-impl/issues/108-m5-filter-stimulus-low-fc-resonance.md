@@ -73,3 +73,7 @@ The probe (`proto/106-with-103`, `prototype/108-low-fc/*-proposed-*.txt`) evalua
 - But each 10 ms setting yields only one 8192-cycle segment. Its periodogram is unaveraged, so per-bin differences spike by ±20 dB, and the per-setting values rise to about 2–6 dB (against about 1–2 today).
 - The test drafted in round 2 (a third-octave shift of a synthetic 1.5 kHz resonance against a 3 dB shelf above 10 kHz) already passes on the current loss (1.62 against 0.82): shifting a synthetic LP also moves its whole slope. It doesn't isolate the defect and was dropped.
 - The peak estimates come from 10 ms of noise and are rough. Five settings are a small sample.
+
+## Decision after result 2
+
+Route B: keep 8192-cycle segments with 1/f weights, and lengthen the filter sweep's settings at FC ≤ 768 from 10 to 40 ms, so each averages about 8 segments. The probe runs again before any refit. The round 2 test is replaced: its seam is decided once the re-probe holds.
