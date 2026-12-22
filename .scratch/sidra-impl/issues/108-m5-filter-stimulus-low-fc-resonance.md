@@ -1,7 +1,7 @@
 # M5: filter stimulus at low cutoff and high resonance
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -23,3 +23,8 @@ Add denser low-FC points at high resonance (for example FC11 64…448 in steps o
 
 - Issue 106 (results 2–3), issue 103 (parked), issue 105.
 - Blocked by 107, so that its T2 judges alignment-robustly.
+
+## Findings before grilling
+
+- The premise is partly wrong. On main and on `proto/106-with-103`, the full-scale noise sweep already samples FC11 every 128 (0, 128, 256, **384**, 512, …) at all 16 resonances in LP, BP and HP. Only the sustain 8/4 passes (issue 106) step by 256, at resonance 0/5/10/15.
+- The filter loss (`fit/loss.rs` `log_psd_db`) is an RMS log-PSD difference over **linear** bins up to ≈20 kHz. With linear bins, a third-octave shift of a ~1.4 kHz LP peak changes only a few dozen of roughly 1 000 bins per setting. A sparse grid therefore can't be the only explanation for the fit ignoring the shift; how the loss weighs the bins may matter more.
