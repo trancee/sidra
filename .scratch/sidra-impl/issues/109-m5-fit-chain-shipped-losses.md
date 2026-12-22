@@ -37,3 +37,19 @@ To settle in grilling. Draft:
   - (c) skipped.
 - **Q3 (yes):** base the work on main; 108, 106 and 103 are re-evaluated afterwards.
 - **Q4 (yes):** the seam for Q1 is a public `shipped_losses(candidate, references) -> [f64; 4]`, used by `run` and `--check`. It is tested red-then-green with small synthetic references.
+
+## Result 1: chain diagnostic (Q2)
+
+`diagnose_chain` on `proto/109-chain-diag` (commit 1358173, log in `prototype/109-chain-diag/diag109.log`) runs main's chain up to `Filter`, then three variants of the second `DacDc`. It reproduces main exactly: filter 0.902, then dac_dc 41.283 and voice DC 0x5EC.
+
+| candidate | dac_dc snr_db (target 40) | filter log_psd_db (target 0.6) |
+|---|---|---|
+| after the first `DacDc` | 40.685 | 22.124 |
+| after `Filter` = (c), second `DacDc` skipped | 28.031 | **0.902** |
+| (b) voice DC, high-pass and gain only | 30.237 (voice DC wanders to 0x15F) | 0.992 |
+| (a) second `DacDc` as is (main ships this) | **41.283** | 1.537 |
+
+Findings:
+- **The stages conflict through the voice range.** `Filter` raises the voice range from 1.50 to 3.53 V, which drops dac_dc from 40.7 to 28.0. The second `DacDc` recovers it mainly by cutting the mixer gain from 17.6 to 2.14 (its centre moves from 6.84 to 6.55, and the volume amp's from 6.36 to 7.08), and that costs the filter fit 0.90 → 1.54.
+- Neither the voice DC alone (b) nor skipping (c) meets dac_dc, so no sequential order satisfies both stages. The filter's best voice range and the direct path's best levels are only compatible if they are fitted together.
+- The range and the mixer gain are nearly degenerate on the unfiltered path (output ∝ range × gain while the amp is linear). Only the filter's level-dependent VCR pins the range, so `DacDc` can't own the range on its own.
