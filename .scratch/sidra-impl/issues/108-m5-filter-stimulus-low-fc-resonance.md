@@ -148,3 +148,23 @@ Commit 70292ad on `proto/106-with-103`. Logs and metrics are in `prototype/108-l
   - Ocean_Loader_1 #1, Ocean_Loader_2 #1 and Supremacy #3 pass again.
 
 Verdict: **not degenerate**. The loss rises clearly when vt is pinned, and T2 gets worse, not better. The filter data really do prefer the low threshold, so pinning vt is not the fix. Last_Ninja_3 #2 gets worse whichever way vt goes (free, low vt: 6.22; pinned at main's value: 9.43), while main with its own fit holds 4.06. That points to the 103/106 model changes interacting with this tune's low-FC, high-resonance region, not to the fit.
+
+Correction to result 5's verdict: 103 and 106 change the fit procedure and stimulus, not the SID model. The bisect asked for after result 5 already exists in the records. 103 alone (Last_Ninja_3 #2 lsd 5.59, ticket 103), 106 alone (fails on lsd, ticket 106 result 1) and every combo variant fail this subtune; only main's fit passes it.
+
+## Result 6: tone probe and the shipped-parameters loss
+
+Probe `proto108_tone` in `xtask/tests/proto108.rs` (commit on `proto/106-with-103`, outputs in `prototype/108-low-fc/tone_*.txt`). Method: a 110 Hz sawtooth through LP at res 0/10/15, FC 320–768 and sustain F/8. The filter response is measured per harmonic (filtered over unfiltered, dB), oracle against `Params::of` (the shipped parameters). The probe also re-scores the current filter stimulus with the shipped parameters, using the comparison high-pass from the fit.
+
+| fit | `loss filter` in header | shipped, noise sweep (full / sweep only) | tone rms dB | Last_Ninja_3 #2 lsd |
+|---|---|---|---|---|
+| main | 0.902 (old stimulus) | 1.567 / 1.131 | 4.17 | 4.06 |
+| combo (543086e) | 0.876 | 1.685 / 1.332 | 3.66 | 4.45 |
+| result 4 (cfa6e67) | 0.837 | 1.518 / 1.352 | 4.58 | 6.22 |
+| result 5 (vt pinned) | 0.914 | 2.606 / 2.321 | 5.60 | 9.43 |
+
+Findings:
+- **The header's filter loss is not the loss of the parameters that ship.** Every fit's shipped parameters score 0.6–1.7 worse on its own filter stimulus. `CHAIN` is `DacDc, Combined, Filter, DacDc, Distortion`. The second `DacDc` pass and `Distortion` move the voice levels, the mixer amp and (through the runtime tie) the filter amp's centre after the filter stage reports. The 6581 filter is level-dependent, so the VCR fitted against the earlier levels no longer matches. Result 5 has the largest shift (`dac_dc` 41.02 → 41.36) and the largest gap.
+- On the tone, every build puts the LP res-15 resonance below the oracle's. The oracle has a +7 dB plateau to about 3.6 kHz at FC 384; main peaks at about 1.8 kHz, result 5 at about 1 kHz. The tone ranking (combo best) does not predict Last_Ninja_3 #2 (main best), so a single isolated tone is not a proxy for the tune either.
+- The oracle settings agree: `scripts/fit-oracle/fit-oracle.cpp` and `render.sh` both use curve and range 0.5 with averaged combined waveforms. That rules out a configuration mismatch.
+
+Hypothesis: the fit's per-stage losses are reported on intermediate candidates, and later stages undo the filter fit. Improving the filter objective (results 1–5) can't help until the chain's final parameters are what gets scored and shipped.
