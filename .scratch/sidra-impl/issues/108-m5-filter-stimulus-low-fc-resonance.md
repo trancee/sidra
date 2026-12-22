@@ -48,3 +48,11 @@ Prototype on `proto/106-with-103` (`xtask/tests/proto108.rs`, outputs in `protot
 - The loss scores the **wrong** peak lower. `log_psd_db` uses 2048-cycle Welch segments, so its 42 linear bins are each about 481 Hz wide. A third-octave move at 1.5 kHz therefore shifts energy within one or two bins, and the broadband shape outweighs it.
 - Denser FC points would add more settings the loss can't resolve. The remedy belongs in the loss.
 - The peak estimate from 10 ms of noise is rough, but both builds see identical LFSR noise, so the comparison holds. Main has its own misses (LP res 15, FC 640/768, −0.6 oct) that the loss also tolerates.
+
+## Grilling round 2
+
+- Q4 (a): the filter loss uses 8192-cycle Welch segments (about 120 Hz bins, 168 bins up to 20 kHz), with each bin weighted by 1/f so every octave counts equally.
+- Q5 yes: the filter target stays at 0.6 dB. Only the derivation text in `fit-targets.toml` changes.
+- Q6 yes: the seam is a `log_psd_db` test in `xtask/tests/fit_loss.rs`. A third-octave shift of a 1.5 kHz resonance must cost more than a 3 dB shelf above 10 kHz.
+- Q7 yes: `log_psd_db` changes in place, since the filter stage is its only consumer.
+- Q8 yes: develop and refit on `proto/106-with-103`. If it passes, one feature branch from main ships 103, 106, 108 and the refit together.
