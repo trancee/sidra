@@ -129,3 +129,22 @@ Verdict: the acceptance is not met. Longer low-FC settings with the current loss
 Diagnose the drop in the VCR threshold. Refit on `proto/106-with-103` (40 ms settings, current loss) with vt held at main's fitted value, then compare the filter loss against result 4's 0.837 and T2 against results 2 and 4:
 - A loss as low as 0.837 or lower, with a better T2, means vt is degenerate with kp, n and theta, and the loss is flat along that ridge.
 - A clearly higher loss means the data really prefer the low threshold, and the fault lies in the model or the stimulus.
+
+## Result 5: refit with vt pinned at main's value
+
+Commit 70292ad on `proto/106-with-103`. Logs and metrics are in `prototype/108-low-fc/` (`fit108vt.log`, `t2_108vt.log`, `m_108vt.csv`).
+
+- Fit:
+  - filter 0.914 log_psd_db (result 4: 0.837, target 0.6, missed);
+  - dac_dc 41.36 (met);
+  - distortion 17.05 (result 4: 18.94).
+- With vt pinned at 0.764, the fit moved kp from 8.11e-5 to 7.56e-5, n from 0.740 to 0.708 and theta from 0.097 to 0.057; the voice gain rose from 2.86 to 3.66.
+- T2 (EXIT 1):
+  - median snr 13.52;
+  - median lsd 3.02, over the 2.75 gate (main 2.82, result 4 2.95);
+  - Last_Ninja_3 #2 is much worse: snr 1.45, lsd 9.43, env_act_max 6.88, under or over every floor (main lsd 4.06, combo 4.45, result 4 6.22);
+  - Green_Beret #5 is back to ok (lsd 2.26);
+  - Warhawk #2 fails by 0.01 (env_act_p95_max 2.68 against 2.67);
+  - Ocean_Loader_1 #1, Ocean_Loader_2 #1 and Supremacy #3 pass again.
+
+Verdict: **not degenerate**. The loss rises clearly when vt is pinned, and T2 gets worse, not better. The filter data really do prefer the low threshold, so pinning vt is not the fix. Last_Ninja_3 #2 gets worse whichever way vt goes (free, low vt: 6.22; pinned at main's value: 9.43), while main with its own fit holds 4.06. That points to the 103/106 model changes interacting with this tune's low-FC, high-resonance region, not to the fit.
