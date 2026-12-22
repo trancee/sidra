@@ -1,10 +1,10 @@
 # M5: filter stimulus at low cutoff and high resonance
 
 Type: slice
-Status: claimed
+Status: open
 Label: needs-triage
 Milestone: M5
-Blocked by: none
+Blocked by: 109 (M5: fit chain reports and ships what it scored)
 
 ## What
 
@@ -178,3 +178,7 @@ Prototype `score_filter` in `xtask/src/fit/stage.rs` and test `proto108_shipped_
 - Second finding: `Distortion` missed its target (17.05), but its changes to the mixer, the volume amp, EXT IN and the voice levels still ship. `render` records them from the final candidate under the `fit:dac_dc` label (Fitted), so only the mode resistor falls back to its pre-fit value. A missed stage's values reach runtime under a met stage's label, which contradicts `fitted_or`'s contract ("a missed stage's best guess never displaces a documented or placeholder value").
 
 Verdict: **confirmed.** The header's per-stage losses are not the shipped parameters' losses, and the later stages degrade the filter fit, in result 5 from 0.914 to 2.59. Results 1–5 optimised a filter objective whose winner never shipped intact.
+
+## Parked after result 7
+
+Parked, blocked by issue 109. The filter objective and stimulus can't be judged while the shipped parameters differ from the scored ones. Once 109 lands, refit main and re-run this ticket's acceptance (Last_Ninja_3 #2, no tier regressing), then 106 and 103.
