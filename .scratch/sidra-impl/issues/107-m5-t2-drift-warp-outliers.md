@@ -1,7 +1,7 @@
 # M5: T2 drift warp latches onto wrong slopes
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: none
