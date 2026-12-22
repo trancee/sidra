@@ -37,3 +37,24 @@ Make the warp reject slopes far from the engine pair's drift, so a T2 verdict re
 - **Q4, test seam:** a pure `fit_line(points, prior, band)` factored out of the RANSAC, tested with synthetic (time, lag) points. 6 points on a wrong slope and 4 on the true one: red today, green with the band. The test lives in `scripts/t2-calibrate/test_metrics.py` (unittest).
 - **Q5, CI:** none. The test runs locally with `.tools/venv/bin/python -m unittest`, documented in AGENTS.md.
 - **Q6, verification:** `cargo xtask spread check` (cached; the CSVs stay unchanged), then `verify t2` on main. Only the out-of-band subtunes may change, with no new failure.
+
+## Result
+
+Branch `feat/107-drift-warp-band`, implemented test first.
+
+- `fit_line` was factored out of `fit_warp` without changing behaviour. The new test, `test_metrics.FitLine`, was red: it picked the 6-point wrong slope. With the band it is green.
+- First wiring attempt: the band also applied to the fallback refits in `compare`/`sidra_row`. That changed three short, non-confident spread rows (Green_Beret #8 and #16, Super_Mario_Bros_64_2SID #12) for the worse, because the band reshaped the inlier group their fallback lag comes from.
+- Final rule: the band only overrides a fit that is confident **and** out of band. Everything else follows today's path.
+
+Baseline path (`metrics.py --out`, main's script against the branch's, on the same render cache):
+- Byte-identical, except Last_Ninja #4's **vsid** pair: drift 456.5 → 217.5 (prior, no in-band evidence), vice lsd 27.22 → 14.09.
+- The committed `spread-*.csv` carry no `vice_*` columns, so they are unaffected (Q2 holds).
+- `cargo xtask spread check` couldn't judge this: its cached reruns are stale (run 1 has 208 rows against the committed 231), and it never runs `metrics.py`.
+
+`verify t2` on main's build:
+- Medians unchanged (snr 13.07, lsd 2.82). No new failure, and no known failure newly passes.
+- Only the two out-of-band subtunes changed, both known failures:
+  - Last_Ninja #4 falls back to the prior: reSIDfp lsd 26.63 → 14.08, vsid `env_act_p95` 9.03 → 7.70.
+  - Forbidden_Forest #16 now fits in band (188.9 ppm) but stays uncorrelated with reSIDfp (snr 0.52 → 0.26).
+
+Other checks: `cargo test -p xtask --test t2 --test spread` ok. AGENTS.md and `scripts/t2-calibrate/README.md` document the band and the unittest command.
