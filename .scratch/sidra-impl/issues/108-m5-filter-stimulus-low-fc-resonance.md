@@ -123,3 +123,9 @@ This is the fit plus `verify t2` on `proto/106-with-103`. The fit, the T2 log an
   - Last_Ninja_2 #11, Ocean_Loader_1/2 and Supremacy #3 fail again; the combo had passed them.
 
 Verdict: the acceptance is not met. Longer low-FC settings with the current loss don't pull the VCR back towards main's threshold, and the low-FC region gets worse.
+
+## Decision after result 4
+
+Diagnose the drop in the VCR threshold. Refit on `proto/106-with-103` (40 ms settings, current loss) with vt held at main's fitted value, then compare the filter loss against result 4's 0.837 and T2 against results 2 and 4:
+- A loss as low as 0.837 or lower, with a better T2, means vt is degenerate with kp, n and theta, and the loss is flat along that ridge.
+- A clearly higher loss means the data really prefer the low threshold, and the fault lies in the model or the stimulus.
