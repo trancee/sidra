@@ -37,6 +37,50 @@ fn peak(x: &[f64]) -> f64 {
     hz(k)
 }
 
+/// Proposed loss (issue 108 Q4): 8192-cycle Welch, 1/f-weighted bins up to 20 kHz.
+fn proposed(r: &[f64], m: &[f64]) -> (f64, Vec<f64>) {
+    let SEG: usize = std::env::var("SEG").map_or(8192, |s| s.parse().unwrap());
+    let fs = f64::from(PAL);
+    let max = (20_000.0 * SEG as f64 / fs) as usize;
+    let psd = |x: &[f64]| -> Vec<f64> {
+        let mut sum = vec![0.0; max];
+        let mut n = 0;
+        let mut start = 0;
+        while start + SEG <= x.len() {
+            let seg = &x[start..start + SEG];
+            let mean = seg.iter().sum::<f64>() / SEG as f64;
+            let mut buf: Vec<Complex<f64>> = seg
+                .iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    let w = 0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / SEG as f64).cos();
+                    Complex::new((v - mean) * w, 0.0)
+                })
+                .collect();
+            FftPlanner::new().plan_fft_forward(SEG).process(&mut buf);
+            for (s, c) in sum.iter_mut().zip(&buf[1..=max]) {
+                *s += c.norm_sqr();
+            }
+            n += 1;
+            start += SEG / 2;
+        }
+        sum.iter().map(|s| s / n as f64).collect()
+    };
+    let (pr, pm) = (psd(r), psd(m));
+    let floor = |p: &[f64]| 1e-10 * p.iter().fold(0.0f64, |a, &b| a.max(b));
+    let (fr, fm) = (floor(&pr), floor(&pm));
+    let d: Vec<f64> = pr
+        .iter()
+        .zip(&pm)
+        .map(|(a, b)| 10.0 * (a + fr).log10() - 10.0 * (b + fm).log10())
+        .collect();
+    let w: Vec<f64> = (1..=max).map(|k| 1.0 / k as f64).collect();
+    let wsum: f64 = w.iter().sum();
+    let offset = d.iter().zip(&w).map(|(d, w)| d * w).sum::<f64>() / wsum;
+    let rms = (d.iter().zip(&w).map(|(d, w)| w * (d - offset).powi(2)).sum::<f64>() / wsum).sqrt();
+    (rms, d)
+}
+
 #[test]
 #[ignore]
 fn proto108_low_fc_lp_peak() {
@@ -52,7 +96,7 @@ fn proto108_low_fc_lp_peak() {
     let run = simulate(Params::of(Model::Mos6581), &board, &stimulus);
 
     let segments = stimulus.segments();
-    println!("mode res fc  | oracle_hz sidra_hz octaves | loss_db");
+    println!("mode res fc  | oracle_hz sidra_hz octaves | loss_db proposed_db");
     for mode in [0x10u8, 0x20] {
         for res in [15u8, 10] {
             for fc in [128u16, 256, 384, 512, 640, 768, 1024, 1536] {
@@ -65,11 +109,17 @@ fn proto108_low_fc_lp_peak() {
                 let range = s.start + TRANSIENT..s.start + s.len;
                 let (r, m) = (&reference[range.clone()], &run.output[range]);
                 let (pr, pm) = (peak(r), peak(m));
+                let (p, d) = proposed(r, m);
                 println!(
-                    "{mode:#04x} {res:>3} {fc:>4} | {pr:>8.0} {pm:>8.0} {:>+6.2} | {:.3}",
+                    "{mode:#04x} {res:>3} {fc:>4} | {pr:>8.0} {pm:>8.0} {:>+6.2} | {:.3} {p:.3}",
                     (pm / pr).log2(),
                     log_psd_db(&[(r, m)])
                 );
+                if mode == 0x10 && res == 15 && fc == 384 {
+                    let hz = f64::from(PAL) / 8192.0;
+                    let row: Vec<String> = d.iter().enumerate().step_by(4).map(|(k, d)| format!("{:.0}:{d:+.1}", (k + 1) as f64 * hz)).collect();
+                    println!("  diff dB (ref-model): {}", row.join(" "));
+                }
             }
         }
     }
