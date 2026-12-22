@@ -261,7 +261,7 @@ fn filter(b: &mut Builder) {
         for res in 0..16u8 {
             b.w(RES_FILT, res << 4 | 0x01);
             for fc in (0..2048).step_by(128).chain([2047]) {
-                b.fc(fc).ms(10);
+                b.fc(fc).ms(if fc <= 768 { 40 } else { 10 });
             }
         }
     }
@@ -282,7 +282,7 @@ fn filter(b: &mut Builder) {
             for res in [0u8, 5, 10, 15] {
                 b.w(RES_FILT, res << 4 | 0x01);
                 for fc in (0..2048).step_by(256).chain([2047]) {
-                    b.fc(fc).ms(10);
+                    b.fc(fc).ms(if fc <= 768 { 40 } else { 10 });
                 }
             }
         }

@@ -13,8 +13,8 @@ use xtask::fit::{CACHE_DIR, Group, PAL, capture, harness, simulate, stimuli};
 const TRANSIENT: usize = 1024;
 const PAD: usize = 1 << 16;
 
-/// Hann-windowed, zero-padded power spectrum; returns (peak Hz in 150..6000, spectrum).
-fn peak(x: &[f64]) -> f64 {
+/// Hann-windowed, zero-padded power spectrum, smoothed over ±60 Hz.
+fn spectrum(x: &[f64]) -> Vec<f64> {
     let n = x.len();
     let mean = x.iter().sum::<f64>() / n as f64;
     let mut buf: Vec<Complex<f64>> = x
@@ -31,10 +31,19 @@ fn peak(x: &[f64]) -> f64 {
     let p: Vec<f64> = buf.iter().map(|c| c.norm_sqr()).collect();
     // Smooth over ±60 Hz: noise makes single bins jumpy.
     let half = (60.0 / hz(1)) as usize;
-    let (lo, hi) = ((150.0 / hz(1)) as usize, (6000.0 / hz(1)) as usize);
+    let (lo, hi) = ((150.0 / hz(1)) as usize, (8000.0 / hz(1)) as usize);
     let smooth = |k: usize| p[k - half..=k + half].iter().sum::<f64>();
-    let k = (lo..hi).max_by(|&a, &b| smooth(a).total_cmp(&smooth(b))).unwrap();
-    hz(k)
+    (0..PAD / 2).map(|k| if k < lo || k > hi { 0.0 } else { smooth(k) }).collect()
+}
+
+/// The resonance's frequency: the maximum of the spectrum over the same setting's at resonance 0.
+fn peak(x: &[f64], base: &[f64]) -> f64 {
+    let (s, b) = (spectrum(x), spectrum(base));
+    let k = (1..PAD / 2)
+        .filter(|&k| b[k] > 0.0)
+        .max_by(|&i, &j| (s[i] / b[i]).total_cmp(&(s[j] / b[j])))
+        .unwrap();
+    k as f64 * f64::from(PAL) / PAD as f64
 }
 
 /// Proposed loss (issue 108 Q4): 8192-cycle Welch, 1/f-weighted bins up to 20 kHz.
@@ -100,15 +109,22 @@ fn proto108_low_fc_lp_peak() {
     for mode in [0x10u8, 0x20] {
         for res in [15u8, 10] {
             for fc in [128u16, 256, 384, 512, 640, 768, 1024, 1536] {
-                let Some(s) = segments.iter().find(|s| {
-                    let f = u16::from(s.regs[0x15] & 7) | u16::from(s.regs[0x16]) << 3;
-                    f == fc && s.regs[0x17] == (res << 4 | 1) && s.regs[0x18] & 0x70 == mode
-                }) else {
+                let find = |res: u8| {
+                    segments.iter().find(|s| {
+                        let f = u16::from(s.regs[0x15] & 7) | u16::from(s.regs[0x16]) << 3;
+                        f == fc && s.regs[0x17] == (res << 4 | 1) && s.regs[0x18] & 0x70 == mode
+                    })
+                };
+                let (Some(s), Some(s0)) = (find(res), find(0)) else {
                     continue;
                 };
                 let range = s.start + TRANSIENT..s.start + s.len;
+                let range0 = s0.start + TRANSIENT..s0.start + s0.len;
                 let (r, m) = (&reference[range.clone()], &run.output[range]);
-                let (pr, pm) = (peak(r), peak(m));
+                let (pr, pm) = (
+                    peak(r, &reference[range0.clone()]),
+                    peak(m, &run.output[range0]),
+                );
                 let (p, d) = proposed(r, m);
                 println!(
                     "{mode:#04x} {res:>3} {fc:>4} | {pr:>8.0} {pm:>8.0} {:>+6.2} | {:.3} {p:.3}",
