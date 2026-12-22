@@ -1,7 +1,7 @@
 # M5: T2 drift warp latches onto wrong slopes
 
 Type: slice
-Status: claimed
+Status: resolved
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -58,3 +58,5 @@ Baseline path (`metrics.py --out`, main's script against the branch's, on the sa
   - Forbidden_Forest #16 now fits in band (188.9 ppm) but stays uncorrelated with reSIDfp (snr 0.52 → 0.26).
 
 Other checks: `cargo test -p xtask --test t2 --test spread` ok. AGENTS.md and `scripts/t2-calibrate/README.md` document the band and the unittest command.
+
+Merged as #80 (12169bb).
