@@ -1,0 +1,124 @@
+verify: a tier failed:
+verify t2: Cybernoid #1 (vsid): known failure (87-90): lsd_db 3.29 not ≤ 2.76 (spread), env_act_max_db 1.34 not ≤ 1.33 (spread)
+verify t2: Cybernoid #2 (vsid): known failure (87-90): snr_db 11.82 not ≥ 13.52 (spread), lsd_db 4.96 not ≤ 3.36 (spread), env_act_max_db 1.67 not ≤ 1.54 (spread), env_act_p95_max_db 4.35 not ≤ 2.66 (spread)
+verify t2: Decathlon: excluded (91): sidplayfp -vpf disagrees with vsid at PAL
+verify t2: Forbidden_Forest #1 (reSIDfp): known failure (87-90): snr_db 11.07 not ≥ 17.29 (spread), lsd_db 4.11 not ≤ 2.51 (spread)
+verify t2: Forbidden_Forest #2 (reSIDfp): known failure (87-90): snr_db 8.17 not ≥ 17.52 (spread), lsd_db 4.11 not ≤ 2.44 (spread)
+verify t2: Forbidden_Forest #3 (reSIDfp): known failure (87-90): snr_db 8.83 not ≥ 16.26 (spread), lsd_db 4.43 not ≤ 2.56 (spread)
+verify t2: Forbidden_Forest #4 (reSIDfp): known failure (87-90): snr_db 5.95 not ≥ 11.00 (spread), lsd_db 3.62 not ≤ 2.45 (spread)
+verify t2: Forbidden_Forest #5 (reSIDfp): known failure (87-90): snr_db 8.02 not ≥ 18.19 (spread), lsd_db 3.95 not ≤ 2.51 (spread)
+verify t2: Forbidden_Forest #6 (reSIDfp): known failure (87-90): snr_db 13.24 not ≥ 14.00 (spread)
+verify t2: Forbidden_Forest #7 (reSIDfp): known failure (87-90): snr_db 6.28 not ≥ 14.19 (spread), lsd_db 4.47 not ≤ 2.60 (spread)
+verify t2: Forbidden_Forest #8 (reSIDfp): known failure (87-90): lsd_db 2.27 not ≤ 1.94 (spread), env_act_max_db 2.37 not ≤ 2.10 (spread)
+verify t2: Forbidden_Forest #9 (reSIDfp): known failure (87-90): snr_db 14.51 not ≥ 20.58 (spread), lsd_db 3.66 not ≤ 2.53 (spread)
+verify t2: Forbidden_Forest #10 (reSIDfp): known failure (87-90): lsd_db 3.82 not ≤ 3.12 (spread)
+verify t2: Forbidden_Forest #11 (reSIDfp): known failure (87-90): snr_db 11.72 not ≥ 15.96 (spread), lsd_db 3.95 not ≤ 2.76 (spread)
+verify t2: Forbidden_Forest #12 (reSIDfp): known failure (87-90): snr_db 3.78 not ≥ 12.41 (spread), lsd_db 4.46 not ≤ 2.72 (spread), env_act_max_db 2.75 not ≤ 1.42 (spread), env_act_p95_max_db 2.80 not ≤ 2.35 (spread)
+verify t2: Forbidden_Forest #13 (reSIDfp): known failure (87-90): lsd_db 4.29 not ≤ 2.98 (spread)
+verify t2: Forbidden_Forest #14 (reSIDfp): known failure (87-90): snr_db 6.60 not ≥ 12.45 (spread), lsd_db 2.25 not ≤ 2.07 (spread)
+verify t2: Forbidden_Forest #16 (reSIDfp): known failure (87-90): snr_db 0.52 not ≥ 11.95 (spread), snr_db 0.52 not ≥ 1.50 (floor), lsd_db 10.65 not ≤ 2.85 (spread), lsd_db 10.65 not ≤ 5.40 (floor), env_act_max_db 9.26 not ≤ 1.68 (spread), env_act_max_db 9.26 not ≤ 5.00 (floor), env_act_p95_max_db 22.51 not ≤ 4.85 (spread), env_act_p95_max_db 22.51 not ≤ 14.50 (floor)
+verify t2: Forbidden_Forest #17 (reSIDfp): known failure (87-90): snr_db 13.47 not ≥ 16.77 (spread), lsd_db 5.18 not ≤ 2.45 (spread)
+verify t2: Forbidden_Forest #18 (reSIDfp): known failure (87-90): snr_db 9.75 not ≥ 13.80 (spread), lsd_db 4.81 not ≤ 2.37 (spread)
+verify t2: Green_Beret #1 (vsid): known failure (87-90): lsd_db 2.36 not ≤ 1.87 (spread), env_act_max_db 2.04 not ≤ 1.52 (spread), env_act_p95_max_db 5.13 not ≤ 3.45 (spread)
+verify t2: Green_Beret #2 (vsid): known failure (87-90): snr_db 11.73 not ≥ 13.16 (spread), lsd_db 2.75 not ≤ 2.67 (spread), env_act_p95_max_db 4.08 not ≤ 2.77 (spread)
+verify t2: Green_Beret #3 (reSIDfp): snr 13.14 dB, lsd 2.03 dB: ok
+verify t2: Green_Beret #4 (vsid): snr 14.19 dB, lsd 2.38 dB: ok
+verify t2: Green_Beret #5 (vsid): snr 13.16 dB, lsd 2.26 dB: ok
+verify t2: Green_Beret #6 (reSIDfp): known failure (87-90): snr_db 11.86 not ≥ 15.19 (spread), lsd_db 3.02 not ≤ 2.42 (spread)
+verify t2: Green_Beret #7 (vsid): snr 13.49 dB, lsd 2.43 dB: ok
+verify t2: Green_Beret #9 (vsid): known failure (87-90): env_act_max_db 4.48 not ≤ 1.99 (spread), env_act_p95_max_db 31.93 not ≤ 8.25 (spread), env_act_p95_max_db 31.93 not ≤ 14.50 (floor)
+verify t2: Green_Beret #10 (vsid): known failure (87-90): lsd_db 2.54 not ≤ 2.50 (spread)
+verify t2: Green_Beret #12 (vsid): snr 11.08 dB, lsd 1.94 dB: ok
+verify t2: Green_Beret #13 (vsid): snr 14.48 dB, lsd 2.13 dB: ok
+verify t2: Hawkeye #1 (vsid): known failure (87-90): lsd_db 3.69 not ≤ 2.84 (spread), env_act_max_db 1.76 not ≤ 1.45 (spread)
+verify t2: Hawkeye #2 (vsid): known failure (87-90): snr_db 12.43 not ≥ 12.45 (spread), lsd_db 3.10 not ≤ 2.80 (spread), env_act_max_db 1.90 not ≤ 1.72 (spread)
+verify t2: Hawkeye #3 (vsid): known failure (87-90): lsd_db 3.89 not ≤ 2.70 (spread), env_act_max_db 2.10 not ≤ 1.36 (spread), env_act_p95_max_db 3.93 not ≤ 3.00 (spread)
+verify t2: Hawkeye #5 (reSIDfp): known failure (87-90): lsd_db 4.98 not ≤ 2.07 (spread), env_act_max_db 1.71 not ≤ 1.67 (spread)
+verify t2: Hawkeye #6 (vsid): known failure (87-90): snr_db 13.42 not ≥ 14.43 (spread), lsd_db 3.52 not ≤ 2.77 (spread), env_act_max_db 1.40 not ≤ 1.38 (spread)
+verify t2: Hawkeye #7 (vsid): known failure (87-90): lsd_db 4.99 not ≤ 2.36 (spread)
+verify t2: Hawkeye #8 (vsid): known failure (87-90): lsd_db 5.29 not ≤ 2.42 (spread)
+verify t2: Hawkeye #9 (vsid): known failure (87-90): lsd_db 5.25 not ≤ 2.39 (spread)
+verify t2: Hawkeye #10 (vsid): known failure (87-90): lsd_db 5.95 not ≤ 2.15 (spread), lsd_db 5.95 not ≤ 5.40 (floor)
+verify t2: Hawkeye #11 (vsid): known failure (87-90): lsd_db 4.26 not ≤ 2.57 (spread)
+verify t2: Hawkeye #12 (vsid): known failure (87-90): lsd_db 5.61 not ≤ 2.24 (spread), lsd_db 5.61 not ≤ 5.40 (floor)
+verify t2: Ikari_Union #1 (vsid): known failure (87-90): lsd_db 3.69 not ≤ 3.02 (spread)
+verify t2: Last_Ninja #1 (vsid): known failure (87-90): lsd_db 3.92 not ≤ 2.41 (spread), env_act_max_db 1.80 not ≤ 1.53 (spread), env_act_p95_max_db 3.71 not ≤ 3.05 (spread)
+verify t2: Last_Ninja #2 (vsid): known failure (87-90): lsd_db 3.31 not ≤ 2.30 (spread), env_act_max_db 7.84 not ≤ 1.96 (spread), env_act_max_db 7.84 not ≤ 5.00 (floor), env_act_p95_max_db 23.35 not ≤ 6.09 (spread), env_act_p95_max_db 23.35 not ≤ 14.50 (floor)
+verify t2: Last_Ninja #3 (vsid): snr 10.28 dB, lsd 2.43 dB: ok
+verify t2: Last_Ninja #4 (vsid): known failure (87-90): lsd_db 2.93 not ≤ 2.46 (spread), env_act_max_db 2.50 not ≤ 1.64 (spread), env_act_p95_max_db 9.00 not ≤ 3.94 (spread)
+verify t2: Last_Ninja #5 (vsid): known failure (87-90): snr_db 3.77 not ≥ 10.22 (spread), lsd_db 6.04 not ≤ 3.01 (spread), lsd_db 6.04 not ≤ 5.40 (floor), env_act_max_db 2.90 not ≤ 1.62 (spread), env_act_p95_max_db 5.20 not ≤ 3.93 (spread)
+verify t2: Last_Ninja #6 (vsid): known failure (87-90): env_act_max_db 4.03 not ≤ 1.71 (spread), env_act_p95_max_db 10.51 not ≤ 3.26 (spread)
+verify t2: Last_Ninja #7 (reSIDfp): snr 14.33 dB, lsd 3.62 dB: ok
+verify t2: Last_Ninja #8 (vsid): known failure (87-90): snr_db 14.95 not ≥ 16.48 (spread)
+verify t2: Last_Ninja #9 (vsid): known failure (87-90): lsd_db 2.65 not ≤ 2.58 (spread), env_act_max_db 2.99 not ≤ 2.46 (spread), env_act_p95_max_db 11.87 not ≤ 6.35 (spread)
+verify t2: Last_Ninja #10 (vsid): known failure (87-90): lsd_db 2.66 not ≤ 2.47 (spread)
+verify t2: Last_Ninja #11 (vsid): snr 16.54 dB, lsd 2.24 dB: ok
+verify t2: Last_Ninja_2 #1 (vsid): known failure (87-90): lsd_db 3.52 not ≤ 2.52 (spread)
+verify t2: Last_Ninja_2 #2 (vsid): known failure (87-90): lsd_db 2.59 not ≤ 2.55 (spread)
+verify t2: Last_Ninja_2 #3 (vsid): snr 19.34 dB, lsd 2.27 dB: ok
+verify t2: Last_Ninja_2 #4 (vsid): known failure (87-90): snr_db 2.17 not ≥ 10.29 (spread), lsd_db 6.56 not ≤ 2.73 (spread), lsd_db 6.56 not ≤ 5.40 (floor), env_act_p95_max_db 10.73 not ≤ 8.86 (spread)
+verify t2: Last_Ninja_2 #5 (vsid): known failure (87-90): env_act_max_db 1.98 not ≤ 1.53 (spread), env_act_p95_max_db 9.28 not ≤ 3.73 (spread)
+verify t2: Last_Ninja_2 #6 (vsid): snr 17.85 dB, lsd 1.50 dB: ok
+verify t2: Last_Ninja_2 #7 (vsid): known failure (87-90): lsd_db 2.97 not ≤ 2.79 (spread)
+verify t2: Last_Ninja_2 #8 (vsid): snr 19.17 dB, lsd 2.59 dB: ok
+verify t2: Last_Ninja_2 #9 (vsid): known failure (87-90): env_act_p95_max_db 6.70 not ≤ 4.14 (spread)
+verify t2: Last_Ninja_2 #10 (vsid): known failure (87-90): lsd_db 2.97 not ≤ 2.85 (spread)
+verify t2: Last_Ninja_2 #11 (vsid): known failure (87-90): lsd_db 2.74 not ≤ 2.72 (spread)
+verify t2: Last_Ninja_2 #12 (vsid): known failure (87-90): lsd_db 2.69 not ≤ 2.41 (spread)
+verify t2: Last_Ninja_2 #13 (vsid): known failure (87-90): env_act_max_db 2.35 not ≤ 1.57 (spread), env_act_p95_max_db 10.09 not ≤ 3.57 (spread)
+verify t2: Last_Ninja_3 #1 (reSIDfp): known failure (87-90): snr_db 8.09 not ≥ 9.31 (spread), lsd_db 4.11 not ≤ 2.57 (spread), env_act_max_db 3.09 not ≤ 2.25 (spread)
+verify t2: Last_Ninja_3 #2 (reSIDfp): snr_db 1.45 not ≥ 1.50 (floor), lsd_db 9.43 not ≤ 5.42 (spread), lsd_db 9.43 not ≤ 5.40 (floor), env_act_max_db 6.88 not ≤ 5.09 (spread), env_act_max_db 6.88 not ≤ 5.00 (floor)
+verify t2: Last_Ninja_3 #3 (vsid): known failure (87-90): lsd_db 5.25 not ≤ 2.89 (spread), env_act_max_db 2.40 not ≤ 1.49 (spread), env_act_p95_max_db 3.70 not ≤ 3.00 (spread)
+verify t2: Last_Ninja_3 #4 (vsid): known failure (87-90): lsd_db 3.04 not ≤ 2.49 (spread), env_act_max_db 2.15 not ≤ 1.20 (spread), env_act_p95_max_db 3.42 not ≤ 2.36 (spread)
+verify t2: Last_Ninja_3 #5 (vsid): known failure (87-90): snr_db 7.87 not ≥ 11.40 (spread), lsd_db 3.97 not ≤ 2.72 (spread), env_act_max_db 1.54 not ≤ 1.45 (spread), env_act_p95_max_db 3.07 not ≤ 2.94 (spread)
+verify t2: Last_Ninja_3 #6 (vsid): known failure (87-90): lsd_db 3.80 not ≤ 2.80 (spread), env_act_max_db 2.56 not ≤ 1.46 (spread), env_act_p95_max_db 6.05 not ≤ 3.71 (spread)
+verify t2: Last_Ninja_3 #7 (vsid): known failure (87-90): env_act_max_db 2.61 not ≤ 1.70 (spread), env_act_p95_max_db 6.32 not ≤ 3.95 (spread)
+verify t2: Last_Ninja_3 #8 (vsid): known failure (87-90): snr_db 10.19 not ≥ 12.82 (spread), lsd_db 4.33 not ≤ 2.68 (spread), env_act_max_db 2.80 not ≤ 1.27 (spread), env_act_p95_max_db 4.59 not ≤ 2.71 (spread)
+verify t2: Last_Ninja_3 #9 (vsid): known failure (87-90): snr_db 11.16 not ≥ 12.32 (spread), lsd_db 3.05 not ≤ 2.36 (spread), env_act_max_db 2.12 not ≤ 1.48 (spread), env_act_p95_max_db 6.68 not ≤ 3.77 (spread)
+verify t2: Last_Ninja_3 #10 (vsid): known failure (87-90): lsd_db 2.99 not ≤ 2.56 (spread), env_act_max_db 3.06 not ≤ 1.40 (spread), env_act_p95_max_db 7.05 not ≤ 3.24 (spread)
+verify t2: Miami_Vice #1 (vsid): known failure (87-90): snr_db 6.50 not ≥ 10.44 (spread), lsd_db 5.05 not ≤ 3.09 (spread), env_act_max_db 3.44 not ≤ 1.59 (spread), env_act_p95_max_db 16.35 not ≤ 3.78 (spread), env_act_p95_max_db 16.35 not ≤ 14.50 (floor)
+verify t2: Miami_Vice #2 (reSIDfp): known failure (87-90): lsd_db 3.47 not ≤ 2.29 (spread)
+verify t2: Ocean_Loader_1 #1 (reSIDfp): passes; remove it from the known failures (102)
+verify t2: Ocean_Loader_2 #1 (reSIDfp): passes; remove it from the known failures (102)
+verify t2: Platoon #1 (vsid): snr 13.76 dB, lsd 2.42 dB: ok
+verify t2: Platoon #2 (vsid): known failure (87-90): lsd_db 2.62 not ≤ 2.58 (spread)
+verify t2: Platoon #3 (vsid): known failure (87-90): env_act_p95_max_db 4.21 not ≤ 3.70 (spread)
+verify t2: Platoon #4 (vsid): snr 15.91 dB, lsd 2.25 dB: ok
+verify t2: Platoon #5 (vsid): known failure (87-90): lsd_db 2.51 not ≤ 2.30 (spread), env_act_p95_max_db 3.37 not ≤ 3.10 (spread)
+verify t2: Platoon #6 (vsid): known failure (87-90): lsd_db 2.77 not ≤ 2.47 (spread), env_act_p95_max_db 4.74 not ≤ 2.58 (spread)
+verify t2: Platoon #7 (vsid): snr 15.39 dB, lsd 2.69 dB: ok
+verify t2: Platoon #8 (vsid): snr 17.07 dB, lsd 2.45 dB: ok
+verify t2: Platoon #9 (vsid): known failure (87-90): env_act_p95_max_db 4.44 not ≤ 4.26 (spread)
+verify t2: Rambo_First_Blood_Part_II #1 (vsid): known failure (87-90): lsd_db 2.38 not ≤ 2.32 (spread), env_act_p95_max_db 3.68 not ≤ 2.93 (spread)
+verify t2: Rambo_First_Blood_Part_II #2 (vsid): snr 20.84 dB, lsd 2.13 dB: ok
+verify t2: Rambo_First_Blood_Part_II #4 (reSIDfp): known failure (87-90): snr_db 18.87 not ≥ 19.97 (spread), lsd_db 2.91 not ≤ 2.47 (spread)
+verify t2: Rambo_First_Blood_Part_II #6 (reSIDfp): known failure (87-90): lsd_db 2.74 not ≤ 2.53 (spread)
+verify t2: Rambo_First_Blood_Part_II #7 (vsid): snr 15.16 dB, lsd 2.19 dB: ok
+verify t2: Rambo_First_Blood_Part_II #8 (vsid): known failure (87-90): env_act_p95_max_db 3.02 not ≤ 2.98 (spread)
+verify t2: Rambo_First_Blood_Part_II #9 (reSIDfp): known failure (87-90): snr_db 14.80 not ≥ 18.10 (spread), lsd_db 2.85 not ≤ 2.48 (spread)
+verify t2: Rambo_First_Blood_Part_II #10 (vsid): snr 16.70 dB, lsd 1.91 dB: ok
+verify t2: Rambo_First_Blood_Part_II #20 (reSIDfp): known failure (87-90): lsd_db 2.87 not ≤ 2.60 (spread)
+verify t2: Rambo_First_Blood_Part_II #21 (reSIDfp): known failure (87-90): snr_db 13.42 not ≥ 16.78 (spread), lsd_db 3.39 not ≤ 2.09 (spread), env_act_p95_max_db 2.90 not ≤ 2.80 (spread)
+verify t2: Rambo_First_Blood_Part_II #22 (reSIDfp): snr 9.97 dB, lsd 2.19 dB: ok
+verify t2: Sanxion #1 (vsid): known failure (87-90): snr_db 9.44 not ≥ 9.87 (spread), lsd_db 3.64 not ≤ 2.97 (spread), env_act_max_db 2.34 not ≤ 1.92 (spread)
+verify t2: Sanxion #2 (vsid): known failure (87-90): snr_db 5.64 not ≥ 12.99 (spread), lsd_db 3.95 not ≤ 2.75 (spread), env_act_max_db 1.69 not ≤ 1.56 (spread), env_act_p95_max_db 5.24 not ≤ 4.67 (spread)
+verify t2: Supremacy #1 (reSIDfp): known failure (87-90): lsd_db 3.08 not ≤ 2.49 (spread)
+verify t2: Supremacy #2 (reSIDfp): known failure (87-90): lsd_db 3.26 not ≤ 2.32 (spread)
+verify t2: Supremacy #3 (vsid): passes; remove it from the known failures (102)
+verify t2: Warhawk #1 (vsid): known failure (87-90): lsd_db 2.86 not ≤ 2.72 (spread)
+verify t2: Warhawk #2 (vsid): env_act_p95_max_db 2.68 not ≤ 2.67 (spread)
+verify t2: Warhawk #3 (reSIDfp): known failure (87-90): snr_db 19.61 not ≥ 19.84 (spread), lsd_db 3.54 not ≤ 2.71 (spread)
+verify t2: Warhawk #8 (reSIDfp): known failure (87-90): lsd_db 3.92 not ≤ 3.55 (spread)
+verify t2: Warhawk #9 (vsid): snr 16.06 dB, lsd 1.53 dB: ok
+verify t2: Warhawk #11 (vsid): known failure (87-90): snr_db 8.67 not ≥ 9.71 (spread), lsd_db 3.00 not ≤ 2.59 (spread), env_act_max_db 4.33 not ≤ 2.77 (spread), env_act_p95_max_db 35.91 not ≤ 11.03 (spread), env_act_p95_max_db 35.91 not ≤ 14.50 (floor)
+verify t2: Wizball #1 (vsid): known failure (87-90): snr_db 9.11 not ≥ 11.73 (spread), lsd_db 7.47 not ≤ 2.35 (spread), lsd_db 7.47 not ≤ 5.40 (floor)
+verify t2: Wizball #2 (vsid): known failure (87-90): snr_db 3.54 not ≥ 10.75 (spread), lsd_db 8.79 not ≤ 3.72 (spread), lsd_db 8.79 not ≤ 5.40 (floor), env_act_max_db 3.28 not ≤ 1.76 (spread), env_act_p95_max_db 20.81 not ≤ 4.68 (spread), env_act_p95_max_db 20.81 not ≤ 14.50 (floor)
+verify t2: Wizball #4 (reSIDfp): known failure (87-90): snr_db 4.32 not ≥ 17.61 (spread), lsd_db 6.02 not ≤ 2.91 (spread), lsd_db 6.02 not ≤ 5.40 (floor), env_act_max_db 3.68 not ≤ 1.35 (spread), env_act_p95_max_db 3.89 not ≤ 2.64 (spread)
+verify t2: Wizball #5 (vsid): known failure (87-90): snr_db 7.59 not ≥ 12.18 (spread), lsd_db 6.76 not ≤ 2.53 (spread), lsd_db 6.76 not ≤ 5.40 (floor), env_act_p95_max_db 5.70 not ≤ 2.75 (spread)
+verify t2: Wizball #6 (vsid): known failure (87-90): snr_db 1.67 not ≥ 5.61 (spread), lsd_db 7.50 not ≤ 3.18 (spread), lsd_db 7.50 not ≤ 5.40 (floor), env_act_max_db 5.07 not ≤ 3.39 (spread), env_act_max_db 5.07 not ≤ 5.00 (floor), env_act_p95_max_db 16.55 not ≤ 12.35 (spread), env_act_p95_max_db 16.55 not ≤ 14.50 (floor)
+verify t2: Wizball #7 (vsid): known failure (87-90): snr_db 10.38 not ≥ 14.26 (spread), lsd_db 5.47 not ≤ 2.67 (spread), lsd_db 5.47 not ≤ 5.40 (floor), env_act_max_db 1.98 not ≤ 1.37 (spread), env_act_p95_max_db 3.77 not ≤ 3.53 (spread)
+verify t2: Wizball #8 (vsid): known failure (87-90): snr_db 7.22 not ≥ 13.09 (spread), lsd_db 4.36 not ≤ 2.74 (spread), env_act_max_db 1.96 not ≤ 1.32 (spread), env_act_p95_max_db 2.64 not ≤ 2.18 (spread)
+verify t2: Wizball #9 (vsid): known failure (87-90): snr_db 1.19 not ≥ 4.71 (spread), snr_db 1.19 not ≥ 1.50 (floor), lsd_db 7.51 not ≤ 3.05 (spread), lsd_db 7.51 not ≤ 5.40 (floor), env_act_max_db 3.68 not ≤ 2.96 (spread), env_act_p95_max_db 12.13 not ≤ 10.92 (spread)
+verify t2: median snr_db 13.52: ok
+verify t2: known failure (87-90): median lsd_db 3.02 not ≤ 2.75
+EXIT 1

@@ -1,0 +1,7 @@
+fit dac_dc: 41.021 snr_db (target 40, met) in 2585s
+fit combined: inf snr_db (target 40, met) in 747ms
+fit filter: 0.914 log_psd_db (target 0.6, missed) in 6040s
+fit dac_dc: 41.356 snr_db (target 40, met) in 1609s
+fit distortion: 17.047 snr_db (target 40, missed) in 2476s
+fit: comparison high-pass 1.231 Hz
+EXIT 0

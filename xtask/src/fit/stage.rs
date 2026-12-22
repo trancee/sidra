@@ -407,7 +407,8 @@ impl Fit<'_> {
             let mut t = base;
             let d = die(&mut t);
             let vcr = &mut d.vcr.value;
-            vcr.vt = x[0];
+            // PROTOTYPE (issue 108): vt held at main's fitted value.
+            vcr.vt = 0.7643094866384799;
             vcr.kp = positive(x[1]);
             vcr.n = positive(x[2]);
             let centre = d.mixer.value[MIXER_REFERENCE].centre;
