@@ -27,3 +27,13 @@ To settle in grilling. Draft:
 - The shipped filter loss is not degraded by later stages (for example, the chain alternates `Filter` and `DacDc` until the shipped losses settle, or fits them jointly).
 - Red-then-green tests at the agreed seam (likely `fit_chain` plus the render/registry contract).
 - Refit and T2 on main: report the shipped losses, with no tier regressing against main. Issues 108, 106 and 103 are then re-evaluated on the corrected chain.
+
+## Grilling round 1
+
+- **Q1 (yes):** at the end of the chain, re-score every stage on the shipped parameters. The header, the met/missed verdicts, the Fitted/Placeholder labels and `--check` all use those shipped losses, so a stage can flip to missed.
+- **Q2 (diagnose):** before choosing a remedy, run one diagnostic fit on main. It logs the filter loss after every chain stage and tries variants of the second `DacDc` on the post-`Filter` candidate:
+  - (a) as is;
+  - (b) voice DC and output gain only, with the amps held;
+  - (c) skipped.
+- **Q3 (yes):** base the work on main; 108, 106 and 103 are re-evaluated afterwards.
+- **Q4 (yes):** the seam for Q1 is a public `shipped_losses(candidate, references) -> [f64; 4]`, used by `run` and `--check`. It is tested red-then-green with small synthetic references.
