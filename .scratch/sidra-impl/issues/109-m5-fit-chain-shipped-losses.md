@@ -1,7 +1,7 @@
 # M5: fit chain reports and ships what it scored
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: none
