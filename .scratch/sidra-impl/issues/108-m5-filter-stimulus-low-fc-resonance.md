@@ -92,3 +92,7 @@ On `proto/106-with-103` (`prototype/108-low-fc/ratio-*.txt`), the filter sweep's
 | res 10 | 1.608 < 1.829 (combo ahead) | 1.493 > 1.197 (main ahead) |
 
 At 40 ms, main's fit scores lower on most low-FC LP and BP settings under both the current loss and the 1/f, 8192-cycle loss. The 1/f values settle to about 1–3 dB.
+
+## Decision after result 3
+
+Refit on `proto/106-with-103` with the 40 ms low-FC settings and the current loss: the smallest change, and the 0.6 dB target keeps its meaning. T2 and Last_Ninja_3 #2 judge the result. The 1/f-weighted 8192-cycle loss is tried only if T2 still fails.
