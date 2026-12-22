@@ -178,6 +178,64 @@ pub fn fit_chain(
     Ok(())
 }
 
+/// PROTOTYPE (issue 109 diagnostic): the chain up to `Filter`, then the second `DacDc` as
+/// (a) is, (b) voice DC, high-pass and output gain only with the levels held, (c) skipped;
+/// logs every stage's loss and the filter and dac_dc scores of each variant.
+pub fn diagnose_chain(references: &[Reference], cancel: &AtomicBool) -> Result<(), Cancelled> {
+    let pick = |groups: &[Group]| -> Vec<&Reference> {
+        references.iter().filter(|r| groups.contains(&r.stimulus.group)).collect()
+    };
+    let (dac, filter) = (pick(&[Group::Dac, Group::Dc]), pick(&[Group::Filter]));
+    let dac_fit = Fit { references: &dac, cancel };
+    let filter_fit = Fit { references: &filter, cancel };
+    let report = |name: &str, c: &Candidate| -> Result<(), Cancelled> {
+        let (snr, _) = dac_fit.snr(c)?;
+        let psd = filter_fit.psd(c)?;
+        let die = match &c.params.filter { Filter::Die(d) => *d, Filter::Linear(_) => unreachable!() };
+        println!(
+            "diag {name}: dac_dc {snr:.3} snr_db, filter {psd:.3} log_psd_db | voice_dc {:#05X} zero {:.4} range {:.4} mixer {:?} vol {:?} ext_in {:.4} hp {:.4}",
+            c.params.voice_dc.value,
+            c.params.voice_volts.value.zero,
+            c.params.voice_volts.value.range,
+            die.mixer.value[MIXER_REFERENCE],
+            die.vol_amp.value,
+            die.ext_in.value,
+            c.comparison_highpass
+        );
+        Ok(())
+    };
+    let mut c = Candidate::initial(Model::Mos6581);
+    for stage in [Stage::DacDc, Stage::Combined, Stage::Filter] {
+        let started = std::time::Instant::now();
+        let loss = fit_stage(stage, &mut c, references, cancel)?;
+        println!("diag stage {}: {loss:.3} in {:.0?}", stage.key(), started.elapsed());
+        report(stage.key(), &c)?;
+    }
+    let after_filter = c;
+    report("(c) skipped", &after_filter)?;
+    let mut b = after_filter;
+    let mut scan = (0, 0xFFF, 0x80);
+    for _ in 0..ROUNDS {
+        dac_fit.highpass(&mut b)?;
+        let code = dac_fit.voice_dc(&b, scan)?;
+        let held = code == b.params.voice_dc.value;
+        b.params.voice_dc.value = code;
+        if held {
+            break;
+        }
+        scan = (code.saturating_sub(0x40), (code + 0x40).min(0xFFF), 8);
+    }
+    dac_fit.highpass(&mut b)?;
+    b.output_gain = dac_fit.snr(&b)?.1;
+    report("(b) voice DC only", &b)?;
+    let mut a = after_filter;
+    let started = std::time::Instant::now();
+    let loss = fit_stage(Stage::DacDc, &mut a, references, cancel)?;
+    println!("diag stage dac_dc (2nd): {loss:.3} in {:.0?}", started.elapsed());
+    report("(a) as is", &a)?;
+    Ok(())
+}
+
 struct Fit<'a> {
     references: &'a [&'a Reference],
     cancel: &'a AtomicBool,

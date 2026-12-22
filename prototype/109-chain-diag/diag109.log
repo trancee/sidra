@@ -1,0 +1,11 @@
+diag stage dac_dc: 40.685 in 1137s
+diag dac_dc: dac_dc 40.685 snr_db, filter 22.124 log_psd_db | voice_dc 0x5D1 zero 7.8952 range 1.5000 mixer Amp { centre: 6.842248628962432, gain: 17.613333785025144, swing: 5.157751371037568, tail: 0.0 } vol Amp { centre: 6.363229366262111, gain: 8.074349406618477, swing: 5.636770633737889, tail: 0.0 } ext_in 6.1922 hp 1.2357
+diag stage combined: inf in 747ms
+diag combined: dac_dc 40.685 snr_db, filter 22.124 log_psd_db | voice_dc 0x5D1 zero 7.8952 range 1.5000 mixer Amp { centre: 6.842248628962432, gain: 17.613333785025144, swing: 5.157751371037568, tail: 0.0 } vol Amp { centre: 6.363229366262111, gain: 8.074349406618477, swing: 5.636770633737889, tail: 0.0 } ext_in 6.1922 hp 1.2357
+diag stage filter: 0.902 in 2699s
+diag filter: dac_dc 28.031 snr_db, filter 0.902 log_psd_db | voice_dc 0x5D1 zero 7.8952 range 3.5326 mixer Amp { centre: 6.842248628962432, gain: 17.613333785025144, swing: 5.157751371037568, tail: 0.0 } vol Amp { centre: 6.363229366262111, gain: 8.074349406618477, swing: 5.636770633737889, tail: 0.0 } ext_in 6.1922 hp 1.2357
+diag (c) skipped: dac_dc 28.031 snr_db, filter 0.902 log_psd_db | voice_dc 0x5D1 zero 7.8952 range 3.5326 mixer Amp { centre: 6.842248628962432, gain: 17.613333785025144, swing: 5.157751371037568, tail: 0.0 } vol Amp { centre: 6.363229366262111, gain: 8.074349406618477, swing: 5.636770633737889, tail: 0.0 } ext_in 6.1922 hp 1.2357
+diag (b) voice DC only: dac_dc 30.237 snr_db, filter 0.992 log_psd_db | voice_dc 0x15F zero 7.8952 range 3.5326 mixer Amp { centre: 6.842248628962432, gain: 17.613333785025144, swing: 5.157751371037568, tail: 0.0 } vol Amp { centre: 6.363229366262111, gain: 8.074349406618477, swing: 5.636770633737889, tail: 0.0 } ext_in 6.1922 hp 1.2357
+diag stage dac_dc (2nd): 41.283 in 875s
+diag (a) as is: dac_dc 41.283 snr_db, filter 1.537 log_psd_db | voice_dc 0x5EC zero 7.8996 range 3.5326 mixer Amp { centre: 6.551549915383092, gain: 2.142044343292421, swing: 5.448450084616908, tail: 0.0 } vol Amp { centre: 7.083361947760386, gain: 7.851620526475413, swing: 4.916638052239614, tail: 0.0 } ext_in 5.9861 hp 1.2305
+EXIT 0
