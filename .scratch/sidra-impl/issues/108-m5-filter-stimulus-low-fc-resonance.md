@@ -56,3 +56,20 @@ Prototype on `proto/106-with-103` (`xtask/tests/proto108.rs`, outputs in `protot
 - Q6 yes: the seam is a `log_psd_db` test in `xtask/tests/fit_loss.rs`. A third-octave shift of a 1.5 kHz resonance must cost more than a 3 dB shelf above 10 kHz.
 - Q7 yes: `log_psd_db` changes in place, since the filter stage is its only consumer.
 - Q8 yes: develop and refit on `proto/106-with-103`. If it passes, one feature branch from main ships 103, 106, 108 and the refit together.
+
+## Result 2: the proposed loss on the probe
+
+The probe (`proto/106-with-103`, `prototype/108-low-fc/*-proposed-*.txt`) evaluates the 1/f-weighted loss per setting on both fits. The settings below are those where exactly one fit's peak is more than 0.15 octave off. ✓ means the loss scores the correct-peak fit lower.
+
+| setting | wrong fit | current (2048, linear) | 1/f, 8192 | 1/f, 4096 (3 averaged) |
+|---|---|---|---|---|
+| LP 15 FC 384 | combo +0.24 oct | ✗ 1.60 < 1.78 | ✓ 4.69 > 4.43 | ✗ 1.88 < 2.32 |
+| LP 15 FC 640 | main −0.63 | ✓ | ✓ | ✓ |
+| LP 15 FC 768 | main −0.61 | ✓ | ✓ | ✗ (0.997 < 1.043) |
+| LP 10 FC 384 | combo +1.26 | ✗ 1.61 < 1.83 | ✓ 4.17 > 3.60 | ✓ |
+| BP 10 FC 640 | combo +0.80 | ✓ | ✗ 2.27 < 2.63 | ✓ |
+
+- The agreed 8192 variant ranks the Last_Ninja_3 case correctly and scores 4/5, against 3/5 for the current loss.
+- But each 10 ms setting yields only one 8192-cycle segment. Its periodogram is unaveraged, so per-bin differences spike by ±20 dB, and the per-setting values rise to about 2–6 dB (against about 1–2 today).
+- The test drafted in round 2 (a third-octave shift of a synthetic 1.5 kHz resonance against a 3 dB shelf above 10 kHz) already passes on the current loss (1.62 against 0.82): shifting a synthetic LP also moves its whole slope. It doesn't isolate the defect and was dropped.
+- The peak estimates come from 10 ms of noise and are rough. Five settings are a small sample.
