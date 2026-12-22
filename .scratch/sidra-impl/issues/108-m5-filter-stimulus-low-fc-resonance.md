@@ -168,3 +168,13 @@ Findings:
 - The oracle settings agree: `scripts/fit-oracle/fit-oracle.cpp` and `render.sh` both use curve and range 0.5 with averaged combined waveforms. That rules out a configuration mismatch.
 
 Hypothesis: the fit's per-stage losses are reported on intermediate candidates, and later stages undo the filter fit. Improving the filter objective (results 1–5) can't help until the chain's final parameters are what gets scored and shipped.
+
+## Result 7: confirmation with the fit's own scorer
+
+Prototype `score_filter` in `xtask/src/fit/stage.rs` and test `proto108_shipped_filter_loss` (commit e5f5842 on `proto/106-with-103`). The test builds a `Candidate` from `Params::of` (the shipped result-5 parameters) with the header's comparison high-pass, then scores it with the filter stage's own `psd` over the PAL and NTSC filter references, with no fitting.
+
+- Shipped: **2.592** log_psd_db; the header reports 0.914. This matches the probe's 2.606, so the gap is not a probe artefact.
+- No stage after `Filter` writes the filter stage's parameters (VCR, FC DAC and volts, voice and resonance resistors, leaks, filter amp gain and swing). The gap therefore comes from what the second `DacDc` and `Distortion` change: the mixer, the volume amp, the voice levels, the voice DC and EXT IN, plus the filter amp's centre, which is tied to the mixer's reference curve.
+- Second finding: `Distortion` missed its target (17.05), but its changes to the mixer, the volume amp, EXT IN and the voice levels still ship. `render` records them from the final candidate under the `fit:dac_dc` label (Fitted), so only the mode resistor falls back to its pre-fit value. A missed stage's values reach runtime under a met stage's label, which contradicts `fitted_or`'s contract ("a missed stage's best guess never displaces a documented or placeholder value").
+
+Verdict: **confirmed.** The header's per-stage losses are not the shipped parameters' losses, and the later stages degrade the filter fit, in result 5 from 0.914 to 2.59. Results 1–5 optimised a filter objective whose winner never shipped intact.
