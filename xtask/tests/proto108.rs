@@ -8,7 +8,7 @@ use rustfft::{FftPlanner, num_complex::Complex};
 use sidra_sid::registry::{Board, Params};
 use sidra_sid::{BoardKind, Model};
 use xtask::fit::loss::log_psd_db;
-use xtask::fit::{CACHE_DIR, Group, PAL, capture, harness, simulate, stimuli};
+use xtask::fit::{CACHE_DIR, Group, PAL, Segment, Stimulus, capture, harness, simulate, stimuli};
 
 const TRANSIENT: usize = 1024;
 const PAD: usize = 1 << 16;
@@ -139,4 +139,124 @@ fn proto108_low_fc_lp_peak() {
             }
         }
     }
+}
+
+/// Amplitude of `x` at `f` Hz (Hann-windowed single-bin DFT).
+fn amplitude(x: &[f64], f: f64) -> f64 {
+    let n = x.len();
+    let w = 2.0 * std::f64::consts::PI * f / f64::from(PAL);
+    let (mut re, mut im) = (0.0, 0.0);
+    for (i, v) in x.iter().enumerate() {
+        let h = 0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos();
+        re += v * h * (w * i as f64).cos();
+        im -= v * h * (w * i as f64).sin();
+    }
+    (re * re + im * im).sqrt()
+}
+
+/// PROTOTYPE (issue 108, tone probe): a 110 Hz sawtooth through the LP at low FC; the filter's
+/// response per harmonic (filtered over unfiltered, dB), oracle against this build's fitted.rs.
+/// Also the current filter stimulus's noise loss, for ranking parameter sets on both.
+#[test]
+#[ignore]
+fn proto108_tone() {
+    use xtask::fit::Command::{Clock, Write};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let harness = harness(root).unwrap();
+    let cache = root.join(CACHE_DIR);
+    let mut board = *Board::of(BoardKind::for_model(Model::Mos6581));
+    board.highpass.value = std::env::var("HP").map_or(16.0, |s| s.parse().unwrap());
+    let params = Params::of(Model::Mos6581);
+
+    // Noise loss on the current filter stimulus.
+    let noise = stimuli(Model::Mos6581, PAL)
+        .into_iter()
+        .find(|s| s.group == Group::Filter)
+        .unwrap();
+    let captured = capture(&harness, &noise, &cache).unwrap();
+    let reference: Vec<f64> = captured.output.iter().map(|&v| f64::from(v)).collect();
+    let run = simulate(params, &board, &noise);
+    let blocks: Vec<_> = noise
+        .segments()
+        .iter()
+        .skip(1)
+        .filter(|s| s.len > TRANSIENT)
+        .map(|s| {
+            let range = s.start + TRANSIENT..s.start + s.len;
+            (&reference[range.clone()], &run.output[range])
+        })
+        .collect();
+    println!("noise loss (filter stimulus): {:.3}", log_psd_db(&blocks));
+    for (name, r) in [("sweep", 0..816), ("dc-sink", 816..912), ("sustain8", 912..1020), ("sustain4", 1020..1128)] {
+        println!("  {name}: {:.3} ({} blocks)", log_psd_db(&blocks[r.start.min(blocks.len())..r.end.min(blocks.len())]), blocks.len());
+    }
+
+    // Tone stimulus: saw at 110 Hz, 100 ms per setting.
+    let freq: u16 = 1873;
+    let f0 = f64::from(freq) * f64::from(PAL) / f64::from(1u32 << 24);
+    let cycles = PAL / 10;
+    let fcs = [320u16, 352, 384, 416, 448, 480, 512, 768];
+    let mut commands = vec![Clock(PAL)];
+    let fc = |c: &mut Vec<_>, fc: u16| {
+        c.push(Write(0x15, (fc & 7) as u8));
+        c.push(Write(0x16, (fc >> 3) as u8));
+    };
+    commands.extend([Write(0x00, freq as u8), Write(0x01, (freq >> 8) as u8), Write(0x05, 0)]);
+    let mut labels = Vec::new();
+    for sustain in [0xFu8, 0x8] {
+        commands.extend([Write(0x06, sustain << 4), Write(0x04, 0x21), Write(0x18, 0x1F)]);
+        commands.extend([Write(0x17, 0x00), Clock(cycles)]);
+        labels.push((sustain, 0xFFu8, 0u16));
+        for res in [0u8, 10, 15] {
+            commands.push(Write(0x17, res << 4 | 1));
+            for &f in &fcs {
+                fc(&mut commands, f);
+                commands.push(Clock(cycles));
+                labels.push((sustain, res, f));
+            }
+        }
+    }
+    let tone = Stimulus { group: Group::Filter, model: Model::Mos6581, clock: PAL, commands };
+    let captured = capture(&harness, &tone, &cache).unwrap();
+    let reference: Vec<f64> = captured.output.iter().map(|&v| f64::from(v)).collect();
+    let run = simulate(params, &board, &tone);
+    let segments: Vec<_> = tone.segments().into_iter().skip(1).collect();
+    let harmonics: Vec<f64> = (1..).map(|k| k as f64 * f0).take_while(|&f| f < 8000.0).collect();
+    let skip = 20_000;
+    let response = |x: &[f64], s: &Segment| -> Vec<f64> {
+        let x = &x[s.start + skip..s.start + s.len];
+        harmonics.iter().map(|&f| 20.0 * (amplitude(x, f) + 1e-9).log10()).collect()
+    };
+    let mut total = (0.0, 0usize);
+    println!("sus res  fc | oracle_pk sidra_pk  Hz | offset_db rms_db");
+    for (i, s) in segments.iter().enumerate() {
+        let (sustain, res, f) = labels[i];
+        if res == 0xFF {
+            continue;
+        }
+        let base = segments[labels.iter().position(|l| l.0 == sustain && l.1 == 0xFF).unwrap()];
+        let (r0, m0) = (response(&reference, &base), response(&run.output, &base));
+        let (r, m) = (response(&reference, s), response(&run.output, s));
+        let hr: Vec<f64> = r.iter().zip(&r0).map(|(a, b)| a - b).collect();
+        let hm: Vec<f64> = m.iter().zip(&m0).map(|(a, b)| a - b).collect();
+        let pk = |h: &[f64]| {
+            let k = (0..h.len()).max_by(|&i, &j| h[i].total_cmp(&h[j])).unwrap();
+            harmonics[k]
+        };
+        let d: Vec<f64> = hm.iter().zip(&hr).map(|(a, b)| a - b).collect();
+        let offset = d.iter().sum::<f64>() / d.len() as f64;
+        let rms = (d.iter().map(|d| (d - offset).powi(2)).sum::<f64>() / d.len() as f64).sqrt();
+        total = (total.0 + rms, total.1 + 1);
+        if res == 15 && (f == 384 || f == 448) {
+            let row: Vec<String> = hr.iter().zip(&hm).zip(&harmonics).step_by(2).take(30).map(|((r, m), h)| format!("{h:.0}:{r:+.0}/{m:+.0}")).collect();
+            println!("  H oracle/sidra: {}", row.join(" "));
+        }
+        println!(
+            "{sustain:>3x} {res:>3} {f:>4} | {:>8.0} {:>8.0} {:>+5.0} | {offset:>+6.2} {rms:.2}",
+            pk(&hr),
+            pk(&hm),
+            pk(&hm) - pk(&hr)
+        );
+    }
+    println!("tone loss (mean rms_db): {:.3}", total.0 / total.1 as f64);
 }
