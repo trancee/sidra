@@ -5,7 +5,8 @@ optionally reSIDfp vs VICE vsid reSID (mix only). Per-voice stems cover every vo
 
 Pipeline per subtune: DC-block (20 Hz 1st-order HP) -> cross-correlation lag (+-250 ms) on the mix in 1 s
 windows, robust (exhaustive RANSAC + inlier LS) linear fit lag(t) = lag0 + drift*t (sidplayfp 2.16 reSIDfp emits ~219 ppm
-more samples per emulated second than reSID) -> cubic-spline time-warp of the test signal onto the
+more samples per emulated second than reSID; a drift over 50 ppm off the engine pair's corpus median is refit within
+that band, issue 107) -> cubic-spline time-warp of the test signal onto the
 reference -> least-squares gain -> SNR, STFT log-spectral distance, per-voice envelope error.
 Run with .tools/venv/bin/python; reads .cache/t2/render and .cache/t2/corpus.csv, writes .cache/t2/metrics.csv,
 with --baseline the committed scripts/t2-calibrate/spread-{6581,8580,multisid}.csv, and with --out DIR the same
@@ -32,6 +33,9 @@ ENV_WIN = FS // 100
 ENV_FLOOR_DB, ENV_GATE_DB = -60.0, -50.0
 ENV_MIN_FRAMES = 50  # env_act_*: ignore voices above the gate for < 0.5 s (idle voices, power-on click)
 ACTIVE_RMS = 10 ** (ENV_GATE_DB / 20)  # windows quieter than this are ignored for alignment
+# A confident drift further than this from its engine pair's prior is refit within it (issue 107): the
+# corpus's drifts lie within 25 ppm of their prior, the wrong-slope fits 250+ ppm away.
+DRIFT_BAND = 50e-6
 
 
 def load(path):
@@ -51,12 +55,30 @@ def window_lag(ref, test, start, n):
     return k - MAX_LAG, c[k] / np.sqrt(np.dot(x, x) * np.dot(y, y))
 
 
-def fit_warp(ref, test, prior=None):
+def fit_line(m, k, prior=None, band=None):
+    """Inlier mask of the line through the window lags `k` at times `m` (samples) that the most lags lie
+    within 2 samples of: exhaustive RANSAC over all point pairs. With a `band`, only slopes within
+    `prior` ± `band` compete (issue 107)."""
+    best = np.zeros(len(m), dtype=bool)
+    for i in range(len(m)):
+        for j in range(i + 1, len(m)):
+            d = (k[j] - k[i]) / (m[j] - m[i])
+            if band is not None and prior is not None and abs(d - prior) > band:
+                continue
+            inl = np.abs(k - (k[i] + d * (m - m[i]))) <= 2
+            if inl.sum() > best.sum():
+                best = inl
+    return best
+
+
+def fit_warp(ref, test, prior=None, band=None):
     """Returns (lag0, drift, confident) with lag(m) = lag0 + drift * m in samples.
 
     1 s non-silent windows every 1 s; RANSAC over all window pairs (inliers within 2 samples), then a
     least-squares refit on the inliers. Rejects correlation peaks at multiples of a musical period.
-    Short tunes without enough evidence use the corpus-wide drift `prior` of the same engine pair.
+    Short tunes without enough evidence use the corpus-wide drift `prior` of the same engine pair. With a
+    `band`, a confident drift outside `prior` ± `band` is refit with only in-band slopes competing; fits
+    without enough evidence are unaffected (issue 107).
     """
     pts = []
     for start in range(0, min(len(ref), len(test)) - FS, FS):
@@ -74,14 +96,11 @@ def fit_warp(ref, test, prior=None):
     if len(pts) < 3:
         return fallback()
     m, k = np.array(pts, dtype=float).T
-    best = None
-    for i in range(len(m)):
-        for j in range(i + 1, len(m)):
-            d = (k[j] - k[i]) / (m[j] - m[i])
-            inl = np.abs(k - (k[i] + d * (m - m[i]))) <= 2
-            if best is None or inl.sum() > best.sum():
-                best = inl
-    if best.sum() < 3 or np.ptp(m[best]) < 5 * FS:  # not enough evidence for a drift estimate
+    enough = lambda b: b.sum() >= 3 and np.ptp(m[b]) >= 5 * FS  # evidence for a drift estimate
+    best = fit_line(m, k)
+    if enough(best) and band is not None and prior is not None and abs(np.polyfit(m[best], k[best], 1)[0] - prior) > band:
+        best = fit_line(m, k, prior, band)
+    if not enough(best):
         pts = [p for p, b in zip(pts, best) if b]
         return fallback()
     drift, lag0 = np.polyfit(m[best], k[best], 1)
@@ -143,18 +162,25 @@ def env_err_db(ref, test, min_frames=1):
 
 
 def fit_pair(args):
-    prefix, test_engine, test_suffix = args
+    """`(prefix, engine, suffix)` -> its warp; `(prefix, engine, suffix, prior)` -> its warp within the drift band."""
+    (prefix, test_engine, test_suffix), prior = args[:3], (args[3] if len(args) > 3 else None)
     path = f"{prefix}-{test_engine}-mix{test_suffix}.wav"
     if not os.path.exists(path):
-        return args, None
-    return args, fit_warp(load(f"{prefix}-residfp-mix.wav"), load(path))
+        return args[:3], None
+    band = None if prior is None else DRIFT_BAND
+    return args[:3], fit_warp(load(f"{prefix}-residfp-mix.wav"), load(path), prior, band)
+
+
+def out_of_band(fit, prior):
+    """Whether a confident warp's drift lies outside the band around its engine pair's prior (issue 107)."""
+    return bool(fit) and fit[2] and abs(fit[1] - prior) > DRIFT_BAND
 
 
 def compare(prefix, test_engine, fit, test_suffix="", voices=0, prior=None, test_prefix=None, ref_engine="residfp"):
     test_prefix = test_prefix or prefix
     ref = load(f"{prefix}-{ref_engine}-mix.wav")
     test = load(f"{test_prefix}-{test_engine}-mix{test_suffix}.wav")
-    w = fit if fit[2] else fit_warp(ref, test, prior)
+    w = fit if fit[2] else fit_warp(ref, test, prior, DRIFT_BAND)
     r, t = align(ref, test, w)
     g = ls_gain(r, t)
     row = {"lag": round(w[0], 1), "drift_ppm": round(w[1] * 1e6, 1), "drift_fit": w[2], "gain": round(g, 4), "snr_db": round(snr_db(r, g * t), 2),
@@ -256,8 +282,10 @@ def write_csv(path, rows):
 
 
 def sidra_fit(args):
-    prefix, test_prefix = args
-    return prefix, fit_warp(load(f"{prefix}-residfp-mix.wav"), load(f"{test_prefix}-sidra-mix.wav"))
+    """`(prefix, test_prefix)` -> its warp; `(prefix, test_prefix, prior)` -> its warp within the drift band."""
+    prefix, test_prefix, prior = (*args, None)[:3]
+    band = None if prior is None else DRIFT_BAND
+    return prefix, fit_warp(load(f"{prefix}-residfp-mix.wav"), load(f"{test_prefix}-sidra-mix.wav"), prior, band)
 
 
 def sidra_row(args):
@@ -269,7 +297,7 @@ def sidra_row(args):
     row.update({"vice_lag": vice["lag"], "vice_snr_db": vice["snr_db"], "vice_lsd_db": vice["lsd_db"]})
     # vsid has no stems. Where its timing differs, sidra and reSIDfp are uncorrelated and the least-squares
     # gain collapses, so the envelopes are compared at the mixes' loudness ratio instead.
-    w = fit if fit[2] else fit_warp(load(f"{prefix}-residfp-mix.wav"), load(f"{test_prefix}-sidra-mix.wav"), prior)
+    w = fit if fit[2] else fit_warp(load(f"{prefix}-residfp-mix.wav"), load(f"{test_prefix}-sidra-mix.wav"), prior, DRIFT_BAND)
     r, t = align(load(f"{prefix}-residfp-mix.wav"), load(f"{test_prefix}-sidra-mix.wav"), w)
     env = envelopes(prefix, "sidra", test_prefix, w, r.std() / max(t.std(), 1e-12), 3 * sids)
     row.update({f"vice_{k}": env[k] for k in ("env_act_max_db", "env_act_p95_max_db")})
@@ -288,6 +316,7 @@ def sidra_main(test_dir, out):
         fits = dict(pool.map(sidra_fit, pairs))
         drifts = [f[1] for f in fits.values() if f[2]]
         prior = float(np.median(drifts)) if drifts else 0.0
+        fits.update(pool.map(sidra_fit, [(p, t, prior) for p, t in pairs if out_of_band(fits[p], prior)]))
         sids = lambda p: int(corpus[re.match(r"(.+)-\d+$", os.path.basename(p)).group(1)]["sids"])
         rows = pool.map(sidra_row, [(p, t, sids(p), fits[p], prior) for p, t in pairs])
     rows.sort(key=lambda r: (r["tune"], r["subtune"]))
@@ -311,6 +340,9 @@ def main():
             d = [f[1] for (p, e2, s2), f in fits.items() if (e2, s2) == (e, s) and f and f[2]]
             priors[e] = float(np.median(d)) if d else 0.0
         print("drift priors (ppm):", {e: round(d * 1e6, 1) for e, d in priors.items()})
+        refit = [(*k, priors[k[1]]) for k, f in fits.items() if out_of_band(f, priors[k[1]])]
+        print("refit within the drift band:", [f"{os.path.basename(k[0])} {k[1]}{k[2]}" for k in refit])
+        fits.update(pool.map(fit_pair, refit))
         info = lambda p: corpus[re.match(r"(.+)-\d+$", os.path.basename(p)).group(1)]
         rows = pool.map(subtune_row, [(p, info(p), {k: v for k, v in fits.items() if k[0] == p}, priors) for p in prefixes])
     rows.sort(key=lambda r: (r["tune"], r["subtune"]))
