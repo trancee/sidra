@@ -28,3 +28,12 @@ Make the warp reject slopes far from the engine pair's drift, so a T2 verdict re
 
 - Issue 106, result 3 (diagnosis tools on `proto/106-with-103`).
 - Spec §4.3 (T2 gates); `metrics.py` module docstring (pipeline).
+
+## Round 1 (user: all yes)
+
+- **Q1, mechanism:** two passes. Pass 1 stays as today and gives each engine pair its prior, the median of its confident drifts. Pass 2 refits only subtunes whose confident drift lies more than the band from the prior, by RANSAC restricted to slopes within prior ± band. With too few inliers it falls back to the prior drift (today's non-confident path).
+- **Q2, band:** ±50 ppm. Every committed spread row is in band, so the spread CSVs stay unchanged.
+- **Q3, scope:** one path in `fit_warp` for every engine pair, the spread baselines as well as sidra's T2.
+- **Q4, test seam:** a pure `fit_line(points, prior, band)` factored out of the RANSAC, tested with synthetic (time, lag) points. 6 points on a wrong slope and 4 on the true one: red today, green with the band. The test lives in `scripts/t2-calibrate/test_metrics.py` (unittest).
+- **Q5, CI:** none. The test runs locally with `.tools/venv/bin/python -m unittest`, documented in AGENTS.md.
+- **Q6, verification:** `cargo xtask spread check` (cached; the CSVs stay unchanged), then `verify t2` on main. Only the out-of-band subtunes may change, with no new failure.
