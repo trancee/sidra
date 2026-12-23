@@ -68,3 +68,9 @@ Prototype: branch `proto/110-attribution`, `prototype/110-attribution/` (`deltas
 - The filtered improvers are highpass (Last_Ninja #5, −1.21) or lowpass+bandpass (Last_Ninja_3 #5, −0.36).
 
 **Reading.** Every fit since 103 trades a better fit loss for a worse low-cutoff, high-resonance lowpass. The fit's filter stimulus doesn't constrain that regime, which is the gap 108 targets. The unfiltered material gets slightly better, so the voice and DC side of those fits is sound.
+
+## Grilling round 2
+
+- Q1: audit the FC, resonance and mode points the fit's filter references cover, against the corpus regime. **Yes.**
+- Q2: a ranking probe replaces the old Q3. It scores each build's shipped Params with the psd scorer on lowpass, resonance-15, low-FC reSIDfp references. If the ranking matches T2, this becomes a stimulus fix (108); if not, the old Q3 comes back. **Yes.**
+- Q3: both on `proto/110-attribution`, no new fits. **Yes.**
