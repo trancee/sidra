@@ -59,3 +59,9 @@ Findings:
 - **Q5 (alternate):** alternate `Filter` and `DacDc`, the filter seeded from its last optimum each time, until both shipped losses change by less than 0.01, capped at 3 rounds.
 - **Q6 (yes):** acceptance for the remedy: the header reports shipped losses (Q1), then refit and T2 on main. No tier regresses and the median lsd does not get worse. Missed targets stay honestly missed, and nothing is weakened.
 - **Q7 (yes):** ship Q1 first as its own PR with `fitted.rs` regenerated (the header then shows main's filter at about 1.54), then the remedy as a second PR.
+
+## Grilling round 3
+
+- **Q8 (A):** two passes on the real runtime. `cargo xtask fit` fits and writes `fitted.rs`, then spawns `cargo xtask fit --score`, compiled against the new file. It builds the candidate from `Params::of` and the board, re-scores every stage with the fit's scorers, and rewrites the header's losses and labels; if a label flips, it re-scores once more. No registry gating is duplicated in xtask.
+- **Q9 (yes):** a stage is met only if both its chain loss and its shipped loss meet the target, so verdicts only move from met to missed. The header shows both, for example "loss filter: 1.537 log_psd_db shipped (0.902 at its stage), missed".
+- **Q10 (yes):** `--check` keeps the full re-fit, comparing shipped losses. A new `fit --score --check` re-scores the committed `Params::of` against the header within 1e-6 in seconds; CI runs it.
