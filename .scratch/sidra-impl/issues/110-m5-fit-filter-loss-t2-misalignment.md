@@ -74,3 +74,38 @@ Prototype: branch `proto/110-attribution`, `prototype/110-attribution/` (`deltas
 - Q1: audit the FC, resonance and mode points the fit's filter references cover, against the corpus regime. **Yes.**
 - Q2: a ranking probe replaces the old Q3. It scores each build's shipped Params with the psd scorer on lowpass, resonance-15, low-FC reSIDfp references. If the ranking matches T2, this becomes a stimulus fix (108); if not, the old Q3 comes back. **Yes.**
 - Q3: both on `proto/110-attribution`, no new fits. **Yes.**
+
+## Result 2: coverage audit and ranking probe (round 2)
+
+Prototype on `proto/110-attribution`: `fc_hist.py`, `resonance_peaks.py`, `probe.py`, and `xtask/tests/proto_110_probe.rs` (the ignored tests `probe` and `fit_filter_split`, run per build by swapping in that build's `fitted.rs`).
+
+The builds are main, 103 (1793a2f), 106+103 (543086e), 108 result 4 (cfa6e67), 108vt (70292ad) and 109alt (16dce26). Between them only `fitted.rs` differs in `crates/`.
+
+**Corpus regime.**
+- 38 of the 39 filtered subtunes run their lowpass at resonance ≥ 12 for ≥ 90 % of the routed time; the exception is Green_Beret #1.
+- Their FC covers the whole range. Last_Ninja and Wizball sit mostly below 512; Hawkeye and Cybernoid sit mostly at 768–2047. So the regime is high-resonance lowpass, not low FC alone (this corrects result 1's reading).
+
+**Coverage.**
+- The filter references are voice-1 noise in every mode × resonance 0–15 × FC 0–2047 (step 128, 10 ms each), plus routing segments.
+- Resonance 12–15 is 25 % of the segments, and LP r12–15 only 8 %.
+- Separately, the log-PSD compares 481 Hz bins from 481 Hz up. reSIDfp's res-15 LP peak sits at 316–436 Hz for FC < 128 (`resonance_peaks.py`), so below FC 128 the metric can't see the peak.
+
+**Ranking.** The fit's own filter references, split with the existing `log_psd_db` (`fit_filter_split`):
+
+| build | all | LP r0–5 | LP r12–15 | BP r12–15 | T2 filtered-subset lsd |
+|---|---|---|---|---|---|
+| main | 1.554 | 2.006 | **1.363** | 1.042 | **2.99** |
+| 109alt | 1.013 | 1.100 | 1.739 | 1.153 | 3.80 |
+| 106+103 | 1.711 | 2.462 | 1.784 | 1.028 | 3.39 |
+| 103 | 1.256 | 1.270 | 2.234 | 1.545 | 3.56 |
+| 108 r4 | 1.501 | 1.510 | 2.532 | 1.744 | – |
+| 108vt | 2.628 | 2.805 | 3.932 | 2.637 | 4.33 |
+
+- The wider probe (LP, res 15/12/8 × 18 FCs, 100 ms each) gives the same picture. Main is best with the existing scorer (1.56 against 1.82–3.93) and with a 60 Hz-resolution log-PSD, in every band.
+- Ranked by LP r12–15, main comes first, as T2 has it. 103, 106+103 and 108vt also keep their T2 order. Only 109alt is misranked: its levels-side SNR loss (median snr 12.86) is the likely extra cost.
+
+**Reading.**
+- The metric is not the fault: restricted to the corpus regime, the existing loss ranks main best, as T2 does.
+- The fault is weighting. Every refit since 103 lowers the overall loss by gaining at low resonance (LP r0–5: 2.01 → 1.10–1.51) and pays for it at high resonance, which the corpus uses almost exclusively.
+- So 110 becomes a stimulus/weighting fix (Q2 of round 2's first branch). The old Q3 alternative-metric probe is not needed.
+- Open sub-question: the 481 Hz floor below FC 128 (Last_Ninja #2 and #9, Wizball #6 and Last_Ninja_3 #7 run there).
