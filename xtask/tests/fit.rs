@@ -4,12 +4,15 @@ fn stage(name: &str, metric: &str, target: &str) -> String {
     format!("[stage.{name}]\nmetric = \"{metric}\"\ntarget = {target}\nderivation = \"why\"\n")
 }
 
+const GUARD: &str = "[guard]\nfilter_high_res_max = 1.5\nderivation = \"why\"\n";
+
 fn valid() -> String {
     [
         stage("dac_dc", "snr_db", "40.0"),
         stage("combined", "snr_db", "41.0"),
         stage("filter", "log_psd_db", "0.6"),
         stage("distortion", "snr_db", "40.0"),
+        GUARD.to_string(),
     ]
     .concat()
 }
@@ -96,4 +99,16 @@ fn the_committed_targets_load() {
     let text = std::fs::read_to_string(&path).unwrap();
 
     fit::targets(&text).unwrap();
+}
+
+/// The shipped low-pass error at resonance 12–15 may not exceed the recorded maximum
+/// (issue 108).
+#[test]
+fn a_high_resonance_loss_above_its_maximum_fails_the_guard() {
+    let targets = fit::targets(&valid()).unwrap();
+
+    let err = targets.guard_high_res(1.6).unwrap_err();
+
+    assert!(err.contains("1.6") && err.contains("1.5"), "{err}");
+    assert_eq!(targets.guard_high_res(1.5), Ok(()));
 }

@@ -85,6 +85,33 @@ fn the_filter_sweep_covers_fc_0_and_2047_at_every_resonance_in_every_mode() {
     }
 }
 
+/// Settings under FC 256 run long enough for about four averaged 8192-cycle Welch segments,
+/// which resolve resonances under the 2048-cycle segments' first bin (issue 108).
+#[test]
+fn the_filter_sweep_holds_each_cutoff_under_256_for_40_ms() {
+    for model in MODELS {
+        for clock in [PAL, NTSC] {
+            let stimulus = group(model, clock, Group::Filter);
+            let low: Vec<_> = stimulus
+                .segments()
+                .into_iter()
+                .skip(1)
+                .filter(|s| (u16::from(s.regs[0x15] & 7) | u16::from(s.regs[0x16]) << 3) < 256)
+                .collect();
+
+            assert!(!low.is_empty(), "{model:?} {clock}");
+            for s in low {
+                assert!(
+                    s.len as u64 >= u64::from(clock) * 40 / 1000,
+                    "{model:?} {clock}: {} cycles at {:02x?}",
+                    s.len,
+                    &s.regs[0x15..]
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn the_combined_scan_reads_osc3_for_every_combined_waveform_and_noise() {
     for model in MODELS {

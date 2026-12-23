@@ -249,8 +249,14 @@ fn combined(b: &mut Builder) {
     }
 }
 
+/// Cutoffs under this hold `LOW_FC_MS`: the 2048-cycle log-PSD's first bin (≈481 Hz) lies
+/// above their resonance peaks, so the loss reads them with 8192-cycle segments (issue 108).
+pub const LOW_FC: u16 = 256;
+/// Long enough for about four averaged 8192-cycle segments past the loss's transient.
+const LOW_FC_MS: u32 = 40;
+
 /// Voice 1 noise into each filter mode across FC 0–2047 (steps of 128, plus 2047) and every
-/// resonance, 10 ms per setting; then the same with the silent voices 2 and 3 filtered too,
+/// resonance, 10 ms per setting (`LOW_FC_MS` under `LOW_FC`); then the same with the silent voices 2 and 3 filtered too,
 /// whose DC the integrators must sink (issue 100), into LP and BP at three cutoffs.
 fn filter(b: &mut Builder) {
     b.sustain(0).freq(0, 0xFFFF).w(CONTROL, NOISE | GATE);
@@ -259,7 +265,7 @@ fn filter(b: &mut Builder) {
         for res in 0..16u8 {
             b.w(RES_FILT, res << 4 | 0x01);
             for fc in (0..2048).step_by(128).chain([2047]) {
-                b.fc(fc).ms(10);
+                b.fc(fc).ms(if fc < LOW_FC { LOW_FC_MS } else { 10 });
             }
         }
     }

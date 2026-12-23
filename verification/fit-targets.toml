@@ -23,9 +23,15 @@ derivation = "OSC3 bit errors stay the optimizer loss over the ST/PS/PT/PST/nois
 [stage.filter]
 metric = "log_psd_db"
 target = 0.6
-derivation = "Welch log-PSD error of noise through LP/BP/HP over FC × resonance. Self-regression LSD ceiling of 0.6 dB (spec §4.3), a third of the 6581 spread p10 of 1.8 dB."
+derivation = "Welch log-PSD error of noise through LP/BP/HP over FC × resonance; resonance 12–15 weighs as much as 0–11 combined, and cutoffs under FC 256 use 8192-cycle segments over 40 ms (issue 108). Self-regression LSD ceiling of 0.6 dB (spec §4.3), a third of the 6581 spread p10 of 1.8 dB."
 
 [stage.distortion]
 metric = "snr_db"
 target = 40.0
 derivation = "Sample L2 on the distortion sweeps, as SNR of the residual. Same 40 dB self-regression floor as dac_dc; 6581 only, the 8580 has no distortion stage to fit."
+
+# Guard (issue 108): `fit` refuses to ship, and `fit --check`/`--score --check` fail, when the
+# shipped low-pass log-PSD error at resonance 12–15 exceeds this maximum.
+[guard]
+filter_high_res_max = 1.740
+derivation = "Main's shipped fitted.rs (before issue 108) scored 1.73999 log_psd_db on the LP resonance 12–15 references under the weighted, fine-binned filter loss of issue 108 (`cargo xtask fit --score`). Issue 110 showed T2's filtered subtunes rank builds the way this subset does, and that every refit traded it for low-resonance gains, so no fit may ship a worse one."

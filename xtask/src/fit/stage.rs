@@ -9,8 +9,8 @@ use sidra_sid::registry::{self, Amp, DieFilter, Filter, MIXER_REFERENCE, Params,
 use sidra_sid::{BoardKind, Model};
 
 use super::Segment;
-use super::loss::{log_psd_db, raw_snr_db, snr_db};
-use super::{Group, Run, Stage, Stimulus, simulate};
+use super::loss::{Block, COARSE, FINE, log_psd_db, raw_snr_db, snr_db};
+use super::{Group, LOW_FC, Run, Stage, Stimulus, simulate};
 
 /// One stimulus and the oracle's response to it.
 #[derive(Clone, Debug)]
@@ -190,6 +190,34 @@ pub fn shipped_losses(
         };
     }
     Ok(losses)
+}
+
+/// The low-pass error at resonance 12–15, where tunes filter (issue 110), on `candidate` as
+/// given over the filter references: what `fit` guards against regressing (issue 108).
+pub fn high_resonance_loss(
+    candidate: &Candidate,
+    references: &[Reference],
+    cancel: &AtomicBool,
+) -> Result<f64, Cancelled> {
+    let references = of_stage(Stage::Filter, references);
+    let fit = Fit {
+        references: &references,
+        cancel,
+    };
+    fit.psd_of(candidate, |s| {
+        high_resonance(s) && s.regs[0x18] & 0x70 == 0x10
+    })
+}
+
+/// Resonance 12–15: the band tunes filter in, weighted to count as much in the filter loss as
+/// resonance 0–11 together (issues 108, 110).
+fn high_resonance(s: &Segment) -> bool {
+    s.regs[0x17] >> 4 >= 12
+}
+
+/// The segment's 11-bit cutoff register.
+fn cutoff(s: &Segment) -> u16 {
+    u16::from(s.regs[0x15] & 7) | u16::from(s.regs[0x16]) << 3
 }
 
 /// The references in `stage`'s groups.
@@ -417,20 +445,39 @@ impl Fit<'_> {
     }
 
     /// The mean over references of the log-PSD error across their segments, each past the
-    /// settle period and its first `TRANSIENT` samples.
+    /// settle period and its first `TRANSIENT` samples; resonance 12–15 weighted to count as
+    /// much as 0–11 together, cutoffs under `LOW_FC` over `FINE` segments (issue 108).
     fn psd(&self, c: &Candidate) -> Result<f64, Cancelled> {
+        self.psd_of(c, |_| true)
+    }
+
+    /// The log-PSD error over the segments `keep` selects, as `psd` weighs and bins them.
+    fn psd_of(&self, c: &Candidate, keep: impl Fn(&Segment) -> bool) -> Result<f64, Cancelled> {
         let runs = self.runs(c)?;
         let mut db = 0.0;
         for (r, run) in self.references.iter().zip(&runs) {
-            let blocks: Vec<_> = r
+            let segments: Vec<_> = r
                 .stimulus
                 .segments()
-                .iter()
+                .into_iter()
                 .skip(1)
-                .filter(|s| s.len > TRANSIENT)
+                .filter(|s| s.len > TRANSIENT && keep(s))
+                .collect();
+            let high = segments.iter().filter(|s| high_resonance(s)).count();
+            let low = segments.len() - high;
+            let blocks: Vec<_> = segments
+                .iter()
                 .map(|s| {
                     let range = s.start + TRANSIENT..s.start + s.len;
-                    (&r.output[range.clone()], &run.output[range])
+                    Block {
+                        weight: if high_resonance(s) && low > 0 {
+                            low as f64 / high as f64
+                        } else {
+                            1.0
+                        },
+                        segment: if cutoff(s) < LOW_FC { FINE } else { COARSE },
+                        ..Block::new(&r.output[range.clone()], &run.output[range])
+                    }
                 })
                 .collect();
             db += log_psd_db(&blocks);

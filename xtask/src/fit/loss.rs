@@ -62,21 +62,54 @@ pub fn bit_errors(reference: &[u8], model: &[u8]) -> u64 {
         .sum()
 }
 
-/// Welch segment length and hop, in φ2 cycles.
-const SEGMENT: usize = 2048;
-const HOP: usize = SEGMENT / 2;
-/// The highest bin compared: ≈20 kHz at the ~1 MHz φ2 rate.
+/// The default Welch segment length, in φ2 cycles: ≈481 Hz bins at the ~1 MHz φ2 rate.
+pub const COARSE: usize = 2048;
+/// The Welch segment length for low cutoffs: ≈120 Hz bins (issue 108).
+pub const FINE: usize = 8192;
+/// The highest bin compared at `COARSE`: ≈20 kHz at the ~1 MHz φ2 rate; longer segments
+/// compare to the same frequency.
 const MAX_BIN: usize = 42;
 /// The PSD floor, relative to a series' peak, so silence doesn't dominate the log error.
 const FLOOR: f64 = 1e-10;
 
-/// The RMS log-PSD difference in dB between reference and model blocks, averaged over the
-/// blocks. One dB offset, the mean difference, is removed across all blocks.
-pub fn log_psd_db(blocks: &[(&[f64], &[f64])]) -> f64 {
-    let mut fft = Welch::new();
+/// One run of reference and model samples under one setting, its share of the loss, and the
+/// Welch segment length its spectrum is taken over.
+#[derive(Clone, Copy, Debug)]
+pub struct Block<'a> {
+    pub reference: &'a [f64],
+    pub model: &'a [f64],
+    pub weight: f64,
+    pub segment: usize,
+}
+
+impl<'a> Block<'a> {
+    /// A unit-weight block over `COARSE` segments.
+    pub fn new(reference: &'a [f64], model: &'a [f64]) -> Self {
+        Self {
+            reference,
+            model,
+            weight: 1.0,
+            segment: COARSE,
+        }
+    }
+}
+
+/// The RMS log-PSD difference in dB between reference and model blocks, their weighted mean.
+/// One dB offset, the weighted mean difference per bin, is removed across all blocks.
+pub fn log_psd_db(blocks: &[Block]) -> f64 {
+    let mut welches: Vec<Welch> = Vec::new();
     let psd: Vec<(Vec<f64>, Vec<f64>)> = blocks
         .iter()
-        .map(|(r, m)| (fft.psd(r), fft.psd(m)))
+        .map(|b| {
+            let fft = match welches.iter().position(|w| w.segment == b.segment) {
+                Some(i) => &mut welches[i],
+                None => {
+                    welches.push(Welch::new(b.segment));
+                    welches.last_mut().expect("just pushed")
+                }
+            };
+            (fft.psd(b.reference), fft.psd(b.model))
+        })
         .collect();
     let log = |series: Vec<&Vec<f64>>| -> Vec<Vec<f64>> {
         let peak = series
@@ -99,49 +132,65 @@ pub fn log_psd_db(blocks: &[(&[f64], &[f64])]) -> f64 {
         .zip(&model)
         .map(|(r, m)| r.iter().zip(m).map(|(r, m)| r - m).collect())
         .collect();
-    let count: usize = diffs.iter().map(Vec::len).sum();
-    let offset = diffs.iter().flatten().sum::<f64>() / count as f64;
+    let count: f64 = diffs
+        .iter()
+        .zip(blocks)
+        .map(|(d, b)| b.weight * d.len() as f64)
+        .sum();
+    let offset = diffs
+        .iter()
+        .zip(blocks)
+        .map(|(d, b)| b.weight * d.iter().sum::<f64>())
+        .sum::<f64>()
+        / count;
     let rms: f64 = diffs
         .iter()
-        .map(|d| (d.iter().map(|x| (x - offset).powi(2)).sum::<f64>() / d.len() as f64).sqrt())
+        .zip(blocks)
+        .map(|(d, b)| {
+            b.weight * (d.iter().map(|x| (x - offset).powi(2)).sum::<f64>() / d.len() as f64).sqrt()
+        })
         .sum();
-    rms / diffs.len() as f64
+    rms / blocks.iter().map(|b| b.weight).sum::<f64>()
 }
 
 struct Welch {
+    segment: usize,
     fft: std::sync::Arc<dyn rustfft::Fft<f64>>,
     window: Vec<f64>,
 }
 
 impl Welch {
-    fn new() -> Self {
-        let window = (0..SEGMENT)
+    fn new(segment: usize) -> Self {
+        let window = (0..segment)
             .map(|i| {
-                let phase = 2.0 * std::f64::consts::PI * i as f64 / SEGMENT as f64;
+                let phase = 2.0 * std::f64::consts::PI * i as f64 / segment as f64;
                 0.5 - 0.5 * phase.cos()
             })
             .collect();
         Self {
-            fft: FftPlanner::new().plan_fft_forward(SEGMENT),
+            segment,
+            fft: FftPlanner::new().plan_fft_forward(segment),
             window,
         }
     }
 
-    /// The mean Hann-windowed periodogram of bins 1..=MAX_BIN.
+    /// The mean Hann-windowed periodogram of the bins from the first to ≈20 kHz, over
+    /// half-overlapping segments.
     fn psd(&mut self, signal: &[f64]) -> Vec<f64> {
-        let mut sum = vec![0.0; MAX_BIN];
+        let max_bin = MAX_BIN * self.segment / COARSE;
+        let mut sum = vec![0.0; max_bin];
         let mut segments = 0;
-        let mut buf = vec![Complex::default(); SEGMENT];
-        for start in (0..=signal.len().saturating_sub(SEGMENT)).step_by(HOP) {
-            let Some(segment) = signal.get(start..start + SEGMENT) else {
+        let mut buf = vec![Complex::default(); self.segment];
+        for start in (0..=signal.len().saturating_sub(self.segment)).step_by(self.segment / 2) {
+            let Some(segment) = signal.get(start..start + self.segment) else {
                 break;
             };
-            let mean = segment.iter().sum::<f64>() / SEGMENT as f64;
+            let mean = segment.iter().sum::<f64>() / self.segment as f64;
             for ((b, x), w) in buf.iter_mut().zip(segment).zip(&self.window) {
                 *b = Complex::new((x - mean) * w, 0.0);
             }
             self.fft.process(&mut buf);
-            for (s, b) in sum.iter_mut().zip(&buf[1..=MAX_BIN]) {
+            for (s, b) in sum.iter_mut().zip(&buf[1..=max_bin]) {
                 *s += b.norm_sqr();
             }
             segments += 1;
