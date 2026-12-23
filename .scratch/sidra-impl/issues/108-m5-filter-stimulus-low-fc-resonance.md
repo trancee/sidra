@@ -193,3 +193,15 @@ Issue 110 ("M5: fit filter loss vs T2 misalignment") found the cause: the filter
 2. For filter segments with FC < 256, use 8192-cycle Welch segments (about 120 Hz bins) and 40 ms settings.
 
 Acceptance is unchanged (Q6): T2 at least as good as main, with no new failures.
+
+## Grilling round 5 (after the re-scope)
+
+- Q9: work on a feature branch off main, not `proto/106-with-103`. **Yes.**
+- Q10: `log_psd_db` takes a weight per block. Resonance 12–15 blocks are weighted so their band's total equals the r0–11 band's. One weighted dB offset is removed across all blocks. **Yes.**
+- Q11: blocks of settings with FC < 256 use 8192-cycle Welch segments, the others 2048; those settings last 40 ms. **Yes.**
+- Q12: `filter_high_res_max` in `verification/fit-targets.toml` is main's shipped LP r12–15 loss under the new scorer, measured once with provenance. `fit` refuses to write, and `fit --check` / `--score --check` fail, above it. Local gates only. **Yes.**
+- Q13: TDD seams, all yes:
+  - S1: `log_psd_db` weights (`fit_loss.rs`).
+  - S2: fine bins catch a 300 → 420 Hz resonance shift that coarse bins miss (`fit_loss.rs`).
+  - S3: FC < 256 filter settings last 40 ms.
+  - S4: the guard fails above `filter_high_res_max` (`fit.rs` tests).
