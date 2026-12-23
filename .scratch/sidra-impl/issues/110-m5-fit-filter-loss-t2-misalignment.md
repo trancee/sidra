@@ -38,3 +38,33 @@ To settle in grilling. Draft: a measured explanation, with prototype evidence, o
 - **Q2 (yes):** partition the subtunes by filter use, from the T0 register-write streams ($D417 routing, $D418 mode).
 - **Q3 (yes):** score each build's shipped parameters on the filter references with alternative metrics (level-sensitive log-PSD, level-matched SNR, envelope activity), and look for one whose ranking matches T2.
 - **Q4 (yes):** prototype on `proto/110-attribution` off main; artifacts in `prototype/110-attribution/`.
+
+## Result 1: attribution (Q1 + Q2)
+
+Prototype: branch `proto/110-attribution`, `prototype/110-attribution/` (`deltas.py`, `filter_use.py`, outputs). There are 119 judged subtunes, each scored against the reference the T2 log judged it by.
+
+**Q1, by build.** The medians (snr dB / lsd dB):
+
+| build | snr | lsd |
+|---|---|---|
+| main | 13.07 | 2.82 |
+| 103 | 13.44 | 3.03 |
+| 106+103 | 13.48 | 3.00 |
+| 108 result 5 | 13.52 | 3.02 |
+| 109 alternation | 12.86 | 3.12 |
+
+- lsd is worse in all four builds for 26 subtunes and better in all four for 14. So the regression has a shared cause, not one build's quirk.
+- On Hawkeye, snr rises while lsd worsens. That is a spectral-shape error, not a level error.
+
+**Q2, by filter use.** For each subtune I took the time-weighted routing (D417 bits 0–2), resonance, cutoff and mode over 60 s of `sidra dump`, then compared them with the mean lsd delta of the four builds.
+
+| subset | subtunes | median Δlsd | worse by > 0.05 |
+|---|---|---|---|
+| filtered (> 20 % of voice-time routed) | 40 | +0.60 | 37 |
+| unfiltered | 79 | −0.06 | 5 |
+
+- Correlation of Δlsd with the lowpass share is +0.63; with resonance +0.59, routing +0.58, cutoff +0.54, bandpass −0.11 and highpass 0.00.
+- Every regressor is lowpass at resonance 15 with a low cutoff. Their normalised FC means are 0.01–0.36, as in Last_Ninja_3, Hawkeye, Wizball, Cybernoid and Sanxion.
+- The filtered improvers are highpass (Last_Ninja #5, −1.21) or lowpass+bandpass (Last_Ninja_3 #5, −0.36).
+
+**Reading.** Every fit since 103 trades a better fit loss for a worse low-cutoff, high-resonance lowpass. The fit's filter stimulus doesn't constrain that regime, which is the gap 108 targets. The unfiltered material gets slightly better, so the voice and DC side of those fits is sound.
