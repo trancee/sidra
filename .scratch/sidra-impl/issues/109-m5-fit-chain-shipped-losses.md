@@ -53,3 +53,9 @@ Findings:
 - **The stages conflict through the voice range.** `Filter` raises the voice range from 1.50 to 3.53 V, which drops dac_dc from 40.7 to 28.0. The second `DacDc` recovers it mainly by cutting the mixer gain from 17.6 to 2.14 (its centre moves from 6.84 to 6.55, and the volume amp's from 6.36 to 7.08), and that costs the filter fit 0.90 → 1.54.
 - Neither the voice DC alone (b) nor skipping (c) meets dac_dc, so no sequential order satisfies both stages. The filter's best voice range and the direct path's best levels are only compatible if they are fitted together.
 - The range and the mixer gain are nearly degenerate on the unfiltered path (output ∝ range × gain while the amp is linear). Only the filter's level-dependent VCR pins the range, so `DacDc` can't own the range on its own.
+
+## Grilling round 2
+
+- **Q5 (alternate):** alternate `Filter` and `DacDc`, the filter seeded from its last optimum each time, until both shipped losses change by less than 0.01, capped at 3 rounds.
+- **Q6 (yes):** acceptance for the remedy: the header reports shipped losses (Q1), then refit and T2 on main. No tier regresses and the median lsd does not get worse. Missed targets stay honestly missed, and nothing is weakened.
+- **Q7 (yes):** ship Q1 first as its own PR with `fitted.rs` regenerated (the header then shows main's filter at about 1.54), then the remedy as a second PR.
