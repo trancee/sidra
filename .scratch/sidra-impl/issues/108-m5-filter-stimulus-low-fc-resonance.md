@@ -4,7 +4,7 @@ Type: slice
 Status: open
 Label: needs-triage
 Milestone: M5
-Blocked by: 110 (M5: fit filter loss vs T2 misalignment)
+Blocked by: none
 
 ## What
 
@@ -184,3 +184,12 @@ Verdict: **confirmed.** The header's per-stage losses are not the shipped parame
 Parked, blocked by issue 109. The filter objective and stimulus can't be judged while the shipped parameters differ from the scored ones. Once 109 lands, refit main and re-run this ticket's acceptance (Last_Ninja_3 #2, no tier regressing), then 106 and 103.
 
 Correction to result 7: the second finding is wrong. `render` takes the mixer, the volume amp, EXT IN and the voice levels from the last of `DacDc` and `Distortion` that met its target. `Distortion` missed, so they come from the second `DacDc` pass, and no missed value ships. The whole gap comes from the second `DacDc` pass re-fitting the levels (and with them the tied filter amp centre) after the filter stage. Issue 109 is corrected to match.
+
+## Re-scope after issue 110
+
+Issue 110 ("M5: fit filter loss vs T2 misalignment") found the cause: the filter loss is unweighted, so low-resonance segments dominate it, while the corpus filters almost only at resonance ≥ 12. The scope is now:
+
+1. Weight the filter loss so resonance 12–15 counts as much as resonance 0–11 combined (a stated prior). Add a `fit --check` guard: LP r12–15 loss must not get worse than the shipped value (main: 1.363 log_psd_db on the filter references, `fit_filter_split` on `proto/110-attribution`).
+2. For filter segments with FC < 256, use 8192-cycle Welch segments (about 120 Hz bins) and 40 ms settings.
+
+Acceptance is unchanged (Q6): T2 at least as good as main, with no new failures.

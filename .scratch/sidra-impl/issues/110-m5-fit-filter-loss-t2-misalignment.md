@@ -1,7 +1,7 @@
 # M5: fit filter loss vs T2 misalignment
 
 Type: slice
-Status: claimed
+Status: resolved
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -109,3 +109,15 @@ The builds are main, 103 (1793a2f), 106+103 (543086e), 108 result 4 (cfa6e67), 1
 - The fault is weighting. Every refit since 103 lowers the overall loss by gaining at low resonance (LP r0–5: 2.01 → 1.10–1.51) and pays for it at high resonance, which the corpus uses almost exclusively.
 - So 110 becomes a stimulus/weighting fix (Q2 of round 2's first branch). The old Q3 alternative-metric probe is not needed.
 - Open sub-question: the 481 Hz floor below FC 128 (Last_Ninja #2 and #9, Wizball #6 and Last_Ninja_3 #7 run there).
+
+## Grilling round 3
+
+- Q1, remedy: **A.** Weight the filter loss so resonance 12–15 counts as much as resonance 0–11 combined. This is a stated prior, not fitted to T2 tunes, so T2 stays a held-out check. Add a `fit --check` regression guard: LP r12–15 must not get worse than the shipped value.
+- Q2: score filter segments with FC < 256 using 8192-cycle Welch segments (about 120 Hz bins), and lengthen those settings to 40 ms. **Yes**, in the same change.
+- Q3: resolve 110 and re-scope 108 to Q1 + Q2, unblocked. Acceptance stays at 108/Q6. **Yes.**
+
+## Answer
+
+The fit's filter loss and T2 disagree because of weighting, not the metric. Restricted to lowpass at resonance 12–15, the existing log-PSD ranks main best, as T2's filtered subset does (result 2). Every refit since 103 traded that regime, which 38 of 39 filtered corpus subtunes use, for low-resonance accuracy that dominates the unweighted mean (75 % of the segments). Below FC 128 the 481 Hz bin floor hides the resonance peak.
+
+The remedy (round 3) moves to issue 108: a resonance-band weighting with an LP r12–15 regression guard, plus finer bins and 40 ms settings for FC < 256. Prototype: `proto/110-attribution`.
