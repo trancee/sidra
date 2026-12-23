@@ -139,33 +139,57 @@ pub fn fit_stage(
     match stage {
         Stage::DacDc => fit.dac_dc(candidate),
         Stage::Combined => fit.combined(candidate),
-        Stage::Filter => fit.filter(candidate),
+        Stage::Filter => fit.filter(candidate, FILTER_SEED),
         Stage::Distortion => fit.distortion(candidate),
     }
 }
 
-/// The order [`fit_chain`] runs the stages in: dac_dc again after the filter, which owns the
-/// voices' range, so its levels and voice DC hold at that range.
-const CHAIN: [Stage; 5] = [
-    Stage::DacDc,
-    Stage::Combined,
-    Stage::Filter,
-    Stage::DacDc,
-    Stage::Distortion,
-];
+/// At most this many rounds of the filter then dac_dc in [`fit_chain`].
+const ALTERNATIONS: usize = 3;
+/// The change in both the filter's and dac_dc's loss under which the rounds have settled.
+const SETTLED: f64 = 0.01;
 
-/// Runs every stage over `references` in [`CHAIN`] order, calling `each` with its stage, loss
-/// and the candidate after it; a stage run twice reports twice, the last standing.
+/// Runs every stage over `references`, calling `each` with its stage, loss and the candidate
+/// after it; a stage run more than once reports each time, the last standing. dac_dc and
+/// combined run first; then the filter, which owns the voices' range, and dac_dc again so its
+/// levels and voice DC hold at that range, in rounds (the filter's search from its last optimum)
+/// until neither the filter's loss on the candidate after dac_dc nor dac_dc's moves by
+/// [`SETTLED`], at most [`ALTERNATIONS`]: dac_dc's levels move the filter's loss (issue 109).
+/// Distortion runs last.
 pub fn fit_chain(
     candidate: &mut Candidate,
     references: &[Reference],
     cancel: &AtomicBool,
     mut each: impl FnMut(Stage, f64, &Candidate),
 ) -> Result<(), Cancelled> {
-    for stage in CHAIN {
+    for stage in [Stage::DacDc, Stage::Combined] {
         let loss = fit_stage(stage, candidate, references, cancel)?;
         each(stage, loss, candidate);
     }
+    let filters = of_stage(Stage::Filter, references);
+    let filter = Fit {
+        references: &filters,
+        cancel,
+    };
+    let mut last: Option<(f64, f64)> = None;
+    for round in 0..ALTERNATIONS {
+        let seed = if round == 0 {
+            FILTER_SEED
+        } else {
+            filter_point(candidate)
+        };
+        let loss = filter.filter(candidate, seed)?;
+        each(Stage::Filter, loss, candidate);
+        let dac_dc = fit_stage(Stage::DacDc, candidate, references, cancel)?;
+        each(Stage::DacDc, dac_dc, candidate);
+        let now = (filter.psd(candidate)?, dac_dc);
+        if last.is_some_and(|l| (now.0 - l.0).abs() < SETTLED && (now.1 - l.1).abs() < SETTLED) {
+            break;
+        }
+        last = Some(now);
+    }
+    let loss = fit_stage(Stage::Distortion, candidate, references, cancel)?;
+    each(Stage::Distortion, loss, candidate);
     Ok(())
 }
 
@@ -385,7 +409,7 @@ impl Fit<'_> {
     /// swing the filter's nonlinearities see, which the direct path's level-matched SNR barely
     /// constrains, so the filter owns it, though only loosely: the degradation trades off against
     /// it. Fitting the degradation after the rest leaves it at zero (issue 95).
-    fn filter(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
+    fn filter(&self, c: &mut Candidate, seed: [f64; 13]) -> Result<f64, Cancelled> {
         let base = *c;
         let positive = |v: f64| v.max(f64::MIN_POSITIVE);
         let place = |x: &[f64]| {
@@ -411,7 +435,7 @@ impl Fit<'_> {
             d.resistors.value.lp_leak = positive(x[12]);
             t
         };
-        let x = self.minimise(FILTER_SEED.to_vec(), |x| self.psd(&place(x)))?;
+        let x = self.minimise(seed.to_vec(), |x| self.psd(&place(x)))?;
         *c = place(&x);
         self.psd(c)
     }
@@ -649,6 +673,29 @@ fn centred(c: &Candidate) -> Candidate {
 
 /// Sets `amp`'s centre, gain and swing from the search point `x`, keeping the amp within its
 /// supply rails, 0 V and VDD.
+/// The filter stage's search point at `c`'s values, in [`FILTER_SEED`]'s order.
+fn filter_point(c: &Candidate) -> [f64; 13] {
+    let mut c = *c;
+    let range = c.params.voice_volts.value.range;
+    let d = die(&mut c);
+    let (vcr, amp, r) = (d.vcr.value, d.filter_amp.value, d.resistors.value);
+    [
+        vcr.vt,
+        vcr.kp,
+        vcr.n,
+        amp.gain,
+        amp.swing,
+        d.fc_volts.value,
+        d.fc_dac.value.two_r,
+        d.voice_resistor.value,
+        d.res_feedback.value,
+        range,
+        vcr.theta,
+        r.bp_leak,
+        r.lp_leak,
+    ]
+}
+
 fn place_amp(amp: &mut Amp, x: &[f64]) {
     amp.centre = x[0].clamp(f64::MIN_POSITIVE, VDD.next_down());
     amp.gain = x[1].max(f64::MIN_POSITIVE);

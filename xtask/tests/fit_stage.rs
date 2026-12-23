@@ -524,3 +524,35 @@ fn shipped_losses_score_the_candidate_as_it_ships() {
         "exact {exact:?} moved {moved:?}"
     );
 }
+
+#[test]
+fn the_chain_reports_the_filter_loss_its_result_ships() {
+    let mut truth = Candidate::initial(Model::Mos6581);
+    truth.params.voice_volts.value.range = 1.8;
+    for amp in &mut die(&mut truth).mixer.value {
+        amp.gain = 6.0;
+    }
+    let references = chain_references(&truth);
+
+    let mut filters = Vec::new();
+    let mut fitted = Candidate::initial(Model::Mos6581);
+    fit_chain(
+        &mut fitted,
+        &references,
+        &AtomicBool::new(false),
+        |stage, loss, _| {
+            if stage == Stage::Filter {
+                filters.push(loss);
+            }
+        },
+    )
+    .unwrap();
+
+    let shipped = shipped_losses(&fitted, &references, &AtomicBool::new(false)).unwrap();
+    let reported = *filters.last().unwrap();
+    let filter = shipped[Stage::Filter as usize];
+    assert!(
+        filters.len() <= 3 && (filter - reported).abs() < 0.01,
+        "filter runs {filters:?}, shipped {filter}"
+    );
+}
