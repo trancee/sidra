@@ -1,0 +1,129 @@
+Cybernoid                # 1 dlsd +0.82 filt 0.42 res 0.33 fc 0.26 lp 0.42 bp 0.00 hp 0.00
+Cybernoid                # 2 dlsd +0.90 filt 0.67 res 0.67 fc 0.36 lp 0.67 bp 0.00 hp 0.00
+Forbidden_Forest         # 1 dlsd -0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         # 2 dlsd -0.02 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         # 3 dlsd -0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         # 4 dlsd -0.00 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         # 5 dlsd -0.04 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         # 6 dlsd -0.03 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         # 7 dlsd -0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         # 8 dlsd +0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         # 9 dlsd -0.06 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         #10 dlsd -0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         #11 dlsd -0.05 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         #12 dlsd +0.30 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         #13 dlsd -0.02 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         #14 dlsd +0.02 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         #16 dlsd +0.69 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         #17 dlsd +0.00 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Forbidden_Forest         #18 dlsd -0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Green_Beret              # 1 dlsd +0.24 filt 0.66 res 0.35 fc 0.26 lp 0.66 bp 0.00 hp 0.00
+Green_Beret              # 2 dlsd -0.17 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Green_Beret              # 3 dlsd -0.02 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Green_Beret              # 4 dlsd -0.17 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Green_Beret              # 5 dlsd -0.17 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Green_Beret              # 6 dlsd -0.13 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Green_Beret              # 7 dlsd -0.17 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Green_Beret              # 9 dlsd -0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Green_Beret              #10 dlsd -0.12 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Green_Beret              #12 dlsd -0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Green_Beret              #13 dlsd -0.18 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Hawkeye                  # 1 dlsd +0.93 filt 0.25 res 0.25 fc 0.14 lp 0.25 bp 0.00 hp 0.00
+Hawkeye                  # 2 dlsd +0.36 filt 0.33 res 0.33 fc 0.20 lp 0.33 bp 0.00 hp 0.00
+Hawkeye                  # 3 dlsd +0.08 filt 0.33 res 0.33 fc 0.17 lp 0.33 bp 0.00 hp 0.00
+Hawkeye                  # 5 dlsd +0.27 filt 0.33 res 0.33 fc 0.08 lp 0.33 bp 0.00 hp 0.00
+Hawkeye                  # 6 dlsd +0.07 filt 0.33 res 0.33 fc 0.16 lp 0.33 bp 0.00 hp 0.00
+Hawkeye                  # 7 dlsd +1.22 filt 0.33 res 0.33 fc 0.19 lp 0.33 bp 0.00 hp 0.00
+Hawkeye                  # 8 dlsd +1.22 filt 0.33 res 0.33 fc 0.18 lp 0.33 bp 0.00 hp 0.00
+Hawkeye                  # 9 dlsd +1.14 filt 0.33 res 0.33 fc 0.18 lp 0.33 bp 0.00 hp 0.00
+Hawkeye                  #10 dlsd +1.37 filt 0.33 res 0.33 fc 0.13 lp 0.33 bp 0.00 hp 0.00
+Hawkeye                  #11 dlsd +0.78 filt 0.33 res 0.33 fc 0.21 lp 0.33 bp 0.00 hp 0.00
+Hawkeye                  #12 dlsd +1.30 filt 0.33 res 0.33 fc 0.16 lp 0.33 bp 0.00 hp 0.00
+Ikari_Union              # 1 dlsd +0.21 filt 0.33 res 0.33 fc 0.15 lp 0.33 bp 0.00 hp 0.33
+Last_Ninja               # 1 dlsd +0.69 filt 0.22 res 0.22 fc 0.03 lp 0.22 bp 0.00 hp 0.00
+Last_Ninja               # 2 dlsd +0.29 filt 0.21 res 0.21 fc 0.00 lp 0.21 bp 0.00 hp 0.00
+Last_Ninja               # 3 dlsd -0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja               # 4 dlsd -0.14 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja               # 5 dlsd -1.21 filt 0.41 res 0.41 fc 0.11 lp 0.00 bp 0.00 hp 0.41
+Last_Ninja               # 6 dlsd -0.09 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja               # 7 dlsd -0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja               # 8 dlsd -0.02 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja               # 9 dlsd +0.65 filt 0.56 res 0.56 fc 0.00 lp 0.56 bp 0.00 hp 0.00
+Last_Ninja               #10 dlsd -0.14 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja               #11 dlsd +0.10 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             # 1 dlsd -0.09 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             # 2 dlsd -0.10 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             # 3 dlsd -0.06 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             # 4 dlsd +0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             # 5 dlsd -0.07 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             # 6 dlsd -0.06 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             # 7 dlsd -0.14 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             # 8 dlsd -0.06 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             # 9 dlsd -0.07 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             #10 dlsd -0.09 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             #11 dlsd -0.09 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             #12 dlsd -0.12 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_2             #13 dlsd -0.09 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Last_Ninja_3             # 1 dlsd +0.56 filt 0.33 res 0.33 fc 0.04 lp 0.33 bp 0.00 hp 0.00
+Last_Ninja_3             # 2 dlsd +2.17 filt 0.33 res 0.33 fc 0.06 lp 0.33 bp 0.00 hp 0.00
+Last_Ninja_3             # 3 dlsd +0.83 filt 0.33 res 0.33 fc 0.10 lp 0.33 bp 0.00 hp 0.00
+Last_Ninja_3             # 4 dlsd +0.46 filt 0.33 res 0.33 fc 0.16 lp 0.33 bp 0.00 hp 0.00
+Last_Ninja_3             # 5 dlsd -0.36 filt 0.62 res 0.62 fc 0.22 lp 0.62 bp 0.62 hp 0.00
+Last_Ninja_3             # 6 dlsd +0.77 filt 0.33 res 0.33 fc 0.09 lp 0.33 bp 0.00 hp 0.00
+Last_Ninja_3             # 7 dlsd +0.14 filt 0.33 res 0.33 fc 0.01 lp 0.33 bp 0.00 hp 0.00
+Last_Ninja_3             # 8 dlsd +1.60 filt 0.22 res 0.22 fc 0.06 lp 0.22 bp 0.00 hp 0.00
+Last_Ninja_3             # 9 dlsd +0.95 filt 0.33 res 0.33 fc 0.04 lp 0.33 bp 0.00 hp 0.00
+Last_Ninja_3             #10 dlsd +0.38 filt 0.33 res 0.33 fc 0.08 lp 0.33 bp 0.00 hp 0.00
+Miami_Vice               # 1 dlsd +0.75 filt 1.00 res 1.00 fc 0.50 lp 1.00 bp 0.00 hp 1.00
+Miami_Vice               # 2 dlsd -0.03 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Ocean_Loader_1           # 1 dlsd -0.06 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Ocean_Loader_2           # 1 dlsd -0.07 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Platoon                  # 1 dlsd -0.06 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Platoon                  # 2 dlsd -0.09 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Platoon                  # 3 dlsd -0.04 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Platoon                  # 4 dlsd -0.03 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Platoon                  # 5 dlsd -0.02 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Platoon                  # 6 dlsd -0.04 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Platoon                  # 7 dlsd -0.08 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Platoon                  # 8 dlsd -0.07 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Platoon                  # 9 dlsd +0.12 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Rambo_First_Blood_Part_I # 1 dlsd -0.07 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Rambo_First_Blood_Part_I # 2 dlsd -0.12 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Rambo_First_Blood_Part_I # 4 dlsd -0.09 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Rambo_First_Blood_Part_I # 6 dlsd -0.09 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Rambo_First_Blood_Part_I # 7 dlsd -0.15 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Rambo_First_Blood_Part_I # 8 dlsd -0.16 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Rambo_First_Blood_Part_I # 9 dlsd -0.05 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Rambo_First_Blood_Part_I #10 dlsd -0.05 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Rambo_First_Blood_Part_I #20 dlsd -0.12 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Rambo_First_Blood_Part_I #21 dlsd -0.04 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Rambo_First_Blood_Part_I #22 dlsd +0.01 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Sanxion                  # 1 dlsd +0.19 filt 0.20 res 0.20 fc 0.09 lp 0.20 bp 0.00 hp 0.00
+Sanxion                  # 2 dlsd +0.96 filt 0.29 res 0.26 fc 0.05 lp 0.29 bp 0.00 hp 0.00
+Supremacy                # 1 dlsd -0.03 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Supremacy                # 2 dlsd -0.05 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Supremacy                # 3 dlsd -0.12 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Warhawk                  # 1 dlsd -0.16 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Warhawk                  # 2 dlsd -0.10 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Warhawk                  # 3 dlsd -0.17 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Warhawk                  # 8 dlsd +0.06 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Warhawk                  # 9 dlsd -0.10 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Warhawk                  #11 dlsd -0.05 filt 0.00 res 0.00 fc 0.00 lp 0.00 bp 0.00 hp 0.00
+Wizball                  # 1 dlsd +0.16 filt 0.33 res 0.33 fc 0.03 lp 0.33 bp 0.00 hp 0.00
+Wizball                  # 2 dlsd +1.35 filt 1.00 res 1.00 fc 0.34 lp 1.00 bp 0.00 hp 0.00
+Wizball                  # 4 dlsd +0.04 filt 0.33 res 0.33 fc 0.06 lp 0.33 bp 0.33 hp 0.33
+Wizball                  # 5 dlsd +0.34 filt 0.33 res 0.33 fc 0.06 lp 0.33 bp 0.00 hp 0.00
+Wizball                  # 6 dlsd +0.18 filt 0.33 res 0.33 fc 0.02 lp 0.33 bp 0.00 hp 0.00
+Wizball                  # 7 dlsd +0.49 filt 0.33 res 0.33 fc 0.09 lp 0.33 bp 0.00 hp 0.00
+Wizball                  # 8 dlsd +0.29 filt 0.33 res 0.33 fc 0.14 lp 0.33 bp 0.00 hp 0.00
+Wizball                  # 9 dlsd +0.71 filt 1.00 res 1.00 fc 0.34 lp 1.00 bp 0.00 hp 0.00
+
+119 subtunes; correlation of the mean lsd delta with:
+  filt  +0.58
+  res   +0.59
+  fc    +0.54
+  lp    +0.63
+  bp    -0.11
+  hp    -0.00
+filtered (filt > 0.2): 40 subtunes, median dlsd +0.60, 37 worse > 0.05
+unfiltered (filt <= 0.2): 79 subtunes, median dlsd -0.06, 5 worse > 0.05
