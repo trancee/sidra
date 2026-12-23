@@ -85,4 +85,4 @@ Findings:
 
 Second gap: distortion missed, so `render` ships the voice levels from dac_dc, and distortion's 20.9 dB was scored on levels that don't ship. Both gaps are honest in the header after the refit; the remedy is the second PR (Q5).
 
-Q1 implementation: branch `feat/109-shipped-losses` (7e04faf). Refit running to regenerate `fitted.rs`.
+Q1 implementation: branch `feat/109-shipped-losses`. The refit reproduced every stage loss of main exactly and regenerated `fitted.rs` with only header and `source` label changes (every parameter value bit-identical, so T2 is unchanged by construction). The levels stage held, so it was scored once. `fit --score --check` passes; fmt, clippy, `xtask check`, `xtask quality` and `cargo test --workspace` pass. Next: the Q5 alternation remedy as the second PR.
