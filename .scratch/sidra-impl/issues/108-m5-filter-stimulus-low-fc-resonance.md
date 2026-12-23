@@ -205,3 +205,20 @@ Acceptance is unchanged (Q6): T2 at least as good as main, with no new failures.
   - S2: fine bins catch a 300 → 420 Hz resonance shift that coarse bins miss (`fit_loss.rs`).
   - S3: FC < 256 filter settings last 40 ms.
   - S4: the guard fails above `filter_high_res_max` (`fit.rs` tests).
+
+## Result 8: weighted refit (branch `feat/108-filter-resonance-weighting`)
+
+S1–S4 are implemented test-first. The guard `filter_high_res_max = 1.740` is main's shipped LP r12–15 loss under the new scorer (1.73999).
+
+`cargo xtask fit`:
+
+| Stage | At its stage | Shipped |
+| --- | --- | --- |
+| dac_dc | 41.302 | 41.302 |
+| filter | 0.962 | 1.642 (main, new scorer: 1.482) |
+| distortion | 20.831 | 6.949 |
+| LP r12–15 | n/a | 1.971 (guard 1.740) |
+
+The guard rejected the fit and restored main's `fitted.rs`. The weighting improves the filter stage, but the stage → shipped gap (main: 0.902 → 1.537) wipes out the gain.
+
+Grilling round 6: Q1 = diagnose the gap first, before shipping or a stronger weight (prototype `proto/108-gap`: score the candidate after each chain stage, raw and centred). Q2 = keep 108 claimed.
