@@ -31,3 +31,10 @@ To settle in grilling. Draft: a measured explanation, with prototype evidence, o
 - Issue 109 (resolved): honest shipped losses (PR #81); alternation results on `proto/109-alternation`.
 - Issue 108 (parked, blocked by this): results 1–7 on `proto/106-with-103`.
 - Issues 103, 105 and 106: T2 attributions.
+
+## Grilling round 1
+
+- **Q1 (yes):** attribute first, with no new fits. Compare per-subtune T2 metrics for main against the four losing builds (103, 106, 108 result 5, 109 alternation), each from its committed `fitted.rs`; re-render missing T2 logs.
+- **Q2 (yes):** partition the subtunes by filter use, from the T0 register-write streams ($D417 routing, $D418 mode).
+- **Q3 (yes):** score each build's shipped parameters on the filter references with alternative metrics (level-sensitive log-PSD, level-matched SNR, envelope activity), and look for one whose ranking matches T2.
+- **Q4 (yes):** prototype on `proto/110-attribution` off main; artifacts in `prototype/110-attribution/`.
