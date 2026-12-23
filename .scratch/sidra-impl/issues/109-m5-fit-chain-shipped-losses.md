@@ -86,3 +86,27 @@ Findings:
 Second gap: distortion missed, so `render` ships the voice levels from dac_dc, and distortion's 20.9 dB was scored on levels that don't ship. Both gaps are honest in the header after the refit; the remedy is the second PR (Q5).
 
 Q1 implementation: branch `feat/109-shipped-losses`. The refit reproduced every stage loss of main exactly and regenerated `fitted.rs` with only header and `source` label changes (every parameter value bit-identical, so T2 is unchanged by construction). The levels stage held, so it was scored once. `fit --score --check` passes; fmt, clippy, `xtask check`, `xtask quality` and `cargo test --workspace` pass. Next: the Q5 alternation remedy as the second PR.
+
+## Result 3: Q5 alternation (branch `proto/109-alternation`)
+
+Chain: DacDc, Combined, then up to 3 rounds of Filter → DacDc (rounds 2+ seed the filter from its last optimum; stop when both losses move < 0.01), then Distortion.
+
+**Synthetic (S1 test):** doesn't settle in 3 rounds. The filter after DacDc goes 0.257 → 0.245 → 0.165, dac_dc 43.2 → 49.8 → 64.1, and the range drifts 1.36 → 1.27, away from the truth 1.8. Coordinate descent along the range/mixer-gain valley. The shipped filter is 0.149 (0.261 before) against a reported 0.111, so S1 stays red.
+
+**Real refit** (`prototype/109-alternation/fit.log`):
+
+| | main (PR #81) | 3-round chain |
+|---|---|---|
+| filter at its stage | 0.902 | 0.902 → 0.967 → 0.997 |
+| filter shipped | 1.537 | **0.992** |
+| dac_dc shipped | 41.283 | 41.446 (settled: 41.441 → 41.446) |
+| distortion shipped / at its stage | 7.100 / 20.913 | 3.859 / 20.164 |
+
+On real data the report and the shipped parameters now agree (0.997 against 0.992).
+
+**T2** (`prototype/109-alternation/t2.log`), against main's 13.07 / 2.82:
+- median snr **12.86**, median lsd **3.12** (both worse);
+- new failures: Last_Ninja_3 #2 `env_act_max_db` 5.36 (over the 5.00 floor), Warhawk #2 `env_act_p95_max_db` 2.85;
+- Supremacy #3 and Warhawk #1 now pass.
+
+**Verdict:** it fails Q6 and can't ship. A better shipped filter loss gives a worse T2, the same pattern as issues 103, 106 and 108: the fit's filter loss doesn't predict T2.
