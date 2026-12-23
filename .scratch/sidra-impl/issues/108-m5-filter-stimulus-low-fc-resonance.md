@@ -4,7 +4,7 @@ Type: slice
 Status: open
 Label: needs-triage
 Milestone: M5
-Blocked by: 109 (M5: fit chain reports and ships what it scored)
+Blocked by: 110 (M5: fit filter loss vs T2 misalignment)
 
 ## What
 

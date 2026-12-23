@@ -1,7 +1,7 @@
 # M5: fit chain reports and ships what it scored
 
 Type: slice
-Status: claimed
+Status: resolved
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -110,3 +110,10 @@ On real data the report and the shipped parameters now agree (0.997 against 0.99
 - Supremacy #3 and Warhawk #1 now pass.
 
 **Verdict:** it fails Q6 and can't ship. A better shipped filter loss gives a worse T2, the same pattern as issues 103, 106 and 108: the fit's filter loss doesn't predict T2.
+
+## Answer
+
+Resolved with Q1 shipped and the remedy refuted:
+- **Shipped (PR #81):** `fitted.rs` records each stage's loss as shipped and at its stage; a stage counts as met only if both meet the target. `fit --score` and `fit --score --check` are local gates. Main's header now honestly shows filter 1.537 shipped (0.902 at its stage) and distortion 7.100 shipped (20.913 at its stage).
+- **Refuted (result 3):** alternating Filter and DacDc brings the shipped filter loss to 0.992 but worsens T2 (median snr 12.86, lsd 3.12, two new failures), so it fails Q6.
+- **Follow-up:** issue 110 (M5: fit filter loss vs T2 misalignment). Issue 108 is now blocked by it.
