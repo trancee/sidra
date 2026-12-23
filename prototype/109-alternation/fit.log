@@ -1,0 +1,16 @@
+fit dac_dc: 40.685 snr_db (target 40, met) in 1137s
+fit combined: inf snr_db (target 40, met) in 748ms
+fit filter: 0.902 log_psd_db (target 0.6, missed) in 2685s
+fit dac_dc: 41.283 snr_db (target 40, met) in 874s
+fit filter: 0.967 log_psd_db (target 0.6, missed) in 1547s
+fit dac_dc: 41.441 snr_db (target 40, met) in 547s
+fit filter: 0.997 log_psd_db (target 0.6, missed) in 1138s
+fit dac_dc: 41.446 snr_db (target 40, met) in 566s
+fit distortion: 20.164 snr_db (target 40, missed) in 3023s
+fit: comparison high-pass 1.227 Hz
+fit --score dac_dc: 41.446 snr_db (target 40, met)
+fit --score combined: inf snr_db (target 40, met)
+fit --score filter: 0.992 log_psd_db (target 0.6, missed)
+fit --score distortion: 3.859 snr_db (target 40, missed)
+fit --score: shipped 41.44605469001888 inf 0.9920674113010368 3.859400207651147
+EXIT 0
