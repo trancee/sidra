@@ -4,7 +4,7 @@ use std::sync::atomic::AtomicBool;
 
 use sidra_sid::Model;
 use sidra_sid::registry::Filter;
-use xtask::fit::stage::{Cancelled, Candidate, Reference, fit_chain, fit_stage};
+use xtask::fit::stage::{Cancelled, Candidate, Reference, fit_chain, fit_stage, shipped_losses};
 use xtask::fit::{Command, Group, PAL, Stage, Stimulus, simulate};
 
 const TARGETS: &str = include_str!("../../verification/fit-targets.toml");
@@ -415,11 +415,11 @@ fn the_level_stages_leave_the_voice_range_to_the_filter() {
     }
 }
 
-#[test]
-fn the_chain_refits_dac_dc_at_the_filters_voice_range() {
+/// One reference per stage's groups, synthesised from `truth`: `dc`'s volume steps under a
+/// saw (also standing in for `distortion`), voice 3 through each combination, and voice 1 noise
+/// into the low-pass.
+fn chain_references(truth: &Candidate) -> [Reference; 4] {
     use Command::{Clock, Write};
-    // `dc`'s volume steps under a saw (also standing in for `distortion`), voice 3 through each
-    // combination, and voice 1 noise into the low-pass.
     let mut dc = vec![Clock(2000), Write(0x05, 0x00), Write(0x06, 0xF0)];
     dc.extend([Write(0x01, 0x10), Write(0x04, 0x21), Clock(4200)]);
     for vol in [0, 8, 15] {
@@ -443,14 +443,19 @@ fn the_chain_refits_dac_dc_at_the_filters_voice_range() {
             Clock(4200),
         ]);
     }
+    [
+        synthesise(truth, stimulus(Group::Dc, dc.clone())),
+        synthesise(truth, stimulus(Group::Combined, combined)),
+        synthesise(truth, stimulus(Group::Filter, filter)),
+        synthesise(truth, stimulus(Group::Distortion, dc)),
+    ]
+}
+
+#[test]
+fn the_chain_refits_dac_dc_at_the_filters_voice_range() {
     let mut truth = Candidate::initial(Model::Mos6581);
     truth.params.voice_volts.value.range = 1.8;
-    let references = [
-        synthesise(&truth, stimulus(Group::Dc, dc.clone())),
-        synthesise(&truth, stimulus(Group::Combined, combined)),
-        synthesise(&truth, stimulus(Group::Filter, filter)),
-        synthesise(&truth, stimulus(Group::Distortion, dc)),
-    ];
+    let references = chain_references(&truth);
 
     let mut ranges = Vec::new();
     let mut fitted = Candidate::initial(Model::Mos6581);
@@ -494,4 +499,28 @@ fn die(c: &mut Candidate) -> &mut sidra_sid::registry::DieFilter {
         Filter::Die(die) => die,
         Filter::Linear(_) => unreachable!(),
     }
+}
+
+#[test]
+fn shipped_losses_score_the_candidate_as_it_ships() {
+    let truth = Candidate::initial(Model::Mos6581);
+    let references = chain_references(&truth);
+    // The mixer re-fitted after the filter stage, as the chain's second dac_dc does (issue 109).
+    let mut shifted = truth;
+    for amp in &mut die(&mut shifted).mixer.value {
+        amp.gain *= 0.12;
+    }
+
+    let exact = shipped_losses(&truth, &references, &AtomicBool::new(false)).unwrap();
+    let moved = shipped_losses(&shifted, &references, &AtomicBool::new(false)).unwrap();
+
+    assert!(
+        Stage::ALL.iter().all(|&s| met(s, exact[s as usize])),
+        "exact {exact:?}"
+    );
+    let filter = Stage::Filter as usize;
+    assert!(
+        moved[filter] > exact[filter] + 0.1,
+        "exact {exact:?} moved {moved:?}"
+    );
 }

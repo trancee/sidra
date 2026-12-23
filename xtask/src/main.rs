@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 type Check = fn(&Path) -> Result<(), String>;
 
-const USAGE: &str = "usage: cargo xtask <check-toolchain|check-core|check-licenses|check-determinism|check-structure|check|quality|oracles|spread <rerun|record|check>|verify [t0|t1|t2|browser]|params --provisional|fit [--check]|fit-capture>";
+const USAGE: &str = "usage: cargo xtask <check-toolchain|check-core|check-licenses|check-determinism|check-structure|check|quality|oracles|spread <rerun|record|check>|verify [t0|t1|t2|browser]|params --provisional|fit [--score] [--check]|fit-capture>";
 
 fn quality(root: &Path) -> Result<(), String> {
     xtask::check_quality(root, &xtask::CORE_CRATES)
@@ -89,10 +89,14 @@ fn main() -> ExitCode {
             };
         }
         "fit" => {
-            let check = match std::env::args().nth(2).as_deref() {
-                None => false,
-                Some("--check") => true,
-                Some(_) => {
+            let flags: Vec<_> = std::env::args().skip(2).collect();
+            let flags: Vec<_> = flags.iter().map(String::as_str).collect();
+            let mode = match flags[..] {
+                [] => xtask::fit::Mode::Fit,
+                ["--check"] => xtask::fit::Mode::Check,
+                ["--score"] => xtask::fit::Mode::Score,
+                ["--score", "--check"] => xtask::fit::Mode::ScoreCheck,
+                _ => {
                     eprintln!("{USAGE}");
                     return ExitCode::from(2);
                 }
@@ -121,7 +125,7 @@ fn main() -> ExitCode {
                 eprintln!("fit: {err}");
                 return ExitCode::FAILURE;
             }
-            return match xtask::fit::run(root, check, &CANCEL) {
+            return match xtask::fit::run(root, mode, &CANCEL) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(err) => {
                     eprintln!("{err}");

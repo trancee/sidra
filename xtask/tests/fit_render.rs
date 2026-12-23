@@ -2,7 +2,7 @@
 
 use sidra_sid::registry::{Amp, Ladder, MIXER_INPUTS, Pulldown, Vcr, VoiceVolts};
 use xtask::fit::Stage;
-use xtask::fit::render::{Fitted, Header, Report, recorded, render};
+use xtask::fit::render::{Fitted, Header, Report, recorded, recorded_highpass, render};
 
 fn fitted() -> Fitted {
     let mut above = [0.0; 11];
@@ -69,6 +69,8 @@ fn reports(filter_met: bool) -> [Report; 4] {
         loss: if stage == Stage::Filter { 1.25 } else { 41.5 },
         target: if stage == Stage::Filter { 0.6 } else { 40.0 },
         met: stage != Stage::Filter || filter_met,
+        shipped: if stage == Stage::Filter { 1.25 } else { 41.5 },
+        shipped_met: stage != Stage::Filter || filter_met,
     })
 }
 
@@ -141,10 +143,44 @@ fn a_missed_stage_is_written_as_placeholder() {
 
     assert!(vcr.contains("Provenance::Placeholder"), "{vcr}");
     assert!(
-        vcr.contains("\"fit:filter (missed: 1.250 log_psd_db vs target 0.6)\""),
+        vcr.contains(
+            "\"fit:filter (missed: 1.250 log_psd_db shipped, 1.250 at its stage, vs target 0.6)\""
+        ),
         "{vcr}"
     );
     assert!(text.contains("source: \"fit:dac_dc\""), "{text}");
+}
+
+/// A stage met on the candidate it reported on, but missed on the parameters that ship, is
+/// missed: the header and the label give both losses, and `recorded` the shipped one (issue 109).
+#[test]
+fn a_stage_missed_as_shipped_is_missed() {
+    let mut reports = reports(true);
+    let filter = &mut reports[Stage::Filter as usize];
+    (filter.loss, filter.shipped, filter.shipped_met) = (0.5, 1.537, false);
+
+    let text = render(&[fitted(); 4], &reports, &header());
+
+    let vcr = &text[text.find("pub const VCR").unwrap()..];
+    let vcr = &vcr[..vcr.find(';').unwrap()];
+    assert!(vcr.contains("Provenance::Placeholder"), "{vcr}");
+    assert!(
+        vcr.contains(
+            "\"fit:filter (missed: 1.537 log_psd_db shipped, 0.500 at its stage, vs target 0.6)\""
+        ),
+        "{vcr}"
+    );
+    assert!(
+        text.contains(
+            "//! loss filter: 1.537 log_psd_db shipped, 0.5 at its stage (target 0.6, missed)"
+        ),
+        "{text}"
+    );
+    let filter = recorded(&text).unwrap()[Stage::Filter as usize];
+    assert_eq!(
+        (filter.shipped, filter.loss, filter.met),
+        (1.537, 0.5, false)
+    );
 }
 
 #[test]
@@ -160,8 +196,11 @@ fn the_header_records_hashes_and_losses() {
         "the board's corner is not fitted: {text}"
     );
     let losses = recorded(&text).unwrap();
-    assert_eq!(losses[Stage::Filter as usize], (1.25, false));
-    assert_eq!(losses[Stage::DacDc as usize], (41.5, true));
+    let filter = losses[Stage::Filter as usize];
+    assert_eq!((filter.shipped, filter.met), (1.25, false));
+    let dac_dc = losses[Stage::DacDc as usize];
+    assert_eq!((dac_dc.shipped, dac_dc.met), (41.5, true));
+    assert_eq!(recorded_highpass(&text), Ok(1.25));
 }
 
 /// Frozen fields of a fitted struct pass through untouched.
@@ -248,8 +287,9 @@ fn the_tails_and_the_mode_resistor_are_written_from_distortion() {
     distortion.mode_resistor = 572.5;
     let after = [fitted(), fitted(), fitted(), distortion];
     let mut reports = reports(true);
-    reports[Stage::Distortion as usize].loss = 19.75;
-    reports[Stage::Distortion as usize].met = false;
+    let distortion = &mut reports[Stage::Distortion as usize];
+    (distortion.loss, distortion.met) = (19.75, false);
+    (distortion.shipped, distortion.shipped_met) = (19.75, false);
 
     let text = render(&after, &reports, &header());
 
@@ -257,12 +297,18 @@ fn the_tails_and_the_mode_resistor_are_written_from_distortion() {
     let mode = &mode[..mode.find(';').unwrap()];
     assert!(mode.contains("value: 572.5,"), "{mode}");
     assert!(
-        mode.contains("\"fit:distortion (missed: 19.750 snr_db vs target 40)\""),
+        mode.contains(
+            "\"fit:distortion (missed: 19.750 snr_db shipped, 19.750 at its stage, vs target 40)\""
+        ),
         "{mode}"
     );
     let met = render(
         &after,
-        &reports.map(|r| Report { met: true, ..r }),
+        &reports.map(|r| Report {
+            met: true,
+            shipped_met: true,
+            ..r
+        }),
         &header(),
     );
     assert!(met.contains("    tail: 0.125,\n"), "{met}");
