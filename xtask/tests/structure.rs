@@ -186,6 +186,8 @@ fn generated() -> String {
         loss: 41.0,
         target: 40.0,
         met: true,
+        shipped: 41.0,
+        shipped_met: true,
     });
     let header = Header {
         harness: "0".repeat(64),

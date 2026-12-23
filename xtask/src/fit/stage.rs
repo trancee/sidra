@@ -131,16 +131,7 @@ pub fn fit_stage(
     references: &[Reference],
     cancel: &AtomicBool,
 ) -> Result<f64, Cancelled> {
-    let groups: &[Group] = match stage {
-        Stage::DacDc => &[Group::Dac, Group::Dc],
-        Stage::Combined => &[Group::Combined],
-        Stage::Filter => &[Group::Filter],
-        Stage::Distortion => &[Group::Distortion],
-    };
-    let references: Vec<&Reference> = references
-        .iter()
-        .filter(|r| groups.contains(&r.stimulus.group))
-        .collect();
+    let references = of_stage(stage, references);
     let fit = Fit {
         references: &references,
         cancel,
@@ -176,6 +167,43 @@ pub fn fit_chain(
         each(stage, loss, candidate);
     }
     Ok(())
+}
+
+/// Each stage's loss, in [`Stage::ALL`] order, on `candidate` as given: what the parameters
+/// that ship score, rather than the intermediate candidate a stage reported on (issue 109).
+pub fn shipped_losses(
+    candidate: &Candidate,
+    references: &[Reference],
+    cancel: &AtomicBool,
+) -> Result<[f64; 4], Cancelled> {
+    let mut losses = [0.0; 4];
+    for stage in Stage::ALL {
+        let references = of_stage(stage, references);
+        let fit = Fit {
+            references: &references,
+            cancel,
+        };
+        losses[stage as usize] = match stage {
+            Stage::DacDc | Stage::Distortion => fit.snr(candidate)?.0,
+            Stage::Combined => fit.combined_loss(candidate)?,
+            Stage::Filter => fit.psd(candidate)?,
+        };
+    }
+    Ok(losses)
+}
+
+/// The references in `stage`'s groups.
+fn of_stage(stage: Stage, references: &[Reference]) -> Vec<&Reference> {
+    let groups: &[Group] = match stage {
+        Stage::DacDc => &[Group::Dac, Group::Dc],
+        Stage::Combined => &[Group::Combined],
+        Stage::Filter => &[Group::Filter],
+        Stage::Distortion => &[Group::Distortion],
+    };
+    references
+        .iter()
+        .filter(|r| groups.contains(&r.stimulus.group))
+        .collect()
 }
 
 struct Fit<'a> {
@@ -315,44 +343,39 @@ impl Fit<'_> {
             *combination(c, k) = profile(&counts);
         }
         let runs = self.runs(c)?;
-        let osc3 = |r: &Reference, run: &Run, keep: &dyn Fn(Option<usize>) -> bool| {
-            let (mut reference, mut model) = (Vec::new(), Vec::new());
-            for s in r.stimulus.segments().iter().skip(1) {
-                if keep(combination_of(s)) {
-                    reference.extend(r.osc3[s.range()].iter().map(|&v| f64::from(v)));
-                    model.extend(run.osc3[s.range()].iter().map(|&v| f64::from(v)));
-                }
-            }
-            (reference, model)
-        };
-        let mean = |keep: &dyn Fn(Option<usize>) -> bool| {
-            let db: f64 = self
-                .references
-                .iter()
-                .zip(&runs)
-                .map(|(r, run)| {
-                    let (reference, model) = osc3(r, run, keep);
-                    // An exact match is met whatever the reference's variance.
-                    if reference == model {
-                        f64::INFINITY
-                    } else {
-                        raw_snr_db(&reference, &model)
-                    }
-                })
-                .sum();
-            db / self.references.len() as f64
-        };
-        c.combined_snr = std::array::from_fn(|k| mean(&|s| s == Some(k)));
+        c.combined_snr = std::array::from_fn(|k| self.osc3_snr(&runs, &|s| s == Some(k), true));
+        Ok(self.osc3_snr(&runs, &|s| s.is_some(), false))
+    }
+
+    /// The mean osc3 SNR over every combination's segments.
+    fn combined_loss(&self, c: &Candidate) -> Result<f64, Cancelled> {
+        let runs = self.runs(c)?;
+        Ok(self.osc3_snr(&runs, &|s| s.is_some(), false))
+    }
+
+    /// The mean over references of osc3's SNR on the segments `keep` selects; with `exact`, a
+    /// reference matched exactly is infinite whatever its variance.
+    fn osc3_snr(&self, runs: &[Run], keep: &dyn Fn(Option<usize>) -> bool, exact: bool) -> f64 {
         let db: f64 = self
             .references
             .iter()
-            .zip(&runs)
+            .zip(runs)
             .map(|(r, run)| {
-                let (reference, model) = osc3(r, run, &|s| s.is_some());
-                raw_snr_db(&reference, &model)
+                let (mut reference, mut model) = (Vec::new(), Vec::new());
+                for s in r.stimulus.segments().iter().skip(1) {
+                    if keep(combination_of(s)) {
+                        reference.extend(r.osc3[s.range()].iter().map(|&v| f64::from(v)));
+                        model.extend(run.osc3[s.range()].iter().map(|&v| f64::from(v)));
+                    }
+                }
+                if exact && reference == model {
+                    f64::INFINITY
+                } else {
+                    raw_snr_db(&reference, &model)
+                }
             })
             .sum();
-        Ok(db / self.references.len() as f64)
+        db / self.references.len() as f64
     }
 
     /// The VCR's threshold, transconductance and slope factor, the filter amp's gain and swing,

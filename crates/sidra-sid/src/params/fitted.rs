@@ -5,11 +5,11 @@
 //! harness: sha256 d65818430b1a9a435157e9c2b45558a7ba03d7fa751e128f457f2b1e5c9cdc5a
 //! stimuli: sha256 c3c793d9f5d0c20b1db61e3a4aeebac82d7c30c21a5db369d1648e464a14c41e
 //! comparison high-pass: 1.2304744011972701 Hz (the oracle's external filter; not a chip or board value)
-//! loss dac_dc: 41.28260897349416 snr_db (target 40, met)
-//! loss combined: inf snr_db (target 40, met)
-//! loss filter: 0.9022489016925336 log_psd_db (target 0.6, missed)
-//! loss distortion: 20.912606802700807 snr_db (target 40, missed)
-//! body: sha256 f60251f20592a83992349605e4638b232354cc300703fd23a0fe8e4e25a8c50d
+//! loss dac_dc: 41.28260897349416 snr_db shipped, 41.28260897349416 at its stage (target 40, met)
+//! loss combined: inf snr_db shipped, inf at its stage (target 40, met)
+//! loss filter: 1.5366790143135447 log_psd_db shipped, 0.9022489016925336 at its stage (target 0.6, missed)
+//! loss distortion: 7.099704233311942 snr_db shipped, 20.912606802700807 at its stage (target 40, missed)
+//! body: sha256 cad66193f1493b726645460fdaa120ea36511ba271e0510b11cf69c7d8e1555a
 
 use crate::registry::{Amp, Combined, Ladder, Param, Provenance, Pulldown, Vcr, VoiceVolts};
 
@@ -82,7 +82,7 @@ pub const VCR: Param<Vcr> = Param {
         theta: 0.04132366656027478,
     },
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.902 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 1.537 log_psd_db shipped, 0.902 at its stage, vs target 0.6)",
 };
 
 /// The filter's resonance amp, HP summer and integrators' op-amp.
@@ -94,7 +94,7 @@ pub const FILTER_AMP: Param<Amp> = Param {
         tail: 0.0,
     },
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.902 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 1.537 log_psd_db shipped, 0.902 at its stage, vs target 0.6)",
 };
 
 /// The cutoff DAC.
@@ -105,49 +105,49 @@ pub const FC_DAC: Param<Ladder> = Param {
         terminated: false,
     },
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.902 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 1.537 log_psd_db shipped, 0.902 at its stage, vs target 0.6)",
 };
 
 /// The cutoff DAC's drive, in volts.
 pub const FC_VOLTS: Param<f64> = Param {
     value: 6.3274736716417905,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.902 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 1.537 log_psd_db shipped, 0.902 at its stage, vs target 0.6)",
 };
 
 /// A filtered voice's input resistor, in kΩ.
 pub const VOICE_RESISTOR: Param<f64> = Param {
     value: 497.7421753501509,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.902 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 1.537 log_psd_db shipped, 0.902 at its stage, vs target 0.6)",
 };
 
 /// The resonance amp's feedback resistor, in kΩ.
 pub const RES_FEEDBACK: Param<f64> = Param {
     value: 21.04594170754237,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.902 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 1.537 log_psd_db shipped, 0.902 at its stage, vs target 0.6)",
 };
 
 /// The BP integrator's leak resistor, in kΩ.
 pub const BP_LEAK: Param<f64> = Param {
     value: 822.0285109959289,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.902 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 1.537 log_psd_db shipped, 0.902 at its stage, vs target 0.6)",
 };
 
 /// The LP integrator's leak resistor, in kΩ.
 pub const LP_LEAK: Param<f64> = Param {
     value: 794.2504031370065,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.902 log_psd_db vs target 0.6)",
+    source: "fit:filter (missed: 1.537 log_psd_db shipped, 0.902 at its stage, vs target 0.6)",
 };
 
 /// The filter outputs' input resistor to the mixer, in kΩ.
 pub const MODE_RESISTOR: Param<f64> = Param {
     value: 797.2626644737784,
     provenance: Provenance::Placeholder,
-    source: "fit:distortion (missed: 20.913 snr_db vs target 40)",
+    source: "fit:distortion (missed: 7.100 snr_db shipped, 20.913 at its stage, vs target 40)",
 };
 
 /// The mixer op-amp by connected-input count, the direct inputs and selected modes.

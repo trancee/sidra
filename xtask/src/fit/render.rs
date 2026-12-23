@@ -53,9 +53,20 @@ pub struct Fitted {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Report {
     pub stage: Stage,
+    /// The loss on the candidate the stage reported on, and whether it met the target.
     pub loss: f64,
     pub target: f64,
     pub met: bool,
+    /// The loss on the parameters that ship, re-scored after the chain (issue 109).
+    pub shipped: f64,
+    pub shipped_met: bool,
+}
+
+impl Report {
+    /// Met both at its stage and as shipped.
+    pub fn held(&self) -> bool {
+        self.met && self.shipped_met
+    }
 }
 
 /// What the captures were made with.
@@ -74,27 +85,40 @@ pub fn metric(stage: Stage) -> &'static str {
     }
 }
 
+/// The stage the voice levels come from: the last of dac_dc and distortion that met its target
+/// both at its stage and as shipped (distortion if neither did).
+pub fn levels(reports: &[Report; 4]) -> Stage {
+    [Stage::Distortion, Stage::DacDc]
+        .into_iter()
+        .find(|&s| reports[s as usize].held())
+        .unwrap_or(Stage::Distortion)
+}
+
 /// `after` holds the values after each stage's last run, in `Stage::ALL` order. Each value
 /// comes from the last stage, but `mixer`, `vol_amp`, `ext_in` and `voice_volts` come from the
 /// last of dac_dc and distortion that met its target (distortion's if neither did).
 pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> String {
-    let levels = [Stage::Distortion, Stage::DacDc]
-        .into_iter()
-        .find(|&s| reports[s as usize].met)
-        .unwrap_or(Stage::Distortion);
+    let levels = levels(reports);
     // `own` holds a loss that is held to the stage's target on its own, as each combined
     // pull-down's SNR is (higher is better).
     let gated = |stage: Stage, own: Option<f64>, value: String| {
         let r = &reports[stage as usize];
-        let (loss, met) = own.map_or((r.loss, r.met), |loss| (loss, loss >= r.target));
+        let met = own.map_or(r.held(), |loss| loss >= r.target);
         let (provenance, source) = if met {
             ("Fitted", format!("fit:{}", stage.key()))
         } else {
+            let loss = match own {
+                Some(loss) => format!("{loss:.3} {}", metric(stage)),
+                None => format!(
+                    "{:.3} {} shipped, {:.3} at its stage,",
+                    r.shipped,
+                    metric(stage),
+                    r.loss
+                ),
+            };
             let source = format!(
-                "fit:{} (missed: {:.3} {} vs target {})",
+                "fit:{} (missed: {loss} vs target {})",
                 stage.key(),
-                loss,
-                metric(stage),
                 r.target
             );
             ("Placeholder", source)
@@ -271,12 +295,13 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
     for r in reports {
         let _ = writeln!(
             text,
-            "//! loss {}: {:?} {} (target {}, {})",
+            "//! loss {}: {:?} {} shipped, {:?} at its stage (target {}, {})",
             r.stage.key(),
-            r.loss,
+            r.shipped,
             metric(r.stage),
+            r.loss,
             r.target,
-            if r.met { "met" } else { "missed" }
+            if r.held() { "met" } else { "missed" }
         );
     }
     let _ = writeln!(text, "{BODY}{}", sha256(&body));
@@ -324,23 +349,54 @@ fn sha256(text: &str) -> String {
         .collect()
 }
 
-/// The recorded loss and met flag per stage, in `Stage::ALL` order.
-pub fn recorded(text: &str) -> Result<[(f64, bool); 4], String> {
-    let mut out = [(f64::NAN, false); 4];
+/// A stage's losses as `fitted.rs` records them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Recorded {
+    /// On the parameters that ship.
+    pub shipped: f64,
+    /// On the candidate the stage reported on.
+    pub loss: f64,
+    /// Met both at its stage and as shipped.
+    pub met: bool,
+}
+
+/// The recorded losses per stage, in `Stage::ALL` order.
+pub fn recorded(text: &str) -> Result<[Recorded; 4], String> {
+    let mut out = [Recorded {
+        shipped: f64::NAN,
+        loss: f64::NAN,
+        met: false,
+    }; 4];
     for stage in Stage::ALL {
         let prefix = format!("//! loss {}: ", stage.key());
         let line = text
             .lines()
             .find_map(|l| l.strip_prefix(&prefix))
             .ok_or_else(|| format!("fitted.rs: no loss recorded for `{}`", stage.key()))?;
-        let loss = line
-            .split(' ')
-            .next()
-            .and_then(|l| l.parse().ok())
-            .ok_or_else(|| format!("fitted.rs: bad loss line `{line}`"))?;
-        out[stage as usize] = (loss, line.ends_with(", met)"));
+        let words: Vec<_> = line.split(' ').collect();
+        let (Some(Ok(shipped)), Some(&"shipped,"), Some(Ok(loss))) = (
+            words.first().map(|w| w.parse()),
+            words.get(2),
+            words.get(3).map(|w| w.parse()),
+        ) else {
+            return Err(format!("fitted.rs: bad loss line `{line}`"));
+        };
+        out[stage as usize] = Recorded {
+            shipped,
+            loss,
+            met: line.ends_with(", met)"),
+        };
     }
     Ok(out)
+}
+
+/// The recorded comparison high-pass corner, in Hz.
+pub fn recorded_highpass(text: &str) -> Result<f64, String> {
+    text.lines()
+        .find_map(|l| l.strip_prefix("//! comparison high-pass: "))
+        .and_then(|l| l.split(' ').next())
+        .and_then(|v| v.parse().ok())
+        .ok_or_else(|| "fitted.rs: no comparison high-pass recorded".to_string())
 }
 
 /// Whether the body still hashes to the value recorded in the header (E6).

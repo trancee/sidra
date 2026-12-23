@@ -65,3 +65,24 @@ Findings:
 - **Q8 (A):** two passes on the real runtime. `cargo xtask fit` fits and writes `fitted.rs`, then spawns `cargo xtask fit --score`, compiled against the new file. It builds the candidate from `Params::of` and the board, re-scores every stage with the fit's scorers, and rewrites the header's losses and labels; if a label flips, it re-scores once more. No registry gating is duplicated in xtask.
 - **Q9 (yes):** a stage is met only if both its chain loss and its shipped loss meet the target, so verdicts only move from met to missed. The header shows both, for example "loss filter: 1.537 log_psd_db shipped (0.902 at its stage), missed".
 - **Q10 (yes):** `--check` keeps the full re-fit, comparing shipped losses. A new `fit --score --check` re-scores the committed `Params::of` against the header within 1e-6 in seconds; CI runs it.
+
+## Grilling round 4 (Q10 follow-up)
+
+- Q10 revised: **local gates only (B)**. CI has neither the fit-oracle harness nor its captures, which are keyed by the harness binary's sha, and captures are oracle audio, so they are never committed. A Linux-built harness could also make a 1e-6 comparison with a macOS-made header flaky. `fit` writes the shipped losses by construction; `fit --score --check` and `fit --check` are documented local gates (AGENTS.md), run whenever `fitted.rs` changes.
+- Full `fit --check`: it re-fits in memory and compares each stage's loss at its stage within 0.1, then runs `fit --score --check`. A refit's shipped parameters can't be scored in memory without a second Fitted→Params mapping, the bug class this issue is about.
+- Seams confirmed (TDD): S1 `stage::shipped_losses` (synthetic references, `fit_stage.rs`); S2 `render`/`recorded` with both losses (`fit_render.rs`). The spawn orchestration is verified by the real refit.
+
+## Result 2: main's parameters scored as shipped (Q1 implementation)
+
+`cargo xtask fit --score` (~11 s) on main's committed `fitted.rs`:
+
+| stage | header (at its stage) | shipped |
+|---|---|---|
+| dac_dc | 41.283 snr_db, met | 41.283 (bit-identical) |
+| combined | inf, met | inf |
+| filter | 0.902 log_psd_db, missed | **1.537**, missed |
+| distortion | 20.913 snr_db, missed | **7.100**, missed |
+
+Second gap: distortion missed, so `render` ships the voice levels from dac_dc, and distortion's 20.9 dB was scored on levels that don't ship. Both gaps are honest in the header after the refit; the remedy is the second PR (Q5).
+
+Q1 implementation: branch `feat/109-shipped-losses`. The refit reproduced every stage loss of main exactly and regenerated `fitted.rs` with only header and `source` label changes (every parameter value bit-identical, so T2 is unchanged by construction). The levels stage held, so it was scored once. `fit --score --check` passes; fmt, clippy, `xtask check`, `xtask quality` and `cargo test --workspace` pass. Next: the Q5 alternation remedy as the second PR.
