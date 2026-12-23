@@ -1,7 +1,7 @@
 # M5: fit filter loss vs T2 misalignment
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: none
