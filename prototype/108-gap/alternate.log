@@ -1,0 +1,20 @@
+   Compiling xtask v0.0.0 (/Users/grosswilerp/Projects/sidra/xtask)
+    Finished `release` profile [optimized] target(s) in 0.98s
+     Running tests/proto_108_gap.rs (target/release/build/xtask/5414604cd8dcd5c6/out/proto_108_gap-5414604cd8dcd5c6)
+
+running 1 test
+test alternate has been running for over 60 seconds
+alt 0 dac_dc: at stage 40.6855; dac_dc 40.6855 filter 21.5863 high-res 22.0265 in 1148s
+alt 1 combined: at stage inf; dac_dc 40.6855 filter 21.5863 high-res 22.0265 in 11s
+alt 2 filter: at stage 0.9619; dac_dc 27.8351 filter 0.9619 high-res 1.4028 in 3583s
+alt 3 dac_dc: at stage 41.3019; dac_dc 41.3019 filter 1.6422 high-res 1.9715 in 1227s
+alt 4 filter: at stage 0.9881; dac_dc 34.2105 filter 0.9881 high-res 1.2585 in 2732s
+alt 5 dac_dc: at stage 41.3431; dac_dc 41.3431 filter 0.9939 high-res 1.3343 in 390s
+alt 6 filter: at stage 1.0061; dac_dc 41.2645 filter 1.0061 high-res 1.2485 in 2147s
+alt 7 dac_dc: at stage 41.4595; dac_dc 41.4595 filter 1.0186 high-res 1.2196 in 917s
+alt 8 filter: at stage 0.9630; dac_dc 38.8942 filter 0.9630 high-res 1.2138 in 2895s
+alt 9 dac_dc: at stage 41.4936; dac_dc 41.4936 filter 0.9693 high-res 1.2012 in 816s
+test alternate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 15865.91s
+

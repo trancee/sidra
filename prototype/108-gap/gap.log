@@ -1,0 +1,28 @@
+   Compiling sidra-sid v0.0.0 (/Users/grosswilerp/Projects/sidra/crates/sidra-sid)
+   Compiling sidra-player v0.0.0 (/Users/grosswilerp/Projects/sidra/crates/sidra-player)
+   Compiling xtask v0.0.0 (/Users/grosswilerp/Projects/sidra/xtask)
+   Compiling sidra-det-probe v0.0.0 (/Users/grosswilerp/Projects/sidra/xtask/det-probe)
+    Finished `release` profile [optimized] target(s) in 5.46s
+     Running tests/proto_108_gap.rs (target/release/build/xtask/5414604cd8dcd5c6/out/proto_108_gap-5414604cd8dcd5c6)
+
+running 1 test
+test gap has been running for over 60 seconds
+gap dac_dc: at stage 40.6855
+gap combined: at stage inf
+gap filter: at stage 0.9619
+gap dac_dc: at stage 41.3019
+gap distortion: at stage 20.8308
+gap after dac_dc raw: losses [40.6855, -6.2653, 21.5863, 6.4970] high-res 22.0265
+gap after dac_dc centred: losses [40.6855, -6.2653, 21.5863, 6.4970] high-res 22.0265
+gap after combined raw: losses [40.6855, inf, 21.5863, 6.4970] high-res 22.0265
+gap after combined centred: losses [40.6855, inf, 21.5863, 6.4970] high-res 22.0265
+gap after filter raw: losses [27.8351, inf, 0.9619, 6.8548] high-res 1.4028
+gap after filter centred: losses [27.8351, inf, 0.9619, 6.8548] high-res 1.4028
+gap after dac_dc raw: losses [41.3019, inf, 1.6422, 6.9486] high-res 1.9715
+gap after dac_dc centred: losses [41.3019, inf, 1.6422, 6.9486] high-res 1.9715
+gap after distortion raw: losses [24.3222, inf, 11.1275, 20.8308] high-res 15.3124
+gap after distortion centred: losses [24.3222, inf, 11.1275, 20.8308] high-res 15.3124
+test gap ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8511.20s
+
