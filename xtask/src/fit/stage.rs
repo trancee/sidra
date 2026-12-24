@@ -686,7 +686,7 @@ fn profile(counts: &[((u16, u8), u64)]) -> Pulldown {
 
 /// `c` with the 6581 filter amp centred on the mixer amp, the same op-amp design, as at
 /// runtime: the fit leaves the centre to the dac_dc stage (issue 100).
-fn centred(c: &Candidate) -> Candidate {
+pub fn centred(c: &Candidate) -> Candidate {
     let mut c = *c;
     if let Filter::Die(die) = &mut c.params.filter {
         die.filter_amp.value.centre = die.mixer.value[MIXER_REFERENCE].centre;
