@@ -145,10 +145,14 @@ pub fn fit_stage(
 }
 
 /// The order [`fit_chain`] runs the stages in: dac_dc again after the filter, which owns the
-/// voices' range, so its levels and voice DC hold at that range.
-const CHAIN: [Stage; 5] = [
+/// voices' range, so its levels and voice DC hold at that range. The two share the mixer and
+/// volume amps, so they alternate twice: one pair leaves the shipped filter loss at 1.642, two
+/// settle it at 0.994 with dac_dc still met (issue 108, `proto/108-gap`).
+const CHAIN: [Stage; 7] = [
     Stage::DacDc,
     Stage::Combined,
+    Stage::Filter,
+    Stage::DacDc,
     Stage::Filter,
     Stage::DacDc,
     Stage::Distortion,
@@ -160,10 +164,24 @@ pub fn fit_chain(
     candidate: &mut Candidate,
     references: &[Reference],
     cancel: &AtomicBool,
+    each: impl FnMut(Stage, f64, &Candidate),
+) -> Result<(), Cancelled> {
+    run_chain(
+        candidate,
+        |stage, c| fit_stage(stage, c, references, cancel),
+        each,
+    )
+}
+
+/// Runs `fit` for every stage in [`CHAIN`] order, calling `each` with its stage, loss and the
+/// candidate after it.
+pub fn run_chain(
+    candidate: &mut Candidate,
+    mut fit: impl FnMut(Stage, &mut Candidate) -> Result<f64, Cancelled>,
     mut each: impl FnMut(Stage, f64, &Candidate),
 ) -> Result<(), Cancelled> {
     for stage in CHAIN {
-        let loss = fit_stage(stage, candidate, references, cancel)?;
+        let loss = fit(stage, candidate)?;
         each(stage, loss, candidate);
     }
     Ok(())
