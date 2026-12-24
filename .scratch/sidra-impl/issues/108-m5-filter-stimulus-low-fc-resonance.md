@@ -222,3 +222,17 @@ S1–S4 are implemented test-first. The guard `filter_high_res_max = 1.740` is m
 The guard rejected the fit and restored main's `fitted.rs`. The weighting improves the filter stage, but the stage → shipped gap (main: 0.902 → 1.537) wipes out the gain.
 
 Grilling round 6: Q1 = diagnose the gap first, before shipping or a stronger weight (prototype `proto/108-gap`: score the candidate after each chain stage, raw and centred). Q2 = keep 108 claimed.
+
+## Result 9: where the gap comes from (`proto/108-gap`, `prototype/108-gap/gap.log`)
+
+The candidate after each chain stage, scored the way it ships:
+
+| After | dac_dc | filter | LP r12–15 |
+| --- | --- | --- | --- |
+| filter stage | 27.84 | 0.962 | 1.403 |
+| second dac_dc | 41.30 | 1.642 | 1.971 |
+| distortion (missed, not shipped) | 24.32 | 11.13 | 15.31 |
+
+Centring the filter amp changes nothing. The weighted filter fit beats the guard (1.403 < 1.740). The second dac_dc pass undoes that gain: it refits the mixer amp, the volume amp, EXT IN and the voice zero level, which the filter output also goes through. Conversely, the filter stage drops dac_dc from 40.7 to 27.8.
+
+Grilling round 7: Q1 = prototype first, alternating filter and dac_dc for three more rounds and logging both losses each round. Q2 = run prototypes in release (same floating-point results, faster).
