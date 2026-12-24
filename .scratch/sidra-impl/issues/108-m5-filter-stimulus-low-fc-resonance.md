@@ -236,3 +236,19 @@ The candidate after each chain stage, scored the way it ships:
 Centring the filter amp changes nothing. The weighted filter fit beats the guard (1.403 < 1.740). The second dac_dc pass undoes that gain: it refits the mixer amp, the volume amp, EXT IN and the voice zero level, which the filter output also goes through. Conversely, the filter stage drops dac_dc from 40.7 to 27.8.
 
 Grilling round 7: Q1 = prototype first, alternating filter and dac_dc for three more rounds and logging both losses each round. Q2 = run prototypes in release (same floating-point results, faster).
+
+## Result 10: alternation (`prototype/108-gap/alternate.log`)
+
+Alternating filter and dac_dc after the chain's first pair, scored the way it ships:
+
+| Step | dac_dc | filter | LP r12–15 |
+| --- | --- | --- | --- |
+| filter, dac_dc (current chain) | 41.30 | 1.642 | 1.971 |
+| + filter, dac_dc | 41.34 | 0.994 | 1.334 |
+| + filter, dac_dc | 41.46 | 1.019 | 1.220 |
+| + filter, dac_dc | 41.49 | 0.969 | 1.201 |
+
+Grilling round 8:
+- Q1 = two fixed rounds in `CHAIN`, which adds about 1 h to the fit.
+- Q2 = the guard stays at main's 1.740.
+- Q3 = S5: the chain runs dac_dc, combined, filter, dac_dc, filter, dac_dc, distortion. It is tested through `run_chain` with an injected stage runner.
