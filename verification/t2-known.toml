@@ -139,11 +139,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Hawkeye"
-subtune = 1
-issue = "87-90"
-
-[[known]]
-tune = "Hawkeye"
 subtune = 2
 issue = "87-90"
 
@@ -190,11 +185,6 @@ issue = "87-90"
 [[known]]
 tune = "Hawkeye"
 subtune = 12
-issue = "87-90"
-
-[[known]]
-tune = "Ikari_Union"
-subtune = 1
 issue = "87-90"
 
 [[known]]
@@ -289,21 +279,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Last_Ninja_3"
-subtune = 1
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja_3"
-subtune = 3
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja_3"
-subtune = 4
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja_3"
 subtune = 5
 issue = "87-90"
 
@@ -341,16 +316,6 @@ issue = "87-90"
 tune = "Miami_Vice"
 subtune = 2
 issue = "87-90"
-
-[[known]]
-tune = "Ocean_Loader_1"
-subtune = 1
-issue = "102"
-
-[[known]]
-tune = "Ocean_Loader_2"
-subtune = 1
-issue = "102"
 
 [[known]]
 tune = "Platoon"
@@ -414,11 +379,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Sanxion"
-subtune = 1
-issue = "87-90"
-
-[[known]]
-tune = "Sanxion"
 subtune = 2
 issue = "87-90"
 
@@ -431,16 +391,16 @@ issue = "87-90"
 tune = "Supremacy"
 subtune = 2
 issue = "87-90"
-
-[[known]]
-tune = "Supremacy"
-subtune = 3
-issue = "102"
 
 [[known]]
 tune = "Warhawk"
 subtune = 1
 issue = "87-90"
+
+[[known]]
+tune = "Warhawk"
+subtune = 2
+issue = "111"
 
 [[known]]
 tune = "Warhawk"
