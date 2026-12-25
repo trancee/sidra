@@ -37,3 +37,13 @@ The fit has no stimulus that pins the envelope shape through the mixer amp's com
 - Q1: diagnose first. A throwaway release probe on `proto/111-envelope` measures the T2-style envelope dB error (20 ms RMS, p95) on the fit's existing fit-oracle references, pre-108 against merged parameters. **Yes.**
 - Q2: fit only fit-oracle stimuli, never Warhawk or other T2 tunes. **Yes.**
 - Q3: "no regression" means T2 passes with no new known entries and the 1.740 guard holds; stage losses may move. **Yes.**
+
+## Results
+
+### Result 1: diagnosis (branch `proto/111-envelope`)
+
+- On the fit's own references, the dac envelope walk's T2-style envelope error is the same for pre-108 and merged parameters (within 0.04 dB). The walk ends near -22 dB, so it never reaches low envelope codes.
+- Warhawk #2, binned by reference level (`warhawk2-bins.log`): loud frames match within 0.2 dB. Quiet frames (-50 to -40 dBFS) are 1–2 dB too quiet in **both** builds, and they set the p95. The merged build only shifts every bin by about -0.05 dB through the loudness match. Pre-108 passed by luck.
+- The worst frames are long plateaus from 5.49 s that step by 1.4 dB, a slow release at envelope codes of about 6–7 (sidra is 2.0 dB under). The first five frames are a power-on transient.
+- Release probe (`proto_111_release.rs`, a 440 Hz saw on voice 3, release A, at volume 15 and 7; fit-oracle against the shipped parameters, level per ENV3 code relative to code 93): sidra's level drops in **steps at the bit boundaries** 64, 32, 16 and 8. It reaches -0.3 dB below 64, -0.7 below 32, -1.4 at code 13, -2.9 at code 5 and -7.2 at code 1. It is identical at volume 15 and 7, and pre-108 and merged differ by 0.004 dB.
+- Cause: the 6581 envelope DAC ladder's bit weights (die-documented R/2.02R, unterminated, never fitted) differ from the oracle's. The mixer amp refit is not the cause.
