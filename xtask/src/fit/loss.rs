@@ -198,3 +198,69 @@ impl Welch {
         sum.iter().map(|s| s / f64::from(segments.max(1))).collect()
     }
 }
+
+/// One release of the envelope through its codes: the reference and model output and the
+/// reference's ENV3 code per sample.
+#[derive(Clone, Copy, Debug)]
+pub struct Release<'a> {
+    pub reference: &'a [f64],
+    pub model: &'a [f64],
+    pub codes: &'a [u8],
+}
+
+/// Runs of one code shorter than this are left out: the release passes through them too fast
+/// for a level.
+const MIN_RUN: usize = 2000;
+/// Samples at the start of each run left out while the output settles on the new level.
+const RUN_SETTLE: usize = 500;
+
+/// The envelope DAC's level error (issue 111): the mean absolute difference in dB between
+/// reference and model of each code's AC level relative to the release's highest code below
+/// $FF, over every other code held long enough in every release. $FF is left out, as its
+/// level carries the gate's transient; relative levels make one gain per release free.
+pub fn env_level_db(releases: &[Release]) -> f64 {
+    let mut errors = Vec::new();
+    for release in releases {
+        let mut energy = std::collections::BTreeMap::<u8, (f64, f64, usize)>::new();
+        let mut start = 0;
+        while start < release.codes.len() {
+            let code = release.codes[start];
+            let end = start
+                + release.codes[start..]
+                    .iter()
+                    .take_while(|&&c| c == code)
+                    .count();
+            if end - start > MIN_RUN && code != 0xFF {
+                let run = start + RUN_SETTLE..end;
+                let entry = energy.entry(code).or_default();
+                entry.0 += ac_energy(&release.reference[run.clone()]);
+                entry.1 += ac_energy(&release.model[run.clone()]);
+                entry.2 += run.len();
+            }
+            start = end;
+        }
+        let db = |(reference, model, n): (f64, f64, usize)| {
+            (
+                10.0 * (reference / n as f64).log10(),
+                10.0 * (model / n as f64).log10(),
+            )
+        };
+        let Some((&top, &top_energy)) = energy.iter().next_back() else {
+            continue;
+        };
+        let (top_reference, top_model) = db(top_energy);
+        for (&code, &e) in &energy {
+            if code != top {
+                let (reference, model) = db(e);
+                errors.push((model - top_model) - (reference - top_reference));
+            }
+        }
+    }
+    errors.iter().map(|e| e.abs()).sum::<f64>() / errors.len() as f64
+}
+
+/// The sum of squared deviations from the mean.
+fn ac_energy(x: &[f64]) -> f64 {
+    let mean = x.iter().sum::<f64>() / x.len() as f64;
+    x.iter().map(|v| (v - mean).powi(2)).sum()
+}
