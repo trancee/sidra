@@ -1,7 +1,7 @@
 # M5: filter stimulus at low cutoff and high resonance
 
 Type: slice
-Status: claimed
+Status: resolved
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -288,3 +288,7 @@ Gates on the branch:
 - `cargo xtask quality`
 - `cargo xtask fit --score --check`
 - `cargo xtask verify t2` (passes; median snr 14.23, median lsd 2.77, still known)
+
+## Answer
+
+Resolved by PR #82 (squash `ea198cd`). The filter loss now weights high-resonance blocks on fine bins, with 40 ms low-FC settles. A required `[guard] filter_high_res_max = 1.740` (main's pre-108 low-pass r12–15 loss) is enforced by `fit`, `fit --score --check` and `fit --check`. The chain alternates filter and dac_dc twice. Shipped 6581 fit: filter 0.994, dac_dc 41.343, distortion 7.564, LP r12–15 1.334. T2 median snr 13.07 → 14.23, median lsd 2.82 → 2.77 (still known against 2.75). Nine known failures cleared. Warhawk #2's envelope p95 regression is tracked by issue 111. The 6581 band-pass lows' margin was lowered to 8 dB (reSIDfp measures 9.85 dB). Prototype: branch `proto/108-gap`.
