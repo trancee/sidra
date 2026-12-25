@@ -518,7 +518,7 @@ pub const MOS6581: Params = Params {
         env: Param {
             value: Ladder {
                 r: 18.82,
-                two_r: 37.73 + 0.29563,
+                two_r: 18.82 * 2.2,
                 terminated: false,
             },
             provenance: Provenance::Die,

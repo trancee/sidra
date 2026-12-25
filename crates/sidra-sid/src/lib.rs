@@ -16,6 +16,9 @@ pub mod params {
 }
 pub mod registry;
 
+/// PROTOTYPE (issue 111): the envelope DAC's leak, as f64 bits.
+pub static PROTO_ENV_LEAK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0.0073f64.to_bits());
+
 use alloc::vec::Vec;
 pub use board::{Board, BoardKind};
 use envelope::Envelope;
@@ -239,7 +242,14 @@ impl Sid {
             pots: [0; 2],
             pot_inputs: [None; 2],
             wave_dac: dac::table(&params.dac.wave.value, 12),
-            env_dac: dac::table(&params.dac.env.value, 8),
+            // PROTOTYPE (issue 111): an additive leak, `PROTO_ENV_LEAK` of full scale.
+            env_dac: {
+                let leak = f64::from_bits(PROTO_ENV_LEAK.load(core::sync::atomic::Ordering::Relaxed));
+                dac::table(&params.dac.env.value, 8)
+                    .into_iter()
+                    .map(|t| leak + (1.0 - leak) * t)
+                    .collect()
+            },
             filter: Filter::new(&params.filter),
             filter_regs: filter::Registers::default(),
             out: 0.0,

@@ -1,0 +1,4 @@
+leak: env3 at zero window oracle 0 sidra 0
+leak oracle: 440 Hz at env 255 63.37 dB, at env 0 20.66 dB, ratio -42.71 dB
+leak sidra: 440 Hz at env 255 -16.26 dB, at env 0 -58.76 dB, ratio -42.50 dB
+.scan leak 0.0000 ratio 0.00 terminated false: mismatches 10624 mean|err| 0.455 61:-0.03 29:-0.23 13:-0.74 5:-1.95 1:-5.94 61:-0.05 29:-0.27 13:-0.77 5:-1.99 1:-6.06
