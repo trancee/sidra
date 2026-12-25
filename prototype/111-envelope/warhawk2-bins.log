@@ -1,0 +1,50 @@
+pre108 warp (-542.7714285714286, 0.00019285714285714248, True) gain 1.0064
+  v1: frames 589 mean|d| 0.561 p95|d| 2.604 bias -0.245
+    ref  -50.. -45 dB: n    32 mean -2.028 p95|d| 3.611
+    ref  -45.. -40 dB: n    52 mean -0.876 p95|d| 2.399
+    ref  -40.. -35 dB: n    58 mean -0.662 p95|d| 1.359
+    ref  -35.. -30 dB: n    34 mean -0.312 p95|d| 0.380
+    ref  -30.. -25 dB: n    42 mean -0.032 p95|d| 0.300
+    ref  -25.. -20 dB: n    49 mean +0.150 p95|d| 0.323
+    ref  -20.. -15 dB: n   322 mean +0.028 p95|d| 0.163
+  v2: frames 588 mean|d| 0.563 p95|d| 2.637 bias -0.248
+    ref  -50.. -45 dB: n    32 mean -2.008 p95|d| 3.651
+    ref  -45.. -40 dB: n    52 mean -0.722 p95|d| 4.056
+    ref  -40.. -35 dB: n    57 mean -0.779 p95|d| 1.291
+    ref  -35.. -30 dB: n    35 mean -0.317 p95|d| 0.417
+    ref  -30.. -25 dB: n    41 mean -0.041 p95|d| 0.303
+    ref  -25.. -20 dB: n    51 mean +0.128 p95|d| 0.333
+    ref  -20.. -15 dB: n   320 mean +0.021 p95|d| 0.161
+  v3: frames 585 mean|d| 0.558 p95|d| 2.583 bias -0.251
+    ref  -50.. -45 dB: n    29 mean -1.866 p95|d| 3.566
+    ref  -45.. -40 dB: n    52 mean -0.737 p95|d| 4.195
+    ref  -40.. -35 dB: n    57 mean -0.795 p95|d| 1.369
+    ref  -35.. -30 dB: n    35 mean -0.330 p95|d| 0.418
+    ref  -30.. -25 dB: n    41 mean -0.077 p95|d| 0.403
+    ref  -25.. -20 dB: n    51 mean +0.087 p95|d| 0.372
+    ref  -20.. -15 dB: n   320 mean +0.004 p95|d| 0.183
+merged warp (-542.7714285714286, 0.00019285714285714248, True) gain 1.0004
+  v1: frames 589 mean|d| 0.582 p95|d| 2.669 bias -0.297
+    ref  -50.. -45 dB: n    32 mean -2.075 p95|d| 3.680
+    ref  -45.. -40 dB: n    52 mean -0.923 p95|d| 2.465
+    ref  -40.. -35 dB: n    58 mean -0.717 p95|d| 1.425
+    ref  -35.. -30 dB: n    34 mean -0.377 p95|d| 0.444
+    ref  -30.. -25 dB: n    42 mean -0.095 p95|d| 0.365
+    ref  -25.. -20 dB: n    49 mean +0.092 p95|d| 0.263
+    ref  -20.. -15 dB: n   322 mean -0.021 p95|d| 0.115
+  v2: frames 588 mean|d| 0.589 p95|d| 2.705 bias -0.299
+    ref  -50.. -45 dB: n    32 mean -2.055 p95|d| 3.716
+    ref  -45.. -40 dB: n    52 mean -0.760 p95|d| 4.272
+    ref  -40.. -35 dB: n    57 mean -0.841 p95|d| 1.356
+    ref  -35.. -30 dB: n    35 mean -0.382 p95|d| 0.483
+    ref  -30.. -25 dB: n    41 mean -0.104 p95|d| 0.367
+    ref  -25.. -20 dB: n    51 mean +0.070 p95|d| 0.275
+    ref  -20.. -15 dB: n   320 mean -0.027 p95|d| 0.139
+  v3: frames 585 mean|d| 0.589 p95|d| 2.649 bias -0.303
+    ref  -50.. -45 dB: n    29 mean -1.911 p95|d| 3.632
+    ref  -45.. -40 dB: n    52 mean -0.775 p95|d| 4.412
+    ref  -40.. -35 dB: n    57 mean -0.858 p95|d| 1.435
+    ref  -35.. -30 dB: n    35 mean -0.395 p95|d| 0.482
+    ref  -30.. -25 dB: n    41 mean -0.140 p95|d| 0.466
+    ref  -25.. -20 dB: n    51 mean +0.028 p95|d| 0.313
+    ref  -20.. -15 dB: n   320 mean -0.045 p95|d| 0.194

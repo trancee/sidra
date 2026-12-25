@@ -1,0 +1,93 @@
+running 1 test
+env Dac 985248 Hz: frames 89 mean 0.211 p95 0.662 bias +0.014
+env dac 985248 t   0 ms: ref  -10.20 dB err +0.046
+env dac 985248 t  50 ms: ref  -12.62 dB err +0.013
+env dac 985248 t 100 ms: ref  -14.71 dB err -0.116
+env dac 985248 t 150 ms: ref  -17.21 dB err -0.031
+env dac 985248 t 200 ms: ref  -23.14 dB err +0.221
+env dac 985248 t 250 ms: ref  -31.38 dB err +0.286
+env dac 985248 t 300 ms: ref  -36.84 dB err +0.921
+env dac 985248 t 350 ms: ref  -24.77 dB err +0.197
+env dac 985248 t 400 ms: ref  -28.06 dB err -0.487
+env dac 985248 t 450 ms: ref  -29.24 dB err -0.389
+env dac 985248 t 500 ms: ref  -19.78 dB err +0.049
+env dac 985248 t 550 ms: ref  -19.05 dB err +0.079
+env dac 985248 t 600 ms: ref  -19.47 dB err +0.038
+env dac 985248 t 650 ms: ref  -20.17 dB err -0.029
+env dac 985248 t 700 ms: ref  -20.86 dB err -0.088
+env dac 985248 t 750 ms: ref  -21.50 dB err -0.140
+env dac 985248 t 800 ms: ref  -22.10 dB err -0.172
+env dac 985248 t 850 ms: ref  -22.51 dB err -0.191
+env Dc 985248 Hz: frames 31 mean 0.198 p95 0.766 bias +0.008
+env Distortion 985248 Hz: frames 348 mean 5.364 p95 18.244 bias -2.307
+env dist 985248 filt 0 voices 1 vol 15: ref   -9.26 dB err -1.055
+env dist 985248 filt 0 voices 1 vol 11: ref  -13.40 dB err -1.137
+env dist 985248 filt 0 voices 1 vol  7: ref  -20.54 dB err -1.358
+env dist 985248 filt 0 voices 1 vol  3: ref  -31.95 dB err -0.055
+env dist 985248 filt 0 voices 2 vol 15: ref  -10.73 dB err -1.304
+env dist 985248 filt 0 voices 2 vol 11: ref  -15.59 dB err -1.466
+env dist 985248 filt 0 voices 2 vol  7: ref  -24.65 dB err -1.864
+env dist 985248 filt 0 voices 2 vol  3: ref  -22.17 dB err -0.553
+env dist 985248 filt 0 voices 3 vol 15: ref  -11.00 dB err -1.617
+env dist 985248 filt 0 voices 3 vol 11: ref  -16.70 dB err -1.754
+env dist 985248 filt 0 voices 3 vol  7: ref  -24.00 dB err -1.711
+env dist 985248 filt 0 voices 3 vol  3: ref  -18.72 dB err -0.774
+env dist 985248 filt 1 voices 1 vol 15: ref  -10.12 dB err +4.153
+env dist 985248 filt 1 voices 1 vol 11: ref  -12.49 dB err +3.459
+env dist 985248 filt 1 voices 1 vol  7: ref  -14.99 dB err +1.959
+env dist 985248 filt 1 voices 1 vol  3: ref  -18.55 dB err -1.721
+env dist 985248 filt 1 voices 2 vol 15: ref  -12.98 dB err +4.261
+env dist 985248 filt 1 voices 2 vol 11: ref  -15.66 dB err +3.163
+env dist 985248 filt 1 voices 2 vol  7: ref  -19.15 dB err +0.599
+env dist 985248 filt 1 voices 2 vol  3: ref  -26.32 dB err -8.098
+env dist 985248 filt 1 voices 3 vol 15: ref  -14.52 dB err +4.017
+env dist 985248 filt 1 voices 3 vol 11: ref  -17.78 dB err +2.611
+env dist 985248 filt 1 voices 3 vol  7: ref  -22.73 dB err -1.228
+env dist 985248 filt 1 voices 3 vol  3: ref  -33.39 dB err +10.426
+env Dac 1022730 Hz: frames 89 mean 0.214 p95 0.886 bias +0.013
+env dac 1022730 t   0 ms: ref  -10.18 dB err -0.044
+env dac 1022730 t  50 ms: ref  -12.64 dB err +0.024
+env dac 1022730 t 100 ms: ref  -14.78 dB err +0.007
+env dac 1022730 t 150 ms: ref  -17.86 dB err -0.140
+env dac 1022730 t 200 ms: ref  -24.79 dB err -0.190
+env dac 1022730 t 250 ms: ref  -32.74 dB err +0.007
+env dac 1022730 t 300 ms: ref  -36.28 dB err +0.804
+env dac 1022730 t 350 ms: ref  -24.43 dB err +0.133
+env dac 1022730 t 400 ms: ref  -28.79 dB err -0.143
+env dac 1022730 t 450 ms: ref  -28.11 dB err -0.932
+env dac 1022730 t 500 ms: ref  -19.65 dB err -0.016
+env dac 1022730 t 550 ms: ref  -19.13 dB err +0.110
+env dac 1022730 t 600 ms: ref  -19.68 dB err +0.138
+env dac 1022730 t 650 ms: ref  -20.47 dB err +0.133
+env dac 1022730 t 700 ms: ref  -21.18 dB err +0.109
+env dac 1022730 t 750 ms: ref  -21.90 dB err +0.091
+env dac 1022730 t 800 ms: ref  -22.51 dB err +0.083
+env dac 1022730 t 850 ms: ref  -22.92 dB err +0.074
+env Dc 1022730 Hz: frames 31 mean 0.013 p95 0.039 bias +0.006
+env Distortion 1022730 Hz: frames 348 mean 5.435 p95 19.135 bias -2.306
+env dist 1022730 filt 0 voices 1 vol 15: ref   -9.49 dB err -1.037
+env dist 1022730 filt 0 voices 1 vol 11: ref  -13.67 dB err -1.058
+env dist 1022730 filt 0 voices 1 vol  7: ref  -20.83 dB err -1.141
+env dist 1022730 filt 0 voices 1 vol  3: ref  -31.17 dB err -0.708
+env dist 1022730 filt 0 voices 2 vol 15: ref  -11.06 dB err -1.225
+env dist 1022730 filt 0 voices 2 vol 11: ref  -15.92 dB err -1.306
+env dist 1022730 filt 0 voices 2 vol  7: ref  -24.72 dB err -1.640
+env dist 1022730 filt 0 voices 2 vol  3: ref  -21.74 dB err -0.887
+env dist 1022730 filt 0 voices 3 vol 15: ref  -11.18 dB err -1.524
+env dist 1022730 filt 0 voices 3 vol 11: ref  -16.77 dB err -1.619
+env dist 1022730 filt 0 voices 3 vol  7: ref  -24.04 dB err -1.950
+env dist 1022730 filt 0 voices 3 vol  3: ref  -18.61 dB err -0.967
+env dist 1022730 filt 1 voices 1 vol 15: ref   -9.95 dB err +4.053
+env dist 1022730 filt 1 voices 1 vol 11: ref  -12.23 dB err +3.374
+env dist 1022730 filt 1 voices 1 vol  7: ref  -15.02 dB err +2.003
+env dist 1022730 filt 1 voices 1 vol  3: ref  -18.66 dB err -1.597
+env dist 1022730 filt 1 voices 2 vol 15: ref  -12.79 dB err +4.194
+env dist 1022730 filt 1 voices 2 vol 11: ref  -15.89 dB err +3.320
+env dist 1022730 filt 1 voices 2 vol  7: ref  -19.84 dB err +0.919
+env dist 1022730 filt 1 voices 2 vol  3: ref  -26.77 dB err -7.659
+env dist 1022730 filt 1 voices 3 vol 15: ref  -14.38 dB err +3.990
+env dist 1022730 filt 1 voices 3 vol 11: ref  -17.79 dB err +2.572
+env dist 1022730 filt 1 voices 3 vol  7: ref  -23.30 dB err -0.927
+env dist 1022730 filt 1 voices 3 vol  3: ref  -33.19 dB err +10.199
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.17s

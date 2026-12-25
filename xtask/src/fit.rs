@@ -141,7 +141,7 @@ pub fn run(root: &std::path::Path, mode: Mode, cancel: &AtomicBool) -> Result<()
 }
 
 /// The 6581 references at PAL and NTSC, and what they were captured with.
-fn references(root: &std::path::Path) -> Result<(Vec<stage::Reference>, render::Header), String> {
+pub fn references(root: &std::path::Path) -> Result<(Vec<stage::Reference>, render::Header), String> {
     use sha2::{Digest, Sha256};
     let harness = harness(root)?;
     let cache = root.join(CACHE_DIR);
