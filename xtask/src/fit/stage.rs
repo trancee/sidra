@@ -150,13 +150,14 @@ pub fn fit_stage(
     }
 }
 
-/// The order [`fit_chain`] runs the stages in: env_dac first, as its levels are relative to
-/// each release's and hold whatever the amps; dac_dc again after the filter, which owns the
+/// The order [`fit_chain`] runs the stages in: dac_dc again after the filter, which owns the
 /// voices' range, so its levels and voice DC hold at that range. The two share the mixer and
 /// volume amps, so they alternate twice: one pair leaves the shipped filter loss at 1.642, two
-/// settle it at 0.994 with dac_dc still met (issue 108, `proto/108-gap`).
+/// settle it at 0.994 with dac_dc still met (issue 108, `proto/108-gap`). env_dac runs last:
+/// its release levels pass through the fitted mixer and volume amps (0.038 dB from them,
+/// 0.171 from the initial ones), while every other stage holds the envelope at $FF, where
+/// the leak and ladder do not reach (issue 111).
 const CHAIN: [Stage; 8] = [
-    Stage::EnvDac,
     Stage::DacDc,
     Stage::Combined,
     Stage::Filter,
@@ -164,6 +165,7 @@ const CHAIN: [Stage; 8] = [
     Stage::Filter,
     Stage::DacDc,
     Stage::Distortion,
+    Stage::EnvDac,
 ];
 
 /// Runs every stage over `references` in [`CHAIN`] order, calling `each` with its stage, loss
