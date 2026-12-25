@@ -239,7 +239,13 @@ impl Sid {
             pots: [0; 2],
             pot_inputs: [None; 2],
             wave_dac: dac::table(&params.dac.wave.value, 12),
-            env_dac: dac::table(&params.dac.env.value, 8),
+            env_dac: {
+                let leak = params.dac.env_leak.value;
+                dac::table(&params.dac.env.value, 8)
+                    .into_iter()
+                    .map(|level| leak + (1.0 - leak) * level)
+                    .collect()
+            },
             filter: Filter::new(&params.filter),
             filter_regs: filter::Registers::default(),
             out: 0.0,
@@ -248,7 +254,8 @@ impl Sid {
     }
 
     /// Mutes or unmutes voice `voice` (0–2): a muted voice reaches the filter and mixer as if
-    /// at envelope 0, while its oscillator still syncs and ring-modulates its neighbour.
+    /// at envelope 0 through a tight envelope DAC (no leak, as sidplayfp's `-u`), while its
+    /// oscillator still syncs and ring-modulates its neighbour.
     pub fn set_muted(&mut self, voice: usize, muted: bool) {
         self.muted[voice] = muted;
     }
@@ -393,14 +400,15 @@ impl Sid {
     }
 
     /// Runs the voices' DAC outputs through the filter, mixer and volume stage. The envelope
-    /// DAC's 0 bits pull a voice to the waveform DAC's zero level, so a silent voice sits there.
+    /// DAC's 0 bits pull a voice to the waveform DAC's zero level, so a silent voice sits there,
+    /// apart from the envelope DAC's leak; a muted voice sits there exactly.
     fn mix(&mut self) -> f64 {
         let zero = self.wave_dac[usize::from(self.params.voice_dc.value)];
         let volts = self.params.voice_volts.value;
         let voices = core::array::from_fn(|v| {
             let wave = self.wave_dac[usize::from(self.waveform(v))];
             let env = match self.muted[v] {
-                true => self.env_dac[0],
+                true => 0.0,
                 false => self.env_dac[usize::from(self.envelope(v))],
             };
             volts.zero + volts.range * (wave - zero) * env

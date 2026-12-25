@@ -119,11 +119,13 @@ pub struct Ladder {
     pub terminated: bool,
 }
 
-/// The waveform (12-bit) and envelope (8-bit) DACs of a voice.
+/// The waveform (12-bit) and envelope (8-bit) DACs of a voice. `env_leak` is the fraction of
+/// the waveform the envelope DAC passes at code 0: its level is `leak + (1 − leak) · ladder`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Dac {
     pub wave: Param<Ladder>,
     pub env: Param<Ladder>,
+    pub env_leak: Param<f64>,
 }
 
 /// A voice's output in volts: `zero + range · (wave − zero level) · envelope`, from the DAC
@@ -524,6 +526,11 @@ pub const MOS6581: Params = Params {
             provenance: Provenance::Die,
             source: "SID_schematics wiki, 6581 analog schematic (6581R2 die): R/2.02R, LSB end open",
         },
+        env_leak: Param {
+            value: 0.0,
+            provenance: Provenance::Placeholder,
+            source: "a tight envelope DAC until the env_dac stage fits the leak (issue 111)",
+        },
     },
     voice_dc: fitted::VOICE_DC.fitted_or(Param {
         value: 0x380,
@@ -570,6 +577,11 @@ pub const MOS8580: Params = Params {
             provenance: Provenance::Placeholder,
             source: "SID_schematics wiki, 8580 DACs: R/1.979R; 105.36k to 4.759 V not yet modelled (M7)",
         },
+        env_leak: Param {
+            value: 0.0,
+            provenance: Provenance::Placeholder,
+            source: "a tight envelope DAC until the 8580 is measured or fitted (M7)",
+        },
     },
     voice_dc: Param {
         value: 0x800,
@@ -613,6 +625,7 @@ impl Params {
             self.combined.pulse_saw_tri.entry("combined.pulse_saw_tri"),
             self.dac.wave.entry("dac.wave"),
             self.dac.env.entry("dac.env"),
+            self.dac.env_leak.entry("dac.env_leak"),
             self.voice_dc.entry("voice_dc"),
             self.voice_volts.entry("voice_volts"),
         ];

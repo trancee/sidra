@@ -188,8 +188,8 @@ fn an_empty_6581_mixer_settles_on_its_own_curve() {
 
 /// Voice 1 plays a saw (gated when `gate`) at full sustain, and drives voice 2's sync and
 /// ring modulation; voice 2 plays a ring-modulated, synced triangle.
-fn voice_1_driving_voice_2(model: Model, gate: bool) -> Sid {
-    let mut sid = Sid::new(model);
+fn voice_1_driving_voice_2(model: Model, params: &Params, gate: bool) -> Sid {
+    let mut sid = Sid::with_params(model, params);
     sid.write(MODE_VOL, 0x0F);
     sid.write(SR, 0xF0);
     sid.write(FREQ_HI, 0x13);
@@ -200,21 +200,61 @@ fn voice_1_driving_voice_2(model: Model, gate: bool) -> Sid {
     sid
 }
 
-/// A muted voice is heard as if never gated, but its oscillator still syncs and
-/// ring-modulates its neighbour (sidplayfp's `-u`).
+/// `model`'s registry parameters with the envelope DAC leaking `leak` of the waveform.
+fn leaking(model: Model, leak: f64) -> Params {
+    let mut params = *Params::of(model);
+    params.dac.env_leak.value = leak;
+    params
+}
+
+/// Issue 111: the 6581's envelope DAC passes a fraction of the waveform at envelope 0 (the
+/// oracle's never-gated saw sits 42.7 dB under the one at envelope $FF). A never-gated saw on
+/// unfiltered voice 3 is heard at the leak's fraction of the full-sustain saw; the 8580's
+/// mixer keeps the comparison linear.
+#[test]
+fn an_envelope_dac_leak_is_heard_at_envelope_0() {
+    let saw = |params: &Params, gate: u8| {
+        let mut sid = Sid::with_params(Model::Mos8580, params);
+        sid.write(MODE_VOL, 0x0F);
+        sid.write(V3 + SR, 0xF0);
+        sid.write(V3 + FREQ_HI, 0x10);
+        sid.write(V3 + CONTROL, 0x20 | gate);
+        sid.clock(SETTLE);
+        spread(&mut sid, 4096)
+    };
+
+    let full = saw(&leaking(Model::Mos8580, 0.0), 1);
+    let leaked = saw(&leaking(Model::Mos8580, 0.25), 0);
+    let tight = saw(&leaking(Model::Mos8580, 0.0), 0);
+
+    assert!((leaked / full - 0.25).abs() < 0.01, "{leaked} {full}");
+    assert!(tight < 1e-6, "{tight}");
+}
+
+/// A muted voice is heard as if never gated through a tight envelope DAC: sidplayfp's `-u`
+/// silences the leak a never-gated 6581 voice has (issue 111; its never-gated saw at
+/// −64.5 dB falls to −101.6 dB muted). Its oscillator still syncs and ring-modulates its
+/// neighbour. The leak also lifts voice 2's attack and the never-gated voice 3, so 3OFF
+/// cuts voice 3 and the comparison starts once voice 2 sits at full sustain.
 #[test]
 fn a_muted_voice_sounds_like_one_never_gated_but_still_modulates() {
     for model in [Model::Mos6581, Model::Mos8580] {
-        let mut muted = voice_1_driving_voice_2(model, true);
+        let mut muted = voice_1_driving_voice_2(model, &leaking(model, 0.25), true);
         muted.set_muted(0, true);
-        let mut silent = voice_1_driving_voice_2(model, false);
+        let mut silent = voice_1_driving_voice_2(model, &leaking(model, 0.0), false);
+        for sid in [&mut muted, &mut silent] {
+            sid.write(MODE_VOL, 0x8F);
+            sid.clock(SETTLE);
+            assert_eq!(sid.envelope(1), 0xFF, "{model:?}");
+        }
         for cycle in 0..20_000 {
             muted.clock(1);
             silent.clock(1);
-            assert_eq!(
-                muted.output().to_bits(),
-                silent.output().to_bits(),
-                "{model:?} at {cycle}"
+            assert!(
+                (muted.output() - silent.output()).abs() < 1e-6,
+                "{model:?} at {cycle}: {} {}",
+                muted.output(),
+                silent.output()
             );
         }
 
