@@ -29,3 +29,11 @@ The fit has no stimulus that pins the envelope shape through the mixer amp's com
 
 - Warhawk #2 passes T2 again, and its `t2-known.toml` entry is removed.
 - No other tier regresses.
+
+## Grilling
+
+### Round 1
+
+- Q1: diagnose first. A throwaway release probe on `proto/111-envelope` measures the T2-style envelope dB error (20 ms RMS, p95) on the fit's existing fit-oracle references, pre-108 against merged parameters. **Yes.**
+- Q2: fit only fit-oracle stimuli, never Warhawk or other T2 tunes. **Yes.**
+- Q3: "no regression" means T2 passes with no new known entries and the 1.740 guard holds; stage losses may move. **Yes.**
