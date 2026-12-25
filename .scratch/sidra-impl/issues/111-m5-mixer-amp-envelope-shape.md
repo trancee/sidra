@@ -62,3 +62,16 @@ The fit has no stimulus that pins the envelope shape through the mixer amp's com
 - An additive leak (`env' = leak + (1 − leak) · ladder`) times ratio, scanned (`leak.log`): leak 0.0073 with ratio 2.20 gives mean |err| **0.052 dB**, every code within ±0.1 dB (now 0.727). Hard-coded, sidra's code-0 leak reads -42.5 dB.
 - Warhawk #2 with that build (`warhawk2-leak.log`): `vice_env_act_p95_max_db` **1.00** (limit 2.67; merged 2.70, pre-108 2.64), `env_act_max_db` 0.34 (0.59).
 - So the round 2 Q2 answer (a), the ratio only, is insufficient; a leak parameter is needed (round 3).
+
+### Round 3
+
+- Q1: an additive envelope-DAC leak, `env = leak + (1 − leak) · ladder(code)`, as a separate registry parameter `dac.env_leak`. Fitted for the 6581; the 8580 stays at a 0 placeholder (out of scope). **Yes.**
+- Q2: the `env_dac` stage fits leak and ratio jointly by Nelder–Mead on the per-code dB loss, seeded at (0, 2.02). Supersedes round 2 Q2. **Yes.**
+- Q3: the `env_dac` target is a mean per-code |error| ≤ 0.1 dB. **Yes.**
+- Q4: seams:
+  - S1: `Sid` with `env_leak` outputs the waveform at envelope 0 at the leak's fraction.
+  - S2: the `env_dac` loss on synthetic runs.
+  - S3: the chain order, with `env_dac` first.
+  - S4: `fit-targets.toml` requires an `env_dac` target.
+
+  **Yes.**
