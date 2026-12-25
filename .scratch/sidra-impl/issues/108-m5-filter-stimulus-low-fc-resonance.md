@@ -272,3 +272,19 @@ T2 against main:
 Grilling round 9:
 - Q1 = list Warhawk #2 as a known failure under the new issue 111 ("M5: mixer amp envelope shape (Warhawk #2)"), approved explicitly by the user.
 - Q2 = remove the nine now-passing entries in the same PR.
+
+## Round 10: band-pass test margin
+
+After the refit, `sidra-sid/tests/filter.rs::the_band_pass_output_peaks_between_lows_and_highs` failed. The 6581 band-pass at FC 512, res 0, puts the mid band (2–6 kHz) only 9.69 dB over the lows (150–400 Hz), against the test's margin of 10 dB.
+
+The same stimulus through reSIDfp (fit-oracle harness) gives 9.85 dB; main gave about 10.2. On the octave shape (200–400 Hz against 1.6–3.2 kHz), 108 matches reSIDfp better: 10.72 against reSIDfp's 10.68, where main had 11.41.
+
+Q1 = lower the lows' margin to 8 dB and cite the reSIDfp measurement. The highs keep 10 dB. Approved by the user.
+
+Gates on the branch:
+- `cargo fmt --all --check`
+- `cargo test --workspace`
+- `cargo xtask check`
+- `cargo xtask quality`
+- `cargo xtask fit --score --check`
+- `cargo xtask verify t2` (passes; median snr 14.23, median lsd 2.77, still known)
