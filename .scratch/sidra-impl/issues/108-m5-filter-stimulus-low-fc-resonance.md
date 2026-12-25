@@ -252,3 +252,23 @@ Grilling round 8:
 - Q1 = two fixed rounds in `CHAIN`, which adds about 1 h to the fit.
 - Q2 = the guard stays at main's 1.740.
 - Q3 = S5: the chain runs dac_dc, combined, filter, dac_dc, filter, dac_dc, distortion. It is tested through `run_chain` with an injected stage runner.
+
+## Result 11: refit with two alternation rounds (branch `feat/108-filter-resonance-weighting`)
+
+Shipped losses:
+- dac_dc 41.343
+- filter 0.994 (main 1.482 under the new scorer)
+- distortion 7.564 (missed, not shipped)
+- LP r12–15 1.334 (guard 1.740, holds)
+
+`fit --score --check` passes.
+
+T2 against main:
+- Median snr 14.23 dB (13.07).
+- Median lsd 2.77 dB (2.82), still a known failure against ≤ 2.75.
+- Nine known failures now pass: Hawkeye #1, Ikari_Union #1, Last_Ninja_3 #1/#3/#4, Ocean_Loader_1 #1, Ocean_Loader_2 #1, Sanxion #1, Supremacy #3.
+- One new failure: Warhawk #2 (`vice_env_act_p95_max_db` 2.70 against 2.67; main 2.64). It is unfiltered. All voices worsen uniformly through the refitted mixer amp (gain 2.14 → 2.02), and every refit since 103 misses it.
+
+Grilling round 9:
+- Q1 = list Warhawk #2 as a known failure under the new issue 111 ("M5: mixer amp envelope shape (Warhawk #2)"), approved explicitly by the user.
+- Q2 = remove the nine now-passing entries in the same PR.
