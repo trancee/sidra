@@ -573,7 +573,7 @@ fn shipped_losses_score_the_candidate_as_it_ships() {
 
 /// The filter and dac_dc stages share the mixer and volume amps, and alternating them twice
 /// settles both (issue 108, `proto/108-gap`: shipped filter loss 1.642 after one pair, 0.994
-/// after two); env_dac runs last, on the fitted amps (issue 111).
+/// after two); env_dac runs on the amps the last dac_dc ships, before distortion (issue 111).
 #[test]
 fn the_chain_alternates_the_filter_and_dac_dc_stages_twice() {
     let mut candidate = Candidate::initial(Model::Mos6581);
@@ -598,8 +598,8 @@ fn the_chain_alternates_the_filter_and_dac_dc_stages_twice() {
             Stage::DacDc,
             Stage::Filter,
             Stage::DacDc,
-            Stage::Distortion,
             Stage::EnvDac,
+            Stage::Distortion,
         ]
     );
 }
