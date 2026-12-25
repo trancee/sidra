@@ -319,3 +319,22 @@ fn the_tails_and_the_mode_resistor_are_written_from_distortion() {
     );
     assert!(met.contains("    tail: 0.125,\n"), "{met}");
 }
+
+/// env_dac runs last in the chain, so its envelope DAC comes from its own stage, not from
+/// distortion's candidate (issue 111).
+#[test]
+fn the_envelope_dac_is_written_from_env_dac() {
+    let mut env_dac = fitted();
+    env_dac.env_dac.two_r = 40.75;
+    env_dac.env_leak = 0.0075;
+    let mut after = [fitted(); Stage::COUNT];
+    after[Stage::EnvDac as usize] = env_dac;
+
+    let text = render(&after, &reports(true), &header());
+
+    let ladder = &text[text.find("pub const ENV_DAC").unwrap()..];
+    assert!(ladder.contains("two_r: 40.75,"), "{ladder}");
+    let leak = &text[text.find("pub const ENV_LEAK").unwrap()..];
+    let leak = &leak[..leak.find(';').unwrap()];
+    assert!(leak.contains("value: 0.0075,"), "{leak}");
+}

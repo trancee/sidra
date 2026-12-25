@@ -11,11 +11,11 @@ pub const FITTED_RS: &str = "crates/sidra-sid/src/params/fitted.rs";
 const ORACLE: &str = "libsidplayfp 2.16.1 reSIDfp, captured by the fit harness";
 const BODY: &str = "//! body: sha256 ";
 
-/// The 6581 values the fit sets, by stage: env_dac (`env_dac`, `env_leak`), dac_dc (`comparison_highpass`, `voice_dc`,
-/// `output_gain`, and first `mixer`, `vol_amp`, `ext_in` and `voice_volts`), combined, filter
-/// (`vcr`, `filter_amp`, `fc_dac`, `fc_volts`, `voice_resistor`, `res_feedback` and the leaks) and
-/// distortion (`mixer`, `vol_amp`, `ext_in` and `voice_volts` again, the amps' tails and
-/// `mode_resistor`).
+/// The 6581 values the fit sets, by stage: env_dac (`env_dac`, `env_leak`), dac_dc
+/// (`comparison_highpass`, `voice_dc`, `output_gain`, and first `mixer`, `vol_amp`, `ext_in`
+/// and `voice_volts`), combined, filter (`vcr`, `filter_amp`, `fc_dac`, `fc_volts`,
+/// `voice_resistor`, `res_feedback` and the leaks) and distortion (`mixer`, `vol_amp`, `ext_in`
+/// and `voice_volts` again, the amps' tails and `mode_resistor`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fitted {
     /// The oracle's external DC-blocking corner, in Hz; recorded in the header only, since
@@ -142,6 +142,7 @@ pub fn render(
     };
     let param = |stage: Stage, value: String| gated(stage, None, value);
     let f = &after[Stage::Distortion as usize];
+    let e = &after[Stage::EnvDac as usize];
     let l = &after[levels as usize];
     let pulldowns = ["saw_tri", "pulse_tri", "pulse_saw", "pulse_saw_tri"]
         .iter()
@@ -172,9 +173,9 @@ pub fn render(
                 literal(
                     "Ladder",
                     &[
-                        ("r", format!("{:?}", f.env_dac.r)),
-                        ("two_r", format!("{:?}", f.env_dac.two_r)),
-                        ("terminated", format!("{:?}", f.env_dac.terminated)),
+                        ("r", format!("{:?}", e.env_dac.r)),
+                        ("two_r", format!("{:?}", e.env_dac.two_r)),
+                        ("terminated", format!("{:?}", e.env_dac.terminated)),
                     ],
                 ),
             ),
@@ -182,7 +183,7 @@ pub fn render(
         (
             "The fraction of full scale the envelope DAC passes at code 0.",
             "ENV_LEAK: Param<f64>",
-            param(Stage::EnvDac, format!("{:?}", f.env_leak)),
+            param(Stage::EnvDac, format!("{:?}", e.env_leak)),
         ),
         (
             "The waveform DAC code a voice at envelope 0 outputs.",
