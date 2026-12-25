@@ -1,7 +1,7 @@
 # M5: mixer amp envelope shape (Warhawk #2)
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: none
