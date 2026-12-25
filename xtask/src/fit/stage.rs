@@ -9,7 +9,7 @@ use sidra_sid::registry::{self, Amp, DieFilter, Filter, MIXER_REFERENCE, Params,
 use sidra_sid::{BoardKind, Model};
 
 use super::Segment;
-use super::loss::{Block, COARSE, FINE, log_psd_db, raw_snr_db, snr_db};
+use super::loss::{Block, COARSE, FINE, Release, env_level_db, log_psd_db, raw_snr_db, snr_db};
 use super::{Group, LOW_FC, Run, Stage, Stimulus, simulate};
 
 /// One stimulus and the oracle's response to it.
@@ -19,6 +19,7 @@ pub struct Reference {
     /// The oracle's 16-bit output, one sample per φ2 cycle.
     pub output: Vec<f64>,
     pub osc3: Vec<u8>,
+    pub env3: Vec<u8>,
 }
 
 /// Everything a fit can change: the chip's parameters, its board's, the oracle's output
@@ -51,6 +52,8 @@ impl Candidate {
             combined_snr: [f64::NAN; 4],
         };
         if model == Model::Mos6581 {
+            c.params.dac.env = registry::ENV_DAC_6581_DIE;
+            c.params.dac.env_leak = registry::ENV_LEAK_6581_PREFIT;
             c.params.voice_dc.value = 0x380;
             for k in 0..4 {
                 *combination(&mut c, k) = AND;
@@ -72,6 +75,8 @@ pub fn fitted(c: &Candidate) -> super::render::Fitted {
     let die = *die(&mut c);
     super::render::Fitted {
         comparison_highpass: c.comparison_highpass,
+        env_dac: c.params.dac.env.value,
+        env_leak: c.params.dac.env_leak.value,
         voice_dc: c.params.voice_dc.value,
         output_gain: c.output_gain,
         combined: [
@@ -137,6 +142,7 @@ pub fn fit_stage(
         cancel,
     };
     match stage {
+        Stage::EnvDac => fit.env_dac(candidate),
         Stage::DacDc => fit.dac_dc(candidate),
         Stage::Combined => fit.combined(candidate),
         Stage::Filter => fit.filter(candidate),
@@ -144,11 +150,13 @@ pub fn fit_stage(
     }
 }
 
-/// The order [`fit_chain`] runs the stages in: dac_dc again after the filter, which owns the
+/// The order [`fit_chain`] runs the stages in: env_dac first, as its levels are relative to
+/// each release's and hold whatever the amps; dac_dc again after the filter, which owns the
 /// voices' range, so its levels and voice DC hold at that range. The two share the mixer and
 /// volume amps, so they alternate twice: one pair leaves the shipped filter loss at 1.642, two
 /// settle it at 0.994 with dac_dc still met (issue 108, `proto/108-gap`).
-const CHAIN: [Stage; 7] = [
+const CHAIN: [Stage; 8] = [
+    Stage::EnvDac,
     Stage::DacDc,
     Stage::Combined,
     Stage::Filter,
@@ -193,8 +201,8 @@ pub fn shipped_losses(
     candidate: &Candidate,
     references: &[Reference],
     cancel: &AtomicBool,
-) -> Result<[f64; 4], Cancelled> {
-    let mut losses = [0.0; 4];
+) -> Result<[f64; Stage::COUNT], Cancelled> {
+    let mut losses = [0.0; Stage::COUNT];
     for stage in Stage::ALL {
         let references = of_stage(stage, references);
         let fit = Fit {
@@ -202,6 +210,7 @@ pub fn shipped_losses(
             cancel,
         };
         losses[stage as usize] = match stage {
+            Stage::EnvDac => fit.env_level(candidate)?,
             Stage::DacDc | Stage::Distortion => fit.snr(candidate)?.0,
             Stage::Combined => fit.combined_loss(candidate)?,
             Stage::Filter => fit.psd(candidate)?,
@@ -241,6 +250,7 @@ fn cutoff(s: &Segment) -> u16 {
 /// The references in `stage`'s groups.
 fn of_stage(stage: Stage, references: &[Reference]) -> Vec<&Reference> {
     let groups: &[Group] = match stage {
+        Stage::EnvDac => &[Group::Release],
         Stage::DacDc => &[Group::Dac, Group::Dc],
         Stage::Combined => &[Group::Combined],
         Stage::Filter => &[Group::Filter],
@@ -277,6 +287,43 @@ impl Fit<'_> {
                 .map(|h| h.join().expect("simulation panicked"))
                 .collect()
         }))
+    }
+
+    /// The envelope DAC's leak (searched in percent) and its ladder's 2R/R ratio by
+    /// Nelder–Mead, from the current values (issue 111).
+    fn env_dac(&self, c: &mut Candidate) -> Result<f64, Cancelled> {
+        let base = *c;
+        let place = |x: &[f64]| {
+            let mut t = base;
+            let dac = &mut t.params.dac;
+            dac.env_leak.value = (x[0] / 100.0).clamp(0.0, 0.5);
+            dac.env.value.two_r = dac.env.value.r * x[1].clamp(1.0, 4.0);
+            t
+        };
+        let ladder = c.params.dac.env.value;
+        let x0 = vec![100.0 * c.params.dac.env_leak.value, ladder.two_r / ladder.r];
+        let x = self.minimise(x0, |x| self.env_level(&place(x)))?;
+        *c = place(&x);
+        self.env_level(c)
+    }
+
+    /// The envelope level loss over every release: each segment past the settle period with
+    /// voice 3's gate off.
+    fn env_level(&self, candidate: &Candidate) -> Result<f64, Cancelled> {
+        let runs = self.runs(candidate)?;
+        let mut releases = Vec::new();
+        for (r, run) in self.references.iter().zip(&runs) {
+            for s in r.stimulus.segments().iter().skip(1) {
+                if s.regs[0x12] & 1 == 0 {
+                    releases.push(Release {
+                        reference: &r.output[s.range()],
+                        model: &run.output[s.range()],
+                        codes: &r.env3[s.range()],
+                    });
+                }
+            }
+        }
+        Ok(env_level_db(&releases))
     }
 
     /// The mean level-matched SNR past each stimulus's settle period, and the mean gain.

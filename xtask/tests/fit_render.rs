@@ -15,6 +15,12 @@ fn fitted() -> Fitted {
     };
     Fitted {
         comparison_highpass: 1.25,
+        env_dac: Ladder {
+            r: 18.0,
+            two_r: 40.0,
+            terminated: false,
+        },
+        env_leak: 0.007,
         voice_dc: 0x380,
         output_gain: -4066.5,
         combined: [pulldown; 4],
@@ -63,7 +69,7 @@ fn fitted() -> Fitted {
     }
 }
 
-fn reports(filter_met: bool) -> [Report; 4] {
+fn reports(filter_met: bool) -> [Report; Stage::COUNT] {
     Stage::ALL.map(|stage| Report {
         stage,
         loss: if stage == Stage::Filter { 1.25 } else { 41.5 },
@@ -84,7 +90,7 @@ fn header() -> Header {
 /// Literals are Rust's shortest round-trip form, so the compiled value is bit-identical.
 #[test]
 fn literals_are_exact() {
-    let text = render(&[fitted(); 4], &reports(true), &header());
+    let text = render(&[fitted(); Stage::COUNT], &reports(true), &header());
 
     assert!(
         text.contains("[0.30000000000000004, 1e-300, 0.0,"),
@@ -95,7 +101,7 @@ fn literals_are_exact() {
 
 #[test]
 fn a_pull_down_is_written_with_both_profiles_and_its_threshold_slope() {
-    let text = render(&[fitted(); 4], &reports(true), &header());
+    let text = render(&[fitted(); Stage::COUNT], &reports(true), &header());
 
     assert!(
         text.contains(
@@ -119,7 +125,7 @@ fn a_combination_that_meets_the_target_alone_is_fitted() {
     };
     let mut reports = reports(true);
     reports[Stage::Combined as usize].met = false;
-    let text = render(&[fitted; 4], &reports, &header());
+    let text = render(&[fitted; Stage::COUNT], &reports, &header());
     let slot = |name: &str| {
         let s = &text[text.find(&format!("    {name}: Param")).unwrap()..];
         s[..s.find("\n    },").unwrap()].to_string()
@@ -137,7 +143,7 @@ fn a_combination_that_meets_the_target_alone_is_fitted() {
 
 #[test]
 fn a_missed_stage_is_written_as_placeholder() {
-    let text = render(&[fitted(); 4], &reports(false), &header());
+    let text = render(&[fitted(); Stage::COUNT], &reports(false), &header());
     let vcr = &text[text.find("pub const VCR").unwrap()..];
     let vcr = &vcr[..vcr.find(';').unwrap()];
 
@@ -159,7 +165,7 @@ fn a_stage_missed_as_shipped_is_missed() {
     let filter = &mut reports[Stage::Filter as usize];
     (filter.loss, filter.shipped, filter.shipped_met) = (0.5, 1.537, false);
 
-    let text = render(&[fitted(); 4], &reports, &header());
+    let text = render(&[fitted(); Stage::COUNT], &reports, &header());
 
     let vcr = &text[text.find("pub const VCR").unwrap()..];
     let vcr = &vcr[..vcr.find(';').unwrap()];
@@ -185,7 +191,7 @@ fn a_stage_missed_as_shipped_is_missed() {
 
 #[test]
 fn the_header_records_hashes_and_losses() {
-    let text = render(&[fitted(); 4], &reports(false), &header());
+    let text = render(&[fitted(); Stage::COUNT], &reports(false), &header());
 
     assert!(text.contains(&format!("harness: sha256 {}", "ab".repeat(32))));
     assert!(text.contains(&format!("stimuli: sha256 {}", "cd".repeat(32))));
@@ -206,7 +212,7 @@ fn the_header_records_hashes_and_losses() {
 /// Frozen fields of a fitted struct pass through untouched.
 #[test]
 fn frozen_fields_keep_their_values() {
-    let text = render(&[fitted(); 4], &reports(true), &header());
+    let text = render(&[fitted(); Stage::COUNT], &reports(true), &header());
 
     assert!(text.contains("centre: 6.0,"), "{text}");
     assert!(text.contains("ut: 0.026,"), "{text}");
@@ -223,7 +229,7 @@ fn the_voice_levels_come_from_the_last_stage_that_met() {
     distortion.voice_volts.zero = 9.0;
     distortion.vol_amp.gain = 2000.0;
     distortion.ext_in = 9.5;
-    let after = [dac_dc, dac_dc, dac_dc, distortion];
+    let after = [dac_dc, dac_dc, dac_dc, dac_dc, distortion];
     let mut reports = reports(true);
     let item = |text: &str, name: &str| {
         let item = &text[text.find(name).unwrap()..];
@@ -262,7 +268,7 @@ fn the_mixer_curves_are_written_by_input_count() {
         amp.centre = n as f64 + 0.5;
     }
 
-    let text = render(&[fitted; 4], &reports(true), &header());
+    let text = render(&[fitted; Stage::COUNT], &reports(true), &header());
 
     let mixer = &text[text.find("pub const MIXER: Param<[Amp; 8]>").unwrap()..];
     let mixer = &mixer[..mixer.find("};").unwrap()];
@@ -285,7 +291,7 @@ fn the_tails_and_the_mode_resistor_are_written_from_distortion() {
     let mut distortion = fitted();
     distortion.mixer[0].tail = 0.125;
     distortion.mode_resistor = 572.5;
-    let after = [fitted(), fitted(), fitted(), distortion];
+    let after = [fitted(), fitted(), fitted(), fitted(), distortion];
     let mut reports = reports(true);
     let distortion = &mut reports[Stage::Distortion as usize];
     (distortion.loss, distortion.met) = (19.75, false);

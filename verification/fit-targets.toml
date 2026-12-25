@@ -8,7 +8,13 @@
 # The 6581 and the 8580 share these targets: spread-8580.csv has only one tune (spec §4.3 caveat)
 # and its percentiles (SNR p10 0.8 dB, LSD p10 1.6 dB) are no tighter.
 #
-# Metrics: `snr_db` passes at or above the target; `log_psd_db` passes at or below it.
+# Metrics: `snr_db` passes at or above the target; `log_psd_db` and `level_db` pass at or
+# below it.
+
+[stage.env_dac]
+metric = "level_db"
+target = 0.1
+derivation = "Mean absolute per-code level error (dB) of a 440 Hz saw through rate-$A releases at volume 15 and 7, each ENV3 code's AC level relative to the release's highest code below $FF (issue 111). User decision (issue 111, round 3): 0.1 dB, which the prototype's leak 0.0073 with ladder ratio 2.20 reached (0.052 dB, every code within ±0.1 dB) and the die ladder missed (low codes 1.4–7.2 dB quiet), so Warhawk #2's quiet release frames fell from 2.70 to 1.00 dB of T2 envelope error."
 
 [stage.dac_dc]
 metric = "snr_db"

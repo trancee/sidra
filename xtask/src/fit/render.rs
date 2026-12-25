@@ -11,7 +11,7 @@ pub const FITTED_RS: &str = "crates/sidra-sid/src/params/fitted.rs";
 const ORACLE: &str = "libsidplayfp 2.16.1 reSIDfp, captured by the fit harness";
 const BODY: &str = "//! body: sha256 ";
 
-/// The 6581 values the fit sets, by stage: dac_dc (`comparison_highpass`, `voice_dc`,
+/// The 6581 values the fit sets, by stage: env_dac (`env_dac`, `env_leak`), dac_dc (`comparison_highpass`, `voice_dc`,
 /// `output_gain`, and first `mixer`, `vol_amp`, `ext_in` and `voice_volts`), combined, filter
 /// (`vcr`, `filter_amp`, `fc_dac`, `fc_volts`, `voice_resistor`, `res_feedback` and the leaks) and
 /// distortion (`mixer`, `vol_amp`, `ext_in` and `voice_volts` again, the amps' tails and
@@ -21,6 +21,9 @@ pub struct Fitted {
     /// The oracle's external DC-blocking corner, in Hz; recorded in the header only, since
     /// it describes the oracle, not the chip or the board.
     pub comparison_highpass: f64,
+    pub env_dac: Ladder,
+    /// The fraction of full scale the envelope DAC passes at code 0.
+    pub env_leak: f64,
     pub voice_dc: u16,
     /// Oracle sample units per board-output volt.
     pub output_gain: f64,
@@ -80,6 +83,7 @@ pub struct Header {
 
 pub fn metric(stage: Stage) -> &'static str {
     match stage {
+        Stage::EnvDac => "level_db",
         Stage::Filter => "log_psd_db",
         _ => "snr_db",
     }
@@ -87,7 +91,7 @@ pub fn metric(stage: Stage) -> &'static str {
 
 /// The stage the voice levels come from: the last of dac_dc and distortion that met its target
 /// both at its stage and as shipped (distortion if neither did).
-pub fn levels(reports: &[Report; 4]) -> Stage {
+pub fn levels(reports: &[Report; Stage::COUNT]) -> Stage {
     [Stage::Distortion, Stage::DacDc]
         .into_iter()
         .find(|&s| reports[s as usize].held())
@@ -97,7 +101,11 @@ pub fn levels(reports: &[Report; 4]) -> Stage {
 /// `after` holds the values after each stage's last run, in `Stage::ALL` order. Each value
 /// comes from the last stage, but `mixer`, `vol_amp`, `ext_in` and `voice_volts` come from the
 /// last of dac_dc and distortion that met its target (distortion's if neither did).
-pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> String {
+pub fn render(
+    after: &[Fitted; Stage::COUNT],
+    reports: &[Report; Stage::COUNT],
+    header: &Header,
+) -> String {
     let levels = levels(reports);
     // `own` holds a loss that is held to the stage's target on its own, as each combined
     // pull-down's SNR is (higher is better).
@@ -156,6 +164,26 @@ pub fn render(after: &[Fitted; 4], reports: &[Report; 4], header: &Header) -> St
         })
         .collect::<Vec<_>>();
     let items = [
+        (
+            "The envelope DAC.",
+            "ENV_DAC: Param<Ladder>",
+            param(
+                Stage::EnvDac,
+                literal(
+                    "Ladder",
+                    &[
+                        ("r", format!("{:?}", f.env_dac.r)),
+                        ("two_r", format!("{:?}", f.env_dac.two_r)),
+                        ("terminated", format!("{:?}", f.env_dac.terminated)),
+                    ],
+                ),
+            ),
+        ),
+        (
+            "The fraction of full scale the envelope DAC passes at code 0.",
+            "ENV_LEAK: Param<f64>",
+            param(Stage::EnvDac, format!("{:?}", f.env_leak)),
+        ),
         (
             "The waveform DAC code a voice at envelope 0 outputs.",
             "VOICE_DC: Param<u16>",
@@ -361,12 +389,12 @@ pub struct Recorded {
 }
 
 /// The recorded losses per stage, in `Stage::ALL` order.
-pub fn recorded(text: &str) -> Result<[Recorded; 4], String> {
+pub fn recorded(text: &str) -> Result<[Recorded; Stage::COUNT], String> {
     let mut out = [Recorded {
         shipped: f64::NAN,
         loss: f64::NAN,
         met: false,
-    }; 4];
+    }; Stage::COUNT];
     for stage in Stage::ALL {
         let prefix = format!("//! loss {}: ", stage.key());
         let line = text

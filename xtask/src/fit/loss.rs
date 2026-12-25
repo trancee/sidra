@@ -256,6 +256,10 @@ pub fn env_level_db(releases: &[Release]) -> f64 {
             }
         }
     }
+    assert!(
+        !errors.is_empty(),
+        "no release holds two codes for {MIN_RUN} samples"
+    );
     errors.iter().map(|e| e.abs()).sum::<f64>() / errors.len() as f64
 }
 

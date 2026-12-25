@@ -172,3 +172,17 @@ fn every_lower_code_one_db_loud_is_one_db_of_envelope_level_error() {
 
     assert!((error - 1.0).abs() < 1e-3, "{error}");
 }
+
+/// A release that holds only one code long enough measures no relative level, so the loss
+/// refuses it rather than report a vacuous 0 dB.
+#[test]
+#[should_panic(expected = "no release holds two codes")]
+fn a_release_without_two_held_codes_is_refused() {
+    let (codes, reference) = release(&[0xFF, 0x80], |c| f64::from(c) + 1.0);
+
+    env_level_db(&[Release {
+        reference: &reference,
+        model: &reference,
+        codes: &codes,
+    }]);
+}

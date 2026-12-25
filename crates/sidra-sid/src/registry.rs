@@ -128,6 +128,25 @@ pub struct Dac {
     pub env_leak: Param<f64>,
 }
 
+/// The 6581's envelope DAC as on the die, in kΩ; 2R = leg + mean driver resistance
+/// (282.98 Ω wave, 308.28 Ω zero).
+pub const ENV_DAC_6581_DIE: Param<Ladder> = Param {
+    value: Ladder {
+        r: 18.82,
+        two_r: 37.73 + 0.29563,
+        terminated: false,
+    },
+    provenance: Provenance::Die,
+    source: "SID_schematics wiki, 6581 analog schematic (6581R2 die): R/2.02R, LSB end open",
+};
+
+/// The 6581's envelope DAC leak before the env_dac stage fits it.
+pub const ENV_LEAK_6581_PREFIT: Param<f64> = Param {
+    value: 0.0,
+    provenance: Provenance::Placeholder,
+    source: "a tight envelope DAC until the env_dac stage fits the leak (issue 111)",
+};
+
 /// A voice's output in volts: `zero + range · (wave − zero level) · envelope`, from the DAC
 /// tables' normalised levels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -516,21 +535,8 @@ pub const MOS6581: Params = Params {
             provenance: Provenance::Die,
             source: "SID_schematics wiki, 6581 analog schematic (6581R2 die): R/2.02R, LSB end open",
         },
-        // kΩ; 2R = leg + mean driver resistance (282.98 Ω wave, 308.28 Ω zero).
-        env: Param {
-            value: Ladder {
-                r: 18.82,
-                two_r: 37.73 + 0.29563,
-                terminated: false,
-            },
-            provenance: Provenance::Die,
-            source: "SID_schematics wiki, 6581 analog schematic (6581R2 die): R/2.02R, LSB end open",
-        },
-        env_leak: Param {
-            value: 0.0,
-            provenance: Provenance::Placeholder,
-            source: "a tight envelope DAC until the env_dac stage fits the leak (issue 111)",
-        },
+        env: ENV_DAC_6581_DIE,
+        env_leak: ENV_LEAK_6581_PREFIT,
     },
     voice_dc: fitted::VOICE_DC.fitted_or(Param {
         value: 0x380,
