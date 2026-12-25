@@ -1,4 +1,4 @@
-# M5: mixer amp envelope shape (Warhawk #2)
+# M5: 6581 envelope DAC low codes (Warhawk #2)
 
 Type: slice
 Status: claimed
@@ -47,3 +47,10 @@ The fit has no stimulus that pins the envelope shape through the mixer amp's com
 - The worst frames are long plateaus from 5.49 s that step by 1.4 dB, a slow release at envelope codes of about 6–7 (sidra is 2.0 dB under). The first five frames are a power-on transient.
 - Release probe (`proto_111_release.rs`, a 440 Hz saw on voice 3, release A, at volume 15 and 7; fit-oracle against the shipped parameters, level per ENV3 code relative to code 93): sidra's level drops in **steps at the bit boundaries** 64, 32, 16 and 8. It reaches -0.3 dB below 64, -0.7 below 32, -1.4 at code 13, -2.9 at code 5 and -7.2 at code 1. It is identical at volume 15 and 7, and pre-108 and merged differ by 0.004 dB.
 - Cause: the 6581 envelope DAC ladder's bit weights (die-documented R/2.02R, unterminated, never fitted) differ from the oracle's. The mixer amp refit is not the cause.
+
+### Round 2
+
+- Q1: retitle 111 to "M5: 6581 envelope DAC low codes"; the acceptance is unchanged. **Yes.**
+- Q2: fit the envelope ladder's 2R/R ratio only (unterminated as on the die, die 2.02 as the seed; the provenance becomes fitted). **(a).**
+- Q3: a new release stimulus group, scored by the mean dB error per envelope code relative to a high code, in a new `env_dac` stage first in the chain; its target set from the measured loss. **Yes.**
+- Q4: envelope DAC only; a wave-DAC mismatch becomes a separate ticket. **Yes.**
