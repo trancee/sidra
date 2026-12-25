@@ -151,8 +151,10 @@ fn the_band_pass_output_peaks_between_lows_and_highs() {
             gain(30_000.0, 60_000.0),
         );
 
+        // reSIDfp's 6581 itself puts the mid band only 9.85 dB over the lows with this stimulus
+        // (issue 108), so the lows' margin sits below that.
         assert!(
-            mid > low + 10.0 && mid > high + 10.0,
+            mid > low + 8.0 && mid > high + 10.0,
             "{model:?} {low} {mid} {high}"
         );
     }

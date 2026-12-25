@@ -15,7 +15,7 @@ mod stimuli;
 
 pub use capture::{CACHE_DIR, Capture, HARNESS_BIN, capture, capture_all, harness};
 pub use simulate::{Run, simulate};
-pub use stimuli::{Command, Group, NTSC, PAL, SETTLE_MS, Segment, Stimulus, stimuli};
+pub use stimuli::{Command, Group, LOW_FC, NTSC, PAL, SETTLE_MS, Segment, Stimulus, stimuli};
 
 /// What `cargo xtask fit` does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +32,7 @@ pub enum Mode {
 
 /// The shipped-loss line `fit --score` prints for the parent fit to read.
 const SHIPPED: &str = "fit --score: shipped";
+const HIGH_RES: &str = "fit --score: high-resonance low-pass";
 
 /// `cargo xtask fit`: captures the 6581 stimuli at PAL and NTSC, fits the stages in chain order
 /// (`stage::fit_chain`) and writes `fitted.rs` from each stage's last run; then it scores the
@@ -111,16 +112,22 @@ pub fn run(root: &std::path::Path, mode: Mode, cancel: &AtomicBool) -> Result<()
         std::fs::write(&path, render::render(&after, reports, &header))
             .map_err(|e| format!("{}: {e}", path.display()))
     };
+    let previous = std::fs::read_to_string(&path).ok();
     write(&reports)?;
     for _ in 0..2 {
         let levels = render::levels(&reports);
-        let shipped = score_shipped(root)?;
+        let (shipped, high_res) = score_shipped(root)?;
         for (r, loss) in reports.iter_mut().zip(shipped) {
             (r.shipped, r.shipped_met) = (loss, targets.met(r.stage, loss));
         }
         write(&reports)?;
         if render::levels(&reports) == levels {
-            return Ok(());
+            return targets.guard_high_res(high_res).or_else(|e| {
+                if let Some(text) = &previous {
+                    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+                }
+                Err(format!("{e}; {} restored", path.display()))
+            });
         }
         println!(
             "fit: the voice levels now come from {}; scoring again",
@@ -189,6 +196,12 @@ fn score(
     }
     let exact: Vec<_> = shipped.iter().map(|l| format!("{l:?}")).collect();
     println!("{SHIPPED} {}", exact.join(" "));
+    let high_res = stage::high_resonance_loss(&candidate, references, cancel)
+        .map_err(|stage::Cancelled| "fit --score: cancelled".to_string())?;
+    println!("{HIGH_RES} {high_res:?}");
+    if check {
+        targets.guard_high_res(high_res)?;
+    }
     if check {
         for ((stage, loss), recorded) in Stage::ALL.iter().zip(shipped).zip(render::recorded(text)?)
         {
@@ -208,8 +221,8 @@ fn score(
 }
 
 /// Runs `fit --score` in a fresh build, so it scores the `fitted.rs` just written, and returns
-/// its shipped losses.
-fn score_shipped(root: &std::path::Path) -> Result<[f64; 4], String> {
+/// its shipped losses and its high-resonance low-pass loss.
+fn score_shipped(root: &std::path::Path) -> Result<([f64; 4], f64), String> {
     let output = std::process::Command::new(env!("CARGO"))
         .args([
             "run",
@@ -239,9 +252,15 @@ fn score_shipped(root: &std::path::Path) -> Result<[f64; 4], String> {
                 .collect()
         })
         .unwrap_or_default();
-    losses
+    let losses = losses
         .try_into()
-        .map_err(|_| format!("fit --score: no `{SHIPPED}` line"))
+        .map_err(|_| format!("fit --score: no `{SHIPPED}` line"))?;
+    let high_res = stdout
+        .lines()
+        .find_map(|l| l.strip_prefix(HIGH_RES))
+        .and_then(|l| l.trim().parse().ok())
+        .ok_or_else(|| format!("fit --score: no `{HIGH_RES}` line"))?;
+    Ok((losses, high_res))
 }
 
 /// The workspace's `verification/fit-targets.toml`.
@@ -290,11 +309,25 @@ impl Stage {
 pub struct Targets {
     target: [f64; 4],
     higher_is_better: [bool; 4],
+    high_res_max: f64,
 }
 
 impl Targets {
     pub fn target(&self, stage: Stage) -> f64 {
         self.target[stage as usize]
+    }
+
+    /// Fails when the shipped low-pass error at resonance 12–15 exceeds the guard's maximum
+    /// (issue 108): the music filters there, and an unguarded fit trades it away (issue 110).
+    pub fn guard_high_res(&self, loss: f64) -> Result<(), String> {
+        if loss <= self.high_res_max {
+            Ok(())
+        } else {
+            Err(format!(
+                "fit: the shipped high-resonance low-pass loss {loss} log_psd_db exceeds the guard's filter_high_res_max {}",
+                self.high_res_max
+            ))
+        }
     }
 
     /// Whether `loss` reaches the stage's target, in the direction of its metric.
@@ -356,8 +389,22 @@ pub fn targets(text: &str) -> Result<Targets, String> {
                 }
             };
     }
+    let guard = doc.get("guard").and_then(|g| g.as_table());
+    if !guard
+        .and_then(|g| g.get("derivation"))
+        .and_then(|d| d.as_str())
+        .is_some_and(|d| !d.trim().is_empty())
+    {
+        return Err("fit targets: `guard` needs a `derivation`".to_string());
+    }
+    let high_res_max = guard
+        .and_then(|g| g.get("filter_high_res_max"))
+        .and_then(|t| t.as_float())
+        .filter(|t| t.is_finite())
+        .ok_or("fit targets: `guard` needs a finite numeric `filter_high_res_max`")?;
     Ok(Targets {
         target,
         higher_is_better,
+        high_res_max,
     })
 }

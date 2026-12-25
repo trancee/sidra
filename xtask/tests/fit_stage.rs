@@ -4,7 +4,9 @@ use std::sync::atomic::AtomicBool;
 
 use sidra_sid::Model;
 use sidra_sid::registry::Filter;
-use xtask::fit::stage::{Cancelled, Candidate, Reference, fit_chain, fit_stage, shipped_losses};
+use xtask::fit::stage::{
+    Cancelled, Candidate, Reference, fit_chain, fit_stage, run_chain, shipped_losses,
+};
 use xtask::fit::{Command, Group, PAL, Stage, Stimulus, simulate};
 
 const TARGETS: &str = include_str!("../../verification/fit-targets.toml");
@@ -522,5 +524,36 @@ fn shipped_losses_score_the_candidate_as_it_ships() {
     assert!(
         moved[filter] > exact[filter] + 0.1,
         "exact {exact:?} moved {moved:?}"
+    );
+}
+
+/// The filter and dac_dc stages share the mixer and volume amps; alternating them twice settles
+/// both (issue 108, `proto/108-gap`: shipped filter loss 1.642 after one pair, 0.994 after two).
+#[test]
+fn the_chain_alternates_the_filter_and_dac_dc_stages_twice() {
+    let mut candidate = Candidate::initial(Model::Mos6581);
+    let mut ran = Vec::new();
+
+    run_chain(
+        &mut candidate,
+        |stage, _| {
+            ran.push(stage);
+            Ok(0.0)
+        },
+        |_, _, _| {},
+    )
+    .unwrap();
+
+    assert_eq!(
+        ran,
+        [
+            Stage::DacDc,
+            Stage::Combined,
+            Stage::Filter,
+            Stage::DacDc,
+            Stage::Filter,
+            Stage::DacDc,
+            Stage::Distortion,
+        ]
     );
 }
