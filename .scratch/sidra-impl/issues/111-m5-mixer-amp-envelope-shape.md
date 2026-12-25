@@ -54,3 +54,11 @@ The fit has no stimulus that pins the envelope shape through the mixer amp's com
 - Q2: fit the envelope ladder's 2R/R ratio only (unterminated as on the die, die 2.02 as the seed; the provenance becomes fitted). **(a).**
 - Q3: a new release stimulus group, scored by the mean dB error per envelope code relative to a high code, in a new `env_dac` stage first in the chain; its target set from the measured loss. **Yes.**
 - Q4: envelope DAC only; a wave-DAC mismatch becomes a separate ticket. **Yes.**
+
+### Result 2: a ratio alone cannot fit; leak + ratio does (branch `proto/111-envelope`)
+
+- Ratio scan, unterminated, 1.9–2.5 (`proto_111_release.rs::release`): the best mean |err| is 0.315 dB at 2.4. That overshoots codes 61/29 by +0.2 dB while codes 5 and 1 stay 1.1 and 4.7 dB under. Terminated is worse everywhere.
+- Leak probe (`leak`; 440 Hz Goertzel, release 0 to code 0): the oracle's waveform still sounds at envelope 0, **-42.7 dB** under envelope 255 (≈ 0.0073 of full scale, ≈ 1.9 LSB). sidra's sits at -72 dB, numerical only.
+- An additive leak (`env' = leak + (1 − leak) · ladder`) times ratio, scanned (`leak.log`): leak 0.0073 with ratio 2.20 gives mean |err| **0.052 dB**, every code within ±0.1 dB (now 0.727). Hard-coded, sidra's code-0 leak reads -42.5 dB.
+- Warhawk #2 with that build (`warhawk2-leak.log`): `vice_env_act_p95_max_db` **1.00** (limit 2.67; merged 2.70, pre-108 2.64), `env_act_max_db` 0.34 (0.59).
+- So the round 2 Q2 answer (a), the ratio only, is insufficient; a leak parameter is needed (round 3).
