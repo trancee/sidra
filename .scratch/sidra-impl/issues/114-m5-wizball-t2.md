@@ -20,3 +20,27 @@ Eight Wizball subtunes (#1, #2, #4–#9) are `[[known]]` T2 failures, all judged
 - **A non-cause.** In #1 after 5.5 s, vsid is silent, reSIDfp has −89 dBFS and sidra has −105 dBFS of high-frequency floor. That is too quiet to drive the metrics.
 
 Open question: is the gap a fit problem (parameters the filter stage cannot reach under its loss) or a model problem (the VCR or the resonance structure cannot place a res-15 LP peak where reSIDfp does at FC 512–768)?
+
+## Result 1: fit or model probe
+
+Prototype: branch `proto/114-lp-res15`. The probe is `xtask/tests/proto114.rs`; the sweeps, optimisers and logs are in `prototype/114-lp-res15/`. It runs a 110 Hz sawtooth through LP at resonance 0 and 15, FC 256–1280, against the fit-oracle (reSIDfp). Any 6581 filter parameter can be overridden from the environment.
+
+**The reference's resonance moves with signal level, and sidra's barely does.** The table shows the LP res-15 peak at FC 384:
+
+| sustain | reSIDfp | sidra |
+| --- | --- | --- |
+| 4 | 990 Hz | 1100 Hz |
+| 8 | 1210 Hz | 1210 Hz |
+| F | 2530 Hz | 1540 Hz |
+
+- From sustain 4 to F, reSIDfp's peak rises 1.35 octaves at FC 384 and 0.16 octave at FC 640. sidra's rises 0.49 octave at FC 384 and falls slightly at FC 640.
+- At low level the shapes agree (res-15 rms 2.7 dB). At full level reSIDfp has a broad +6–7 dB plateau to about 3.4 kHz, while sidra peaks narrower and lower, followed by a deep notch at about 1.6× the peak; reSIDfp's notch sits at about 2.5× the peak. The notches are nonlinear products: they move with level.
+- That is Wizball's lower centroid. Its voices are loud pulses at resonance 15.
+
+**No parameter set closes the gap.**
+
+- One parameter at a time, ×0.5 and ×2: none of FC_VOLTS, VT, KP, N, THETA, AMP_GAIN, VOICE_R, BP_LEAK, LP_LEAK, RES_FB or RES_SCALE fixes the shape. The best, KP ×2, lowers rms from 4.90 to 3.93 dB but moves the peak further off. Neither `opamp_tau` (removed or doubled) nor `res_slope` (removed) causes the notch. AMP_GAIN ×10 sets Q, but the notch stays.
+- A joint Nelder–Mead over 11 multipliers (filter-amp gain, VCR, cutoff, leaks, voice R, τ, slope), on res-15 rms + res-0 rms + 2·|oct| at sustain F: 4.90 → 4.06 dB. The noise filter loss rose from 0.993 to 1.516 and the high-resonance LP guard loss from 1.333 to 1.653.
+- The VCR gate divider (`bp_gate`/`lp_gate`, a fixed die value the fit doesn't touch) is the only knob found that changes the level dependence. At input weight 0.50, sidra's FC 384 peak rises ×2.5 from sustain 4 to F, like reSIDfp's ×2.56, but the cutoff moves with it. A joint Nelder–Mead on the gate weight, FC_VOLTS, KP and VT, on sustain 4 and F together, settled at weight 0.525 (from about 0.53). The full-level FC 384 peak stayed 0.82 octave low, the noise loss rose to 1.569, and the guard loss rose to 2.498 (over 1.740).
+
+**Verdict: a model problem, not a fit problem.** The die filter's VCR/integrator structure cannot reproduce how reSIDfp's resonance-15 LP peak rises and broadens with input level at FC 384–768, while it keeps its cutoffs and the noise loss. Any remedy changes the model's nonlinearity: how the signal enters the VCR's gate and source/drain terms, or the integrator op-amp's transfer. The clean-room rule (ADR 0001) applies: the target behaviour comes from oracle captures and `docs/` only.
