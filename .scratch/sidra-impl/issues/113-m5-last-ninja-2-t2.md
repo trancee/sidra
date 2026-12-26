@@ -1,7 +1,7 @@
 # M5: Last Ninja 2 T2 failures
 
 Type: slice
-Status: claimed
+Status: open
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -54,7 +54,7 @@ sidra~vsid lsd is 3.52, 2.60, 2.98, 2.97 and 2.67, while the spread gates sit at
 
 ## Next
 
-1. **A:** decide on and implement the vsid-side envelope metric change (spec §4.3). This would clear #5, #9 and #13 if nothing else fails.
+1. ~~**A:**~~ done in PR #85 (see Result A).
 2. **B:** cycle-level diagnosis of #4 around write 57.
 3. **C:** check whether the same residual appears in Forbidden Forest's remaining misses and Hawkeye's, which would suggest a shared fit target.
 
