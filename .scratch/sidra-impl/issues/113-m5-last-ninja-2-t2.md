@@ -1,7 +1,7 @@
 # M5: Last Ninja 2 T2 failures
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -57,3 +57,23 @@ sidra~vsid lsd is 3.52, 2.60, 2.98, 2.97 and 2.67, while the spread gates sit at
 1. **A:** decide on and implement the vsid-side envelope metric change (spec §4.3). This would clear #5, #9 and #13 if nothing else fails.
 2. **B:** cycle-level diagnosis of #4 around write 57.
 3. **C:** check whether the same residual appears in Forbidden Forest's remaining misses and Hawkeye's, which would suggest a shared fit target.
+
+## Result A (branch `feat/113-vice-env-voice-lag`)
+
+The approved design:
+
+- **Scope:** the vsid-side `vice_env_*` metrics only.
+- **Lag:** the cross-correlation of the 1 ms RMS envelopes, not a minimization of the error itself.
+- **Bound:** ±5 ms.
+
+Implementation:
+
+- `metrics.py` adds `envelope_lag`, and `envelopes(..., voice_lag=True)` in `sidra_row`.
+- `test_metrics.py` adds `EnvelopeLag`: a 3 ms delay gives −144 samples, and an 8 ms delay stays within the bound.
+- Spec §4.3 is amended.
+
+Outcome:
+
+- Last Ninja 2 #13 and Rambo #1 pass and were removed from `t2-known.toml` (79 → 77 entries). The next `verify t2` passes (rc 0; medians snr 14.52, lsd 2.66).
+- No subtune that passed before fails now.
+- #5 (p95 4.28 against 3.73) and #9 (4.88 against 4.14) still miss on v1, even aligned. They keep their entries, together with groups B and C.

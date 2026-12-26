@@ -21,5 +21,24 @@ class FitLine(unittest.TestCase):
         np.testing.assert_array_equal(inliers, true)
 
 
+def bursts(delay_ms):
+    """Ten 1 kHz tone bursts (200 ms on, 300 ms off) over 5 s, delayed by `delay_ms`."""
+    t = np.arange(5 * M.FS) / M.FS - delay_ms / 1000
+    return np.where((t >= 0) & (t % 0.5 < 0.2), np.sin(2 * np.pi * 1000 * t), 0.0)
+
+
+class EnvelopeLag(unittest.TestCase):
+    # Issue 113: sidplayfp's PSID driver offsets single voices by 1-3 ms against vsid's timing, which sidra follows.
+    def test_finds_a_voice_delayed_by_3_ms(self):
+        lag = M.envelope_lag(bursts(0), bursts(3))
+
+        self.assertEqual(lag, -144)
+
+    def test_ignores_a_delay_beyond_5_ms(self):
+        lag = M.envelope_lag(bursts(0), bursts(8))
+
+        self.assertLessEqual(abs(lag), 240)
+
+
 if __name__ == "__main__":
     unittest.main()
