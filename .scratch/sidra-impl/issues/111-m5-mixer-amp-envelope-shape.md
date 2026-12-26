@@ -1,7 +1,7 @@
 # M5: 6581 envelope DAC low codes (Warhawk #2)
 
 Type: slice
-Status: claimed
+Status: resolved
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -91,3 +91,7 @@ The fit has no stimulus that pins the envelope shape through the mixer amp's com
 - `verify t2`: Warhawk #2 passes (its known entry removed), as do Rambo #8 and the median lsd (removed). Rambo #7 improves on every metric (reSIDfp SNR 14.76 → 16.19 dB, lsd 2.90 → 2.79; vsid lsd 2.20 → 2.14), but its higher reSIDfp SNR now selects reSIDfp as its reference, whose lsd limit (2.40) main already exceeded. User decision: listed under 87-90.
 - The full `verify t2` rerun also passes Cybernoid #1, Green Beret #1, Hawkeye #11, Last Ninja 2 #11 and Last Ninja 3 #8; their known entries (87-90) are removed, and the tier passes.
 - Tests that pinned the tight die envelope DAC as shipped now say what they mean: the die-ladder nodal check reads `ENV_DAC_6581_DIE`, the registry test expects `dac.env` and `dac.env_leak` fitted, and the SID/zerolevel test runs on a tight DAC (the leak tests cover the leak).
+
+## Answer
+
+Resolved by PR #83 (75aa60c). The 6581 envelope DAC is `leak + (1 − leak) · ladder(code)`, with a fitted leak of 0.00742 and a ladder 2R/R of 2.165, both from a new `env_dac` fit stage. The stage runs after the last `dac_dc` and before distortion, so it fits on the amps that ship, and it meets its 0.1 dB target at 0.038 dB. Warhawk #2 now passes `verify t2`, as do Rambo #8, Cybernoid #1, Green Beret #1, Hawkeye #11, Last Ninja 2 #11, Last Ninja 3 #8 and the median lsd. Rambo #7 is listed under 87-90: it improved on every metric, but its reference switched to reSIDfp.
