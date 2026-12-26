@@ -16,7 +16,7 @@ fn every_registry_value_of_both_models_cites_a_source() {
 }
 
 #[test]
-fn the_6581_dacs_come_from_the_die_and_its_zero_level_from_the_fit() {
+fn the_6581_waveform_dac_comes_from_the_die_and_its_envelope_dac_and_zero_level_from_the_fit() {
     let entries = Params::of(Model::Mos6581).entries();
     let provenance = |name: &str| {
         entries
@@ -26,7 +26,8 @@ fn the_6581_dacs_come_from_the_die_and_its_zero_level_from_the_fit() {
     };
 
     assert_eq!(provenance("dac.wave"), Some(Provenance::Die));
-    assert_eq!(provenance("dac.env"), Some(Provenance::Die));
+    assert_eq!(provenance("dac.env"), Some(Provenance::Fitted));
+    assert_eq!(provenance("dac.env_leak"), Some(Provenance::Fitted));
     assert_eq!(provenance("voice_dc"), Some(Provenance::Fitted));
 }
 

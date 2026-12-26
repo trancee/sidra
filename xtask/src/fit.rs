@@ -56,7 +56,7 @@ pub fn run(root: &std::path::Path, mode: Mode, cancel: &AtomicBool) -> Result<()
         );
     }
     let mut candidate = stage::Candidate::initial(Model::Mos6581);
-    let (mut reports, mut after) = ([None; 4], [None; 4]);
+    let (mut reports, mut after) = ([None; Stage::COUNT], [None; Stage::COUNT]);
     let mut started = std::time::Instant::now();
     stage::fit_chain(&mut candidate, &references, cancel, |s, loss, c| {
         let met = targets.met(s, loss);
@@ -108,7 +108,7 @@ pub fn run(root: &std::path::Path, mode: Mode, cancel: &AtomicBool) -> Result<()
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    let write = |reports: &[render::Report; 4]| {
+    let write = |reports: &[render::Report; Stage::COUNT]| {
         std::fs::write(&path, render::render(&after, reports, &header))
             .map_err(|e| format!("{}: {e}", path.display()))
     };
@@ -153,6 +153,7 @@ fn references(root: &std::path::Path) -> Result<(Vec<stage::Reference>, render::
             references.push(stage::Reference {
                 output: captured.output.iter().map(|&v| f64::from(v)).collect(),
                 osc3: captured.osc3,
+                env3: captured.env3,
                 stimulus,
             });
         }
@@ -222,7 +223,7 @@ fn score(
 
 /// Runs `fit --score` in a fresh build, so it scores the `fitted.rs` just written, and returns
 /// its shipped losses and its high-resonance low-pass loss.
-fn score_shipped(root: &std::path::Path) -> Result<([f64; 4], f64), String> {
+fn score_shipped(root: &std::path::Path) -> Result<([f64; Stage::COUNT], f64), String> {
     let output = std::process::Command::new(env!("CARGO"))
         .args([
             "run",
@@ -280,6 +281,7 @@ fn hex(bytes: &[u8]) -> String {
 /// A fit stage, in `fitted.rs` order; `stage::fit_chain` runs dac_dc again after the filter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
+    EnvDac,
     DacDc,
     Combined,
     Filter,
@@ -287,7 +289,9 @@ pub enum Stage {
 }
 
 impl Stage {
-    pub const ALL: [Stage; 4] = [
+    pub const COUNT: usize = 5;
+    pub const ALL: [Stage; Self::COUNT] = [
+        Stage::EnvDac,
         Stage::DacDc,
         Stage::Combined,
         Stage::Filter,
@@ -296,6 +300,7 @@ impl Stage {
 
     pub fn key(self) -> &'static str {
         match self {
+            Stage::EnvDac => "env_dac",
             Stage::DacDc => "dac_dc",
             Stage::Combined => "combined",
             Stage::Filter => "filter",
@@ -307,8 +312,8 @@ impl Stage {
 /// The per-stage targets read from `verification/fit-targets.toml`.
 #[derive(Debug)]
 pub struct Targets {
-    target: [f64; 4],
-    higher_is_better: [bool; 4],
+    target: [f64; Stage::COUNT],
+    higher_is_better: [bool; Stage::COUNT],
     high_res_max: f64,
 }
 
@@ -351,8 +356,8 @@ pub fn targets(text: &str) -> Result<Targets, String> {
     {
         return Err(format!("fit targets: unknown stage `{unknown}`"));
     }
-    let mut target = [0.0; 4];
-    let mut higher_is_better = [false; 4];
+    let mut target = [0.0; Stage::COUNT];
+    let mut higher_is_better = [false; Stage::COUNT];
     for stage in Stage::ALL {
         let entry = stages
             .and_then(|s| s.get(stage.key()))
@@ -380,7 +385,7 @@ pub fn targets(text: &str) -> Result<Targets, String> {
         higher_is_better[stage as usize] =
             match entry.and_then(|e| e.get("metric")).and_then(|m| m.as_str()) {
                 Some("snr_db") => true,
-                Some("log_psd_db") => false,
+                Some("log_psd_db" | "level_db") => false,
                 other => {
                     return Err(format!(
                         "fit targets: stage `{}` has unknown metric {other:?}",

@@ -1,5 +1,5 @@
 use sidra_sid::dac::table;
-use sidra_sid::registry::{MOS6581, MOS8580};
+use sidra_sid::registry::{ENV_DAC_6581_DIE, MOS6581, MOS8580};
 
 /// Expected values solved independently by nodal analysis of the die ladder
 /// (SID_schematics wiki, 6581 analog schematic: 14.844k / 29.772k + ~216.6 Ω driver, LSB end
@@ -14,10 +14,11 @@ fn the_6581_waveform_dac_drops_at_its_msb_carry() {
     assert!((w[0x800] - 0.498_321_977).abs() < 1e-6, "{}", w[0x800]);
 }
 
-/// 18.82k / 37.73k + ~295.6 Ω driver, LSB end unterminated.
+/// The die ladder (the shipped one is fitted, issue 111): 18.82k / 37.73k + ~295.6 Ω driver,
+/// LSB end unterminated.
 #[test]
-fn the_6581_envelope_dac_drops_at_its_msb_carry() {
-    let e = table(&MOS6581.dac.env.value, 8);
+fn the_6581_die_envelope_dac_drops_at_its_msb_carry() {
+    let e = table(&ENV_DAC_6581_DIE.value, 8);
 
     assert_eq!(e.len(), 256);
     assert!((e[0x7F] - 0.501_673_853).abs() < 1e-6, "{}", e[0x7F]);

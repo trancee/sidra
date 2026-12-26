@@ -20,15 +20,18 @@ pub enum Group {
     /// 1–3 full-scale voices across volume steps, unfiltered and filtered, and static levels
     /// across routings.
     Distortion,
+    /// A saw through slow releases down to envelope 0.
+    Release,
 }
 
 impl Group {
-    pub const ALL: [Group; 5] = [
+    pub const ALL: [Group; 6] = [
         Group::Dac,
         Group::Dc,
         Group::Combined,
         Group::Filter,
         Group::Distortion,
+        Group::Release,
     ];
 
     pub fn key(self) -> &'static str {
@@ -38,6 +41,7 @@ impl Group {
             Group::Combined => "combined",
             Group::Filter => "filter",
             Group::Distortion => "distortion",
+            Group::Release => "release",
         }
     }
 }
@@ -201,6 +205,7 @@ pub fn stimuli(model: Model, clock: u32) -> Vec<Stimulus> {
                 Group::Combined => combined(&mut b),
                 Group::Filter => filter(&mut b),
                 Group::Distortion => distortion(&mut b),
+                Group::Release => release(&mut b),
             }
             Stimulus {
                 group,
@@ -301,6 +306,20 @@ fn distortion(b: &mut Builder) {
         }
     }
     dc_structure(b);
+}
+
+/// A 440 Hz sawtooth on voice 3, gated at full sustain, then through a release at rate $A down
+/// to envelope 0 and held there, at volume 15 and 7: the envelope DAC's level per code, and
+/// the waveform it leaks at code 0 (issue 111).
+fn release(b: &mut Builder) {
+    b.w(voice(2) + AD, 0x00)
+        .w(voice(2) + SR, 0xFA)
+        .freq(2, 0x1D45);
+    for vol in [0x0F, 0x07] {
+        b.w(MODE_VOL, vol);
+        b.w(voice(2) + CONTROL, SAWTOOTH | GATE).ms(300);
+        b.w(voice(2) + CONTROL, SAWTOOTH).ms(7000);
+    }
 }
 
 /// Zero to three voices at a static full level (pulse at PW 0) under direct, low-pass,

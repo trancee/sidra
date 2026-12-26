@@ -14,15 +14,6 @@
 # in the medians: T2's reference cannot judge them.
 
 [[known]]
-median = "lsd_db"
-issue = "87-90"
-
-[[known]]
-tune = "Cybernoid"
-subtune = 1
-issue = "87-90"
-
-[[known]]
 tune = "Cybernoid"
 subtune = 2
 issue = "87-90"
@@ -114,11 +105,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Green_Beret"
-subtune = 1
-issue = "87-90"
-
-[[known]]
-tune = "Green_Beret"
 subtune = 2
 issue = "87-90"
 
@@ -175,11 +161,6 @@ issue = "87-90"
 [[known]]
 tune = "Hawkeye"
 subtune = 10
-issue = "87-90"
-
-[[known]]
-tune = "Hawkeye"
-subtune = 11
 issue = "87-90"
 
 [[known]]
@@ -260,11 +241,6 @@ issue = "87-90"
 [[known]]
 tune = "Last_Ninja_2"
 subtune = 10
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja_2"
-subtune = 11
 issue = "87-90"
 
 [[known]]
@@ -294,11 +270,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Last_Ninja_3"
-subtune = 8
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja_3"
 subtune = 9
 issue = "87-90"
 
@@ -359,7 +330,7 @@ issue = "87-90"
 
 [[known]]
 tune = "Rambo_First_Blood_Part_II"
-subtune = 8
+subtune = 7
 issue = "87-90"
 
 [[known]]
@@ -396,11 +367,6 @@ issue = "87-90"
 tune = "Warhawk"
 subtune = 1
 issue = "87-90"
-
-[[known]]
-tune = "Warhawk"
-subtune = 2
-issue = "111"
 
 [[known]]
 tune = "Warhawk"

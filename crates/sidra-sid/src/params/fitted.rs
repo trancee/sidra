@@ -3,15 +3,34 @@
 //!
 //! oracle: libsidplayfp 2.16.1 reSIDfp, captured by the fit harness
 //! harness: sha256 d65818430b1a9a435157e9c2b45558a7ba03d7fa751e128f457f2b1e5c9cdc5a
-//! stimuli: sha256 30552d61fde59d5ab27ca828771b581eae32bb0480485924c147dc5c9d004e35
+//! stimuli: sha256 bec5deed8d91c3281dcefde112c076ba75263d66032c498ed264878af609585b
 //! comparison high-pass: 1.229677159178703 Hz (the oracle's external filter; not a chip or board value)
-//! loss dac_dc: 41.34312621183575 snr_db shipped, 41.34312621183575 at its stage (target 40, met)
+//! loss env_dac: 0.038055926041831264 level_db shipped, 0.038055926041831264 at its stage (target 0.1, met)
+//! loss dac_dc: 41.41110359823893 snr_db shipped, 41.34312621183575 at its stage (target 40, met)
 //! loss combined: inf snr_db shipped, inf at its stage (target 40, met)
-//! loss filter: 0.9939328920954551 log_psd_db shipped, 0.9880685038637989 at its stage (target 0.6, missed)
-//! loss distortion: 7.563774995693327 snr_db shipped, 19.841890140664567 at its stage (target 40, missed)
-//! body: sha256 d3af528dc07506840b4a258f1949bdcabc3a26c9a1b57cad39d510f06ed9c8f0
+//! loss filter: 0.9929827955120438 log_psd_db shipped, 0.9880685038637989 at its stage (target 0.6, missed)
+//! loss distortion: 7.571254833542468 snr_db shipped, 19.977060962264783 at its stage (target 40, missed)
+//! body: sha256 b6834511ffd39b15cfc7eba128bb61f06b12fbaf1d6b6a12a978ba941735de2d
 
 use crate::registry::{Amp, Combined, Ladder, Param, Provenance, Pulldown, Vcr, VoiceVolts};
+
+/// The envelope DAC.
+pub const ENV_DAC: Param<Ladder> = Param {
+    value: Ladder {
+        r: 18.82,
+        two_r: 40.746857679597085,
+        terminated: false,
+    },
+    provenance: Provenance::Fitted,
+    source: "fit:env_dac",
+};
+
+/// The fraction of full scale the envelope DAC passes at code 0.
+pub const ENV_LEAK: Param<f64> = Param {
+    value: 0.0074192180170648495,
+    provenance: Provenance::Fitted,
+    source: "fit:env_dac",
+};
 
 /// The waveform DAC code a voice at envelope 0 outputs.
 pub const VOICE_DC: Param<u16> = Param {
@@ -82,19 +101,19 @@ pub const VCR: Param<Vcr> = Param {
         theta: 0.07855785371354256,
     },
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.994 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
+    source: "fit:filter (missed: 0.993 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
 };
 
 /// The filter's resonance amp, HP summer and integrators' op-amp.
 pub const FILTER_AMP: Param<Amp> = Param {
     value: Amp {
-        centre: 5.915298632066901,
+        centre: 6.179739846956023,
         gain: 5.188287520736795,
         swing: 5.404823668413952,
         tail: 0.0,
     },
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.994 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
+    source: "fit:filter (missed: 0.993 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
 };
 
 /// The cutoff DAC.
@@ -105,49 +124,49 @@ pub const FC_DAC: Param<Ladder> = Param {
         terminated: false,
     },
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.994 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
+    source: "fit:filter (missed: 0.993 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
 };
 
 /// The cutoff DAC's drive, in volts.
 pub const FC_VOLTS: Param<f64> = Param {
     value: 6.410370025013526,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.994 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
+    source: "fit:filter (missed: 0.993 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
 };
 
 /// A filtered voice's input resistor, in kΩ.
 pub const VOICE_RESISTOR: Param<f64> = Param {
     value: 339.84154903935047,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.994 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
+    source: "fit:filter (missed: 0.993 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
 };
 
 /// The resonance amp's feedback resistor, in kΩ.
 pub const RES_FEEDBACK: Param<f64> = Param {
     value: 22.44775482122814,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.994 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
+    source: "fit:filter (missed: 0.993 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
 };
 
 /// The BP integrator's leak resistor, in kΩ.
 pub const BP_LEAK: Param<f64> = Param {
     value: 1022.7683060799974,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.994 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
+    source: "fit:filter (missed: 0.993 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
 };
 
 /// The LP integrator's leak resistor, in kΩ.
 pub const LP_LEAK: Param<f64> = Param {
     value: 775.2371219694552,
     provenance: Provenance::Placeholder,
-    source: "fit:filter (missed: 0.994 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
+    source: "fit:filter (missed: 0.993 log_psd_db shipped, 0.988 at its stage, vs target 0.6)",
 };
 
 /// The filter outputs' input resistor to the mixer, in kΩ.
 pub const MODE_RESISTOR: Param<f64> = Param {
-    value: 1108.4851661548164,
+    value: 1077.496510079818,
     provenance: Provenance::Placeholder,
-    source: "fit:distortion (missed: 7.564 snr_db shipped, 19.842 at its stage, vs target 40)",
+    source: "fit:distortion (missed: 7.571 snr_db shipped, 19.977 at its stage, vs target 40)",
 };
 
 /// The mixer op-amp by connected-input count, the direct inputs and selected modes.

@@ -26,6 +26,7 @@ fn synthesise(truth: &Candidate, stimulus: Stimulus) -> Reference {
     Reference {
         output: run.output.iter().map(|v| (v * -20_000.0).round()).collect(),
         osc3: run.osc3,
+        env3: run.env3,
         stimulus,
     }
 }
@@ -82,6 +83,43 @@ fn dac_dc_recovers_the_voice_dc_and_the_oracles_high_pass_without_touching_the_b
         "the board keeps its documented high-pass"
     );
     assert!(fitted.output_gain < 0.0, "{}", fitted.output_gain);
+}
+
+/// Issue 111: a 440 Hz saw on voice 3 through a release at rate 5, held at code 0 after.
+#[test]
+fn env_dac_recovers_the_envelope_leak_and_ladder_ratio() {
+    use Command::{Clock, Write};
+    let mut commands = vec![Clock(2000), Write(0x18, 0x0F), Write(0x0E, 0x45)];
+    commands.extend([Write(0x0F, 0x1D), Write(0x13, 0x00), Write(0x14, 0xF5)]);
+    commands.extend([Write(0x12, 0x21), Clock(3000), Write(0x12, 0x20)]);
+    commands.push(Clock(560_000));
+    let mut truth = Candidate::initial(Model::Mos6581);
+    let dac = &mut truth.params.dac;
+    dac.env_leak.value = 0.007;
+    dac.env.value.two_r = dac.env.value.r * 2.2;
+    let references = [synthesise(&truth, stimulus(Group::Release, commands))];
+
+    let mut fitted = Candidate::initial(Model::Mos6581);
+    let loss = fit_stage(
+        Stage::EnvDac,
+        &mut fitted,
+        &references,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    let dac = fitted.params.dac;
+    assert!(met(Stage::EnvDac, loss), "{loss}");
+    assert!(
+        (dac.env_leak.value / 0.007 - 1.0).abs() < 0.1,
+        "{}",
+        dac.env_leak.value
+    );
+    assert!(
+        (dac.env.value.two_r / dac.env.value.r - 2.2).abs() < 0.02,
+        "{:?}",
+        dac.env.value
+    );
 }
 
 #[test]
@@ -420,7 +458,7 @@ fn the_level_stages_leave_the_voice_range_to_the_filter() {
 /// One reference per stage's groups, synthesised from `truth`: `dc`'s volume steps under a
 /// saw (also standing in for `distortion`), voice 3 through each combination, and voice 1 noise
 /// into the low-pass.
-fn chain_references(truth: &Candidate) -> [Reference; 4] {
+fn chain_references(truth: &Candidate) -> [Reference; 5] {
     use Command::{Clock, Write};
     let mut dc = vec![Clock(2000), Write(0x05, 0x00), Write(0x06, 0xF0)];
     dc.extend([Write(0x01, 0x10), Write(0x04, 0x21), Clock(4200)]);
@@ -445,7 +483,13 @@ fn chain_references(truth: &Candidate) -> [Reference; 4] {
             Clock(4200),
         ]);
     }
+    // A rate-3 release: codes 6 to 1 each last 2850 cycles.
+    let mut release = vec![Clock(2000), Write(0x18, 0x0F), Write(0x0E, 0x45)];
+    release.extend([Write(0x0F, 0x1D), Write(0x13, 0x00), Write(0x14, 0xF3)]);
+    release.extend([Write(0x12, 0x21), Clock(3000), Write(0x12, 0x20)]);
+    release.push(Clock(80_000));
     [
+        synthesise(truth, stimulus(Group::Release, release)),
         synthesise(truth, stimulus(Group::Dc, dc.clone())),
         synthesise(truth, stimulus(Group::Combined, combined)),
         synthesise(truth, stimulus(Group::Filter, filter)),
@@ -527,8 +571,9 @@ fn shipped_losses_score_the_candidate_as_it_ships() {
     );
 }
 
-/// The filter and dac_dc stages share the mixer and volume amps; alternating them twice settles
-/// both (issue 108, `proto/108-gap`: shipped filter loss 1.642 after one pair, 0.994 after two).
+/// The filter and dac_dc stages share the mixer and volume amps, and alternating them twice
+/// settles both (issue 108, `proto/108-gap`: shipped filter loss 1.642 after one pair, 0.994
+/// after two); env_dac runs on the amps the last dac_dc ships, before distortion (issue 111).
 #[test]
 fn the_chain_alternates_the_filter_and_dac_dc_stages_twice() {
     let mut candidate = Candidate::initial(Model::Mos6581);
@@ -553,6 +598,7 @@ fn the_chain_alternates_the_filter_and_dac_dc_stages_twice() {
             Stage::DacDc,
             Stage::Filter,
             Stage::DacDc,
+            Stage::EnvDac,
             Stage::Distortion,
         ]
     );
