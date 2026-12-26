@@ -135,6 +135,12 @@ fn generated() -> String {
     };
     let fitted = Fitted {
         comparison_highpass: 1.25,
+        env_dac: Ladder {
+            r: 18.0,
+            two_r: 40.0,
+            terminated: false,
+        },
+        env_leak: 0.007,
         voice_dc: 0x380,
         output_gain: 4000.0,
         combined: [pulldown; 4],
@@ -193,7 +199,7 @@ fn generated() -> String {
         harness: "0".repeat(64),
         stimuli: "1".repeat(64),
     };
-    render(&[fitted; 4], &reports, &header)
+    render(&[fitted; Stage::COUNT], &reports, &header)
 }
 
 #[test]

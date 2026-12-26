@@ -1,6 +1,6 @@
 //! Fit loss metrics on worked examples (issue 46, seam b).
 
-use xtask::fit::loss::{Block, FINE, bit_errors, log_psd_db, snr_db};
+use xtask::fit::loss::{Block, FINE, Release, bit_errors, env_level_db, log_psd_db, snr_db};
 
 /// A 1 % error orthogonal to the signal and to DC leaves 10·log10(1.0001 / 0.0001) dB.
 #[test]
@@ -117,4 +117,72 @@ fn fine_bins_see_a_resonance_below_the_coarse_first_bin() {
     let (coarse, fine) = (log_psd_db(&[coarse]), log_psd_db(&[fine]));
 
     assert!(fine > 3.0 * coarse, "fine {fine}, coarse {coarse}");
+}
+
+/// A release's codes, each held 3000 cycles, and a 440 Hz-ish tone per code at the
+/// amplitude `amplitude(code)`.
+fn release(codes: &[u8], amplitude: impl Fn(u8) -> f64) -> (Vec<u8>, Vec<f64>) {
+    let held: Vec<u8> = codes.iter().flat_map(|&c| [c; 3000]).collect();
+    let tone = held
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| amplitude(c) * (i as f64 * 0.002_8).sin())
+        .collect();
+    (held, tone)
+}
+
+/// Issue 111: the envelope DAC loss compares each code's level to the release's highest code
+/// below $FF (whose level carries the gate's transient), so a uniform gain, and any level at
+/// $FF, cost nothing.
+#[test]
+fn a_uniform_gain_has_no_envelope_level_error() {
+    let (codes, reference) = release(&[0xFF, 0x80, 0x10, 0x01], |c| f64::from(c) + 1.0);
+    let model: Vec<f64> = reference
+        .iter()
+        .zip(&codes)
+        .map(|(x, &c)| if c == 0xFF { 5.0 * x } else { 2.0 * x })
+        .collect();
+
+    let error = env_level_db(&[Release {
+        reference: &reference,
+        model: &model,
+        codes: &codes,
+    }]);
+
+    assert!(error.abs() < 1e-9, "{error}");
+}
+
+/// Each code below the highest is one error, its level difference in dB: codes $10 and $01
+/// 1 dB loud give a 1 dB mean.
+#[test]
+fn every_lower_code_one_db_loud_is_one_db_of_envelope_level_error() {
+    let (codes, reference) = release(&[0x80, 0x10, 0x01], |c| f64::from(c) + 1.0);
+    let loud = 10f64.powf(1.0 / 20.0);
+    let model: Vec<f64> = reference
+        .iter()
+        .zip(&codes)
+        .map(|(x, &c)| if c == 0x80 { *x } else { loud * x })
+        .collect();
+
+    let error = env_level_db(&[Release {
+        reference: &reference,
+        model: &model,
+        codes: &codes,
+    }]);
+
+    assert!((error - 1.0).abs() < 1e-3, "{error}");
+}
+
+/// A release that holds only one code long enough measures no relative level, so the loss
+/// refuses it rather than report a vacuous 0 dB.
+#[test]
+#[should_panic(expected = "no release holds two codes")]
+fn a_release_without_two_held_codes_is_refused() {
+    let (codes, reference) = release(&[0xFF, 0x80], |c| f64::from(c) + 1.0);
+
+    env_level_db(&[Release {
+        reference: &reference,
+        model: &reference,
+        codes: &codes,
+    }]);
 }

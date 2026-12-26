@@ -8,6 +8,7 @@ const GUARD: &str = "[guard]\nfilter_high_res_max = 1.5\nderivation = \"why\"\n"
 
 fn valid() -> String {
     [
+        stage("env_dac", "level_db", "0.1"),
         stage("dac_dc", "snr_db", "40.0"),
         stage("combined", "snr_db", "41.0"),
         stage("filter", "log_psd_db", "0.6"),
@@ -18,7 +19,7 @@ fn valid() -> String {
 }
 
 #[test]
-fn a_file_with_all_four_stages_loads() {
+fn a_file_with_all_five_stages_loads() {
     let targets = fit::targets(&valid()).unwrap();
 
     assert_eq!(targets.target(Stage::Filter), 0.6);
@@ -81,6 +82,15 @@ fn an_error_stage_is_met_at_or_below_its_target() {
 
     assert!(targets.met(Stage::Filter, 0.6));
     assert!(!targets.met(Stage::Filter, 0.61));
+}
+
+/// Issue 111: the envelope DAC's level error, in dB.
+#[test]
+fn an_envelope_level_stage_is_met_at_or_below_its_target() {
+    let targets = fit::targets(&valid()).unwrap();
+
+    assert!(targets.met(Stage::EnvDac, 0.1));
+    assert!(!targets.met(Stage::EnvDac, 0.11));
 }
 
 #[test]
