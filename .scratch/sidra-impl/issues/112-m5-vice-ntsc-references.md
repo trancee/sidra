@@ -1,7 +1,7 @@
 # M5: vsid references of NTSC tunes render at NTSC (Forbidden Forest)
 
 Type: slice
-Status: claimed
+Status: resolved
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -49,3 +49,7 @@ Prototype scores, sidra against a `-pal -keepenv` vsid render (drift ≈0 ppm):
 - The remaining 14 still miss, mostly on snr (vsid 11–15 dB against a spread of 12–21 dB) and lsd (2.8–4.1 dB). They keep `issue = "87-90"` like every other baseline entry, with their cause open for a follow-up diagnosis.
 - The spread CSVs have no `vice_*` columns (checked against `scripts/t2-calibrate/spread-6581.csv`'s header) and are unchanged.
 - Spec §4.3 now states that the vsid mix is forced to PAL.
+
+## Answer
+
+Merged in PR #84. `render-vice.sh` forces PAL with `-pal -keepenv`, so the Forbidden Forest vsid references are now 60 s at PAL pitch. #4, #6 and #13 pass. The other 14 subtunes still miss against vsid (snr 11–15 dB) and need a separate diagnosis.
