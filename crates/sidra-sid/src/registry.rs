@@ -535,8 +535,8 @@ pub const MOS6581: Params = Params {
             provenance: Provenance::Die,
             source: "SID_schematics wiki, 6581 analog schematic (6581R2 die): R/2.02R, LSB end open",
         },
-        env: ENV_DAC_6581_DIE,
-        env_leak: ENV_LEAK_6581_PREFIT,
+        env: fitted::ENV_DAC.fitted_or(ENV_DAC_6581_DIE),
+        env_leak: fitted::ENV_LEAK.fitted_or(ENV_LEAK_6581_PREFIT),
     },
     voice_dc: fitted::VOICE_DC.fitted_or(Param {
         value: 0x380,

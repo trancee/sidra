@@ -16,11 +16,13 @@ const SETTLE: u32 = 50_000;
 /// After VICE testprogs r46460 SID/zerolevel: voice 3's output at envelope 0 equals its output
 /// at full sustain with the waveform frozen at the zero code. That testprog reads 0x380 on a
 /// 6581R4AR; the registry carries the oracle's fitted code (issue 87). The filtered voices
-/// settle first.
+/// settle first. The envelope DAC is tight here: its fitted leak (issue 111) passes a sliver of
+/// the waveform at envelope 0, which the leak tests below cover.
 #[test]
 fn a_silent_6581_voice_sits_at_the_waveform_zero_level() {
-    let zero = Params::of(Model::Mos6581).voice_dc.value;
-    let mut sid = Sid::new(Model::Mos6581);
+    let params = leaking(Model::Mos6581, 0.0);
+    let zero = params.voice_dc.value;
+    let mut sid = Sid::with_params(Model::Mos6581, &params);
     sid.write(RES_FILT, 0x0B);
     sid.write(MODE_VOL, 0x0F);
     sid.clock(SETTLE);

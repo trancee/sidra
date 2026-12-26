@@ -75,3 +75,19 @@ The fit has no stimulus that pins the envelope shape through the mixer amp's com
   - S4: `fit-targets.toml` requires an `env_dac` target.
 
   **Yes.**
+
+### Result 3: mute semantics (`.cache/proto111`, a one-voice PSID)
+
+- An ungated saw on voice 1 through sidplayfp `--residfp`: the leak sounds at -64.5 dB RMS unmuted and -101.6 dB with `-u1`. The oracle's mute silences the voice, leak included, so sidra's muted voice outputs envelope level 0.0 with no leak.
+
+### Round 4 (chain position, during implementation)
+
+- Run first, `env_dac` fits on the initial amps and misses (0.171 dB); from the fitted amps it reaches 0.038. Every other stage holds the envelope at $FF, out of the leak's and ladder's reach. Q: run it last? **Yes.**
+- Run last, it fits on distortion's amps, which do not ship while distortion misses: 0.085 dB at its stage, 0.110 shipped. Q: run it after the last `dac_dc`, before distortion, on the amps that ship? **Yes.** Supersedes round 3 Q4 S3's "first".
+
+### Result 4: the fit (branch `feat/111-env-dac-leak`)
+
+- `cargo xtask fit`: `env_dac` **0.038 dB** shipped and at its stage (target 0.1, met): leak **0.00742**, ladder 2R/R **2.165** (die 2.02). dac_dc 41.41 shipped (41.34 on main), filter 0.993 (0.994), distortion 7.57 (7.56); the high-resonance guard 1.333 (max 1.740). `fit --score --check` passes.
+- `verify t2`: Warhawk #2 passes (its known entry removed), as do Rambo #8 and the median lsd (removed). Rambo #7 improves on every metric (reSIDfp SNR 14.76 → 16.19 dB, lsd 2.90 → 2.79; vsid lsd 2.20 → 2.14), but its higher reSIDfp SNR now selects reSIDfp as its reference, whose lsd limit (2.40) main already exceeded. User decision: listed under 87-90.
+- The full `verify t2` rerun also passes Cybernoid #1, Green Beret #1, Hawkeye #11, Last Ninja 2 #11 and Last Ninja 3 #8; their known entries (87-90) are removed, and the tier passes.
+- Tests that pinned the tight die envelope DAC as shipped now say what they mean: the die-ladder nodal check reads `ENV_DAC_6581_DIE`, the registry test expects `dac.env` and `dac.env_leak` fitted, and the SID/zerolevel test runs on a tight DAC (the leak tests cover the leak).
