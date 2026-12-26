@@ -21,8 +21,10 @@ PY
 xargs -P "$JOBS" -L1 bash -c '
   sid=$ROOT/$1 wav="$OUT/$2-$3-vice-mix.wav" n=$3 engine=$4
   [ -s "$wav" ] && exit 0
-  # 60 s PAL = 60 * 985248 cycles (+1 frame so the last fragment is flushed); exit code 1 = cycle limit reached
-  "$VSID" -default -console -seed 1 \
+  # 60 s PAL = 60 * 985248 cycles (+1 frame so the last fragment is flushed); exit code 1 = cycle limit reached.
+  # -pal -keepenv forces PAL like sidplayfp -vpf: without -keepenv ("Override PSID settings for Video standard
+  # and SID model", vsid -help) an NTSC header wins over -pal. The model comes from -sidenginemodel.
+  "$VSID" -default -console -seed 1 -pal -keepenv \
     -kernal "$ROOT/files/ROM/kernal.901227-03.bin" -basic "$ROOT/files/ROM/basic.901226-01.bin" -chargen "$ROOT/files/ROM/characters.901225-01.bin" \
     -sidenginemodel "$engine" -soundrate 48000 -soundoutput 1 -sounddev wav -soundarg "$wav" \
     -limitcycles $((60 * 985248 + 19656)) -tune "$n" "$sid" >/dev/null 2>&1 </dev/null || [ $? -eq 1 ]

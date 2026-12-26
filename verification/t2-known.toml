@@ -35,17 +35,7 @@ issue = "87-90"
 
 [[known]]
 tune = "Forbidden_Forest"
-subtune = 4
-issue = "87-90"
-
-[[known]]
-tune = "Forbidden_Forest"
 subtune = 5
-issue = "87-90"
-
-[[known]]
-tune = "Forbidden_Forest"
-subtune = 6
 issue = "87-90"
 
 [[known]]
@@ -76,11 +66,6 @@ issue = "87-90"
 [[known]]
 tune = "Forbidden_Forest"
 subtune = 12
-issue = "87-90"
-
-[[known]]
-tune = "Forbidden_Forest"
-subtune = 13
 issue = "87-90"
 
 [[known]]
