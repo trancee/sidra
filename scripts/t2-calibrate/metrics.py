@@ -32,6 +32,9 @@ NFFT, HOP = 2048, 512
 ENV_WIN = FS // 100
 ENV_FLOOR_DB, ENV_GATE_DB = -60.0, -50.0
 ENV_MIN_FRAMES = 50  # env_act_*: ignore voices above the gate for < 0.5 s (idle voices, power-on click)
+# vsid-side envelopes: each sidra stem is shifted by its 1 ms envelope lag within +-5 ms against the reSIDfp stem,
+# since sidplayfp's PSID driver offsets single voices by 1-3 ms against vsid's timing (issue 113).
+LAG_WIN, VOICE_LAG = FS // 1000, 5 * FS // 1000
 ACTIVE_RMS = 10 ** (ENV_GATE_DB / 20)  # windows quieter than this are ignored for alignment
 # A confident drift further than this from its engine pair's prior is refit within it (issue 107): the
 # corpus's drifts lie within 25 ppm of their prior, the wrong-slope fits 250+ ppm away.
@@ -161,6 +164,18 @@ def env_err_db(ref, test, min_frames=1):
     return float(np.mean(d)), float(np.percentile(d, 95))
 
 
+def envelope_lag(ref, test):
+    """Lag k (ref[m] ~ test[m - k]) within +-VOICE_LAG maximizing the cross-correlation of the 1 ms RMS envelopes."""
+    def env(x):
+        n = len(x) // LAG_WIN
+        return np.sqrt(np.mean(x[: n * LAG_WIN].reshape(n, LAG_WIN) ** 2, axis=1))
+    er, et = env(ref), env(test)
+    n, b = min(len(er), len(et)), VOICE_LAG // LAG_WIN
+    er, et = er[:n] - er[:n].mean(), et[:n] - et[:n].mean()
+    c = signal.correlate(er, et, mode="full", method="fft")[n - 1 - b: n + b]
+    return (int(np.argmax(c)) - b) * LAG_WIN
+
+
 def fit_pair(args):
     """`(prefix, engine, suffix)` -> its warp; `(prefix, engine, suffix, prior)` -> its warp within the drift band."""
     (prefix, test_engine, test_suffix), prior = args[:3], (args[3] if len(args) > 3 else None)
@@ -190,11 +205,15 @@ def compare(prefix, test_engine, fit, test_suffix="", voices=0, prior=None, test
     return row
 
 
-def envelopes(prefix, test_engine, test_prefix, w, g, voices):
-    """Per-voice envelope errors of the test stems, warped by `w` and scaled by `g`, against the reSIDfp stems."""
+def envelopes(prefix, test_engine, test_prefix, w, g, voices, voice_lag=False):
+    """Per-voice envelope errors of the test stems, warped by `w` and scaled by `g`, against the reSIDfp stems;
+    with `voice_lag`, each stem is shifted further by its `envelope_lag`."""
     row, errs, act = {}, [], []
     for v in range(1, voices + 1):
         rv, tv = align(load(f"{prefix}-residfp-v{v}.wav"), load(f"{test_prefix}-{test_engine}-v{v}.wav"), w)
+        if voice_lag:
+            k = envelope_lag(rv, tv)
+            rv, tv = (rv[k:], tv[: len(tv) - k]) if k >= 0 else (rv[:k], tv[-k:])
         e = env_err_db(rv, g * tv) or (0.0, 0.0)
         row[f"env_v{v}_db"] = round(e[0], 2)
         errs.append(e)
@@ -296,10 +315,11 @@ def sidra_row(args):
     vice = compare(prefix, "sidra", (0.0, 0.0, False), prior=0.0, test_prefix=test_prefix, ref_engine="vice")
     row.update({"vice_lag": vice["lag"], "vice_snr_db": vice["snr_db"], "vice_lsd_db": vice["lsd_db"]})
     # vsid has no stems. Where its timing differs, sidra and reSIDfp are uncorrelated and the least-squares
-    # gain collapses, so the envelopes are compared at the mixes' loudness ratio instead.
+    # gain collapses, so the envelopes are compared at the mixes' loudness ratio instead, each voice at its own
+    # envelope lag (issue 113).
     w = fit if fit[2] else fit_warp(load(f"{prefix}-residfp-mix.wav"), load(f"{test_prefix}-sidra-mix.wav"), prior, DRIFT_BAND)
     r, t = align(load(f"{prefix}-residfp-mix.wav"), load(f"{test_prefix}-sidra-mix.wav"), w)
-    env = envelopes(prefix, "sidra", test_prefix, w, r.std() / max(t.std(), 1e-12), 3 * sids)
+    env = envelopes(prefix, "sidra", test_prefix, w, r.std() / max(t.std(), 1e-12), 3 * sids, voice_lag=True)
     row.update({f"vice_{k}": env[k] for k in ("env_act_max_db", "env_act_p95_max_db")})
     return row
 
