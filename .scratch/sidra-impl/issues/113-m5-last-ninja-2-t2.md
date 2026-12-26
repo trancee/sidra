@@ -77,3 +77,64 @@ Outcome:
 - Last Ninja 2 #13 and Rambo #1 pass and were removed from `t2-known.toml` (79 → 77 entries). The next `verify t2` passes (rc 0; medians snr 14.52, lsd 2.66).
 - No subtune that passed before fails now.
 - #5 (p95 4.28 against 3.73) and #9 (4.88 against 4.14) still miss on v1, even aligned. They keep their entries, together with groups B and C.
+
+## Result C (read-only): the residual across Forbidden Forest, Hawkeye and Last Ninja 2
+
+Scope: all 94 vsid-judged subtunes, sidra's mix against the vsid mix.
+
+### The signature is shared
+
+- **Per band:** failing subtunes have a per-band RMS log-spectral difference of 2.6–3.2 dB from 125 Hz to 12 kHz, with a small mean bias (+0.6 to +0.8 dB, vsid above sidra). Passing subtunes have about 2 dB and +0.1 dB. Forbidden Forest, Hawkeye and Last Ninja 2 failures all show it.
+- **Quiet bins:** the error grows as the reference bin gets quieter. It's under 0.5 dB within 30 dB of the peak and 3–5 dB RMS at 40–70 dB below. reSID against reSIDfp shows a similar rising bias, so the bias alone is not specific to sidra.
+- **Steady state:** stable frames (the third with the least spectral change) still carry the error. Failing subtunes score 2.7–3.4 there, passing ones 1.1–2.3. It's not transients or timing.
+
+### Engine comparison (stable-frame lsd)
+
+| Pair | Failing | Passing |
+|---|---|---|
+| sidra~vsid | 0.3–1.7 dB above reSID~reSIDfp | within ~0.4 dB of reSID~reSIDfp |
+| sidra~reSIDfp | ≈ vsid~reSIDfp (driver timing) | ≈ vsid~reSIDfp |
+
+| Subtune | sidra~vsid | reSID~reSIDfp |
+|---|---|---|
+| Forbidden Forest #2 | 2.74 | 1.88 |
+| Hawkeye #3 | 3.10 | 2.13 |
+| Hawkeye #8 | 3.40 | 1.72 |
+| Last Ninja 2 #1 | 3.16 | 1.87 |
+
+In these passages, sidra's steady timbre is further from reSID than reSIDfp's is.
+
+### Ruled out
+
+- **Noise:** frames where noise dominates a stem are rare and score lower, not higher.
+- **Timing:** see group C above.
+- **vsid's sampling method:** see group C above.
+
+### By voice state
+
+sidra's write stream gives each voice's waveform and filter routing per frame. This covers the stable half of the frames of 43 failing and 22 passing subtunes from Forbidden Forest, Hawkeye, Last Ninja 1 and 2, Platoon and Green Beret.
+
+| State | Fail: with / without | Pass: with / without |
+|---|---|---|
+| Pulse (89 % / 85 % of frames) | 2.85 / 2.72 | 2.06 / 1.83 |
+| Noise | 3.09 / 2.78 | 2.26 / 1.93 |
+| Filtered voice | 3.14 / 2.73 | 2.05 / 2.02 |
+| Saw only | 2.61 / 2.93 | 1.78 / 2.12 |
+| Triangle only | 2.65 / 2.91 | 2.09 / 2.00 |
+| Combined waveform (< 1 % of frames) | 5.25 / 2.83 | 4.58 / 2.01 |
+
+- Failing subtunes sit about 0.7 dB above passing ones in every category, even without pulse or filter. The residual is not tied to one waveform.
+- Filter routing adds about 0.4 dB only in the failing subtunes.
+- Combined waveforms are poor but too rare to matter.
+
+### Wizball is a separate cluster
+
+It has a +2 to +5 dB bias at every level and in every band: vsid is broadly louder than sidra in the failing frames, which points to a filter or mixer difference. It needs its own diagnosis.
+
+### Conclusion
+
+The residual is shared and steady-state, but no single fit target was found. The leads, in order:
+
+1. The filter-routed share (+0.4 dB).
+2. The quiet-bin content, 40–70 dB below the peak: waveform-DAC or mixer nonlinearity relative to reSID.
+3. Combined waveforms, which are rare.
