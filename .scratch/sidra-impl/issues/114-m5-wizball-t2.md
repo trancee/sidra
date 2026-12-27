@@ -1,7 +1,7 @@
 # M5: Wizball T2 failures
 
 Type: slice
-Status: claimed
+Status: open
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -136,3 +136,7 @@ BP integrator at BP RES 0, by FC and sustain (sidra, shipped parameters):
 - **The loss happens in the loop.** It comes from the waveform the loop presents (the HP output is spiky, near rest most of the time) and from vx moving with vin. Mean ∂I/∂vin is only a proxy; the describing-function conductance would be the right measure.
 - **Output DC is not observable:** both the captures and sidra's output are high-passed, so `proto114_dc_shift` reads 0 everywhere.
 - **Status:** the root cause is not yet identified. The next diagnostic would be an open-loop integrator testbench measuring the fundamental-frequency conductance against amplitude, compared with a phenomenological g(level) inferred from the oracle's level map.
+
+## Parked
+
+Parked on the user's decision; it goes back to `open`. The 8 Wizball known entries stay tied to this ticket. For a fresh attempt, start at the Result 5 "Status" bullet (the open-loop integrator testbench). Everything is on `proto/114-lp-res15`.
