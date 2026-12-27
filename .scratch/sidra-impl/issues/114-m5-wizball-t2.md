@@ -97,3 +97,18 @@ Findings:
 - It is confined to low FC (≤ 384), where the VCR sits near threshold. sidra's integrator conductance there is much less sensitive to signal swing. This fits H1–H3 failing (Result 2).
 - Fit coverage gap: the fit's filter stimulus (`stimuli.rs` `filter`) is full-scale noise only, at sustain F. The distortion group's saws reach only LP at FC 1024. So `xtask fit` never sees the low-FC level dependence and cannot constrain it.
 - Also seen: sidra's res-15 peak gain is 2–5 dB above the oracle's at FC 256 and 384, and its BP and HP passband is about 3 dB higher.
+
+## Result 4: a level-aware parameter fit (fails)
+
+- Method: `prototype/114-lp-res15/opt114f.py` and its log, on the proto branch.
+- Parameters freed: GATE_W (both gates), VT, N, KP, THETA, FC_VOLTS and FC_2R, under Nelder–Mead with 300 evaluations.
+- Objective: the quick level map's mean |peak octave error| plus 0.05 × the mean |gain error in dB|.
+
+| | quick map oct / dB | rms res15 at F | FC 384 rise (oct) | filter loss | high-res guard |
+|---|---|---|---|---|---|
+| shipped | 0.341 / 2.00 | 4.90 | 0.49 | 0.993 | 1.333 |
+| best | 0.318 / 2.07 | 4.49 | 0.32 | 1.230 | 1.745 (fails 1.740) |
+
+- The fit barely moves: GATE_W goes from 0.53 to 0.532, and VT, N, KP and θ change by under 7 %.
+- The BP res-0 FC 256 peak rises 330 → 440 → 550 Hz, against reSIDfp's 330 → 550 → 770.
+- Verdict: no parameter set of the current model gives reSIDfp's low-FC level sensitivity. The structural candidates H1–H3 do not give it either (Result 2).
