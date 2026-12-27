@@ -48,3 +48,12 @@ The harness (`xtask/tests/proto115.rs` plus scripts) replays `sidra dump` stream
   - Median snr rises from 14.57 to 17.76 dB and median lsd falls from 2.64 to 2.56 dB.
   - Many other entries improve (Forbidden Forest's snr misses are gone).
 - **Side effect:** the vsid snr of Last Ninja 3 #1 and Hawkeye #5 rises by about 7 dB, so T2's higher-snr rule switches their judge from reSIDfp to vsid. Against vsid, their lsd improves (2.69 → 2.64 and 4.25 → 4.12), but vsid's lsd is higher than reSIDfp's was. Last Ninja 3 #1, previously passing, fails lsd 2.64 > 2.57. Last Ninja 3 #5's lsd worsens (3.03 → 3.12) and Last Ninja #9 picks up an envelope miss.
+
+## Slice 1: settled board (decisions)
+
+- Approach: settle each board on its chip's output at `start_audio` (`Board::settle`). Clocking the boards from power-on is rejected: it costs CPU during the boot for the same steady state.
+- Test seam: `SidBank` only (`audio_started_on_a_steady_chip_opens_silent`).
+- `verification/t2-known.toml`: the 13 entries that now pass are removed, and Last Ninja 3 #1 is added under 87-90. With settling, T2 judges it against vsid, where its lsd misses the spread by 0.07 dB.
+- Spec §3.10 is amended: the board holds the steady state when audio starts.
+- The CLI's render tests relied on the thump. The pitch test now counts over the settled half second, and the format test drops its f32-overshoot check, which no render without the thump reaches. s16 clamping stays tested in `sidra-player/tests/dither.rs`.
+- Ticket 115 stays open after this slice to continue the diagnosis: the filter share (89) and the remaining ~1 dB chip gap.

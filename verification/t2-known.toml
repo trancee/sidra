@@ -14,16 +14,6 @@
 # in the medians: T2's reference cannot judge them.
 
 [[known]]
-tune = "Cybernoid"
-subtune = 2
-issue = "87-90"
-
-[[known]]
-tune = "Forbidden_Forest"
-subtune = 1
-issue = "87-90"
-
-[[known]]
 tune = "Forbidden_Forest"
 subtune = 2
 issue = "87-90"
@@ -79,23 +69,8 @@ subtune = 16
 issue = "87-90"
 
 [[known]]
-tune = "Forbidden_Forest"
-subtune = 17
-issue = "87-90"
-
-[[known]]
-tune = "Forbidden_Forest"
-subtune = 18
-issue = "87-90"
-
-[[known]]
 tune = "Green_Beret"
 subtune = 2
-issue = "87-90"
-
-[[known]]
-tune = "Green_Beret"
-subtune = 6
 issue = "87-90"
 
 [[known]]
@@ -106,11 +81,6 @@ issue = "87-90"
 [[known]]
 tune = "Green_Beret"
 subtune = 10
-issue = "87-90"
-
-[[known]]
-tune = "Hawkeye"
-subtune = 2
 issue = "87-90"
 
 [[known]]
@@ -180,11 +150,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Last_Ninja"
-subtune = 8
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja"
 subtune = 9
 issue = "87-90"
 
@@ -225,6 +190,11 @@ issue = "87-90"
 
 [[known]]
 tune = "Last_Ninja_3"
+subtune = 1
+issue = "87-90"
+
+[[known]]
+tune = "Last_Ninja_3"
 subtune = 5
 issue = "87-90"
 
@@ -251,11 +221,6 @@ issue = "87-90"
 [[known]]
 tune = "Miami_Vice"
 subtune = 1
-issue = "87-90"
-
-[[known]]
-tune = "Miami_Vice"
-subtune = 2
 issue = "87-90"
 
 [[known]]
@@ -286,26 +251,6 @@ issue = "87-90"
 [[known]]
 tune = "Rambo_First_Blood_Part_II"
 subtune = 4
-issue = "87-90"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II"
-subtune = 6
-issue = "87-90"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II"
-subtune = 7
-issue = "87-90"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II"
-subtune = 9
-issue = "87-90"
-
-[[known]]
-tune = "Rambo_First_Blood_Part_II"
-subtune = 20
 issue = "87-90"
 
 [[known]]
@@ -321,11 +266,6 @@ issue = "87-90"
 [[known]]
 tune = "Supremacy"
 subtune = 1
-issue = "87-90"
-
-[[known]]
-tune = "Supremacy"
-subtune = 2
 issue = "87-90"
 
 [[known]]

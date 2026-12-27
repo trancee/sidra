@@ -176,9 +176,11 @@ fn clock_picks_the_video_standard_and_so_the_pitch() {
         .concat();
         succeeded(&render(&dir, "saw.sid", &args));
         let (_, samples) = wav(&std::fs::read(&out).unwrap());
-        // The saw ramps up through zero once per period.
-        let rises = samples.windows(2).filter(|w| w[0] < 0 && w[1] >= 0);
-        rises.count()
+        // Over the last half second, once the board's high-pass has centred it, the saw ramps
+        // up through zero once per period.
+        let settled = &samples[samples.len() / 2..];
+        let rises = settled.windows(2).filter(|w| w[0] < 0 && w[1] >= 0);
+        2 * rises.count()
     };
     let near = |n: usize, hz: usize| n.abs_diff(hz) <= 2;
     let (default, pal, ntsc) = (
@@ -268,10 +270,8 @@ fn s24_and_f32_carry_the_same_signal_as_s16() {
         }
     };
     let (s16, s24, f32) = (render_as("s16"), render_as("s24"), render_as("f32"));
-    // f32 keeps the overshoot past full scale that the integer formats clip.
-    let in_range = s16.iter().zip(&s24).zip(&f32).map(|((a, b), c)| (a, b, c));
-    assert!(f32.iter().any(|x| x.abs() > 1.0));
-    for (a, b, c) in in_range.filter(|&(_, _, c)| c.abs() < 0.99) {
+    assert_eq!((s16.len(), s24.len()), (f32.len(), f32.len()));
+    for ((a, b), c) in s16.iter().zip(&s24).zip(&f32) {
         assert!(
             (a - c).abs() < 2.0 / 32_768.0 && (b - c).abs() < 1.0 / 8_388_608.0,
             "{a} {b} {c}"

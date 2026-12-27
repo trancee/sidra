@@ -397,6 +397,7 @@ Sources: [SID model architecture](issues/07-sid-model-architecture.md), [Sourcin
   - 1 kΩ pull-down (6581 only).
 
   The board type follows the model by default (6581 → 250407/250425, 8580 → 250469) and MUST be overridable. Mixing happens after the board stages.
+  The board is powered with the chip, so when audio starts its capacitors MUST already hold the steady state of the chip's current output; a steady chip then opens silent, not with a DC step. See [Close the analog lsd gap](../sidra-impl/issues/115-m5-analog-lsd-gap.md).
 - EXT IN MUST be grounded.
 
 **Parameter registry**
