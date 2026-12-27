@@ -60,7 +60,14 @@ pub(super) fn die(p: &DieFilter) -> Die {
     let (lo, hi) = AMP_RANGE;
     // vx − A(vx) rises monotonically: invert the filter amp's by bisection on a uniform grid of
     // its values.
-    let out = amp(&p.filter_amp.value);
+    let mut int = p.filter_amp.value;
+    for (a, f) in [(&crate::proto::INT_CENTRE, &mut int.centre), (&crate::proto::INT_GAIN, &mut int.gain), (&crate::proto::INT_SWING, &mut int.swing)] {
+        let k = crate::proto::get(a);
+        if k > 0.0 {
+            *f *= k;
+        }
+    }
+    let out = amp(&int);
     let h = |v: f64| v - out(v);
     let integrator = sample(h(lo), h(hi), AMP_POINTS, |u| {
         let (mut l, mut r) = (lo, hi);
@@ -89,6 +96,7 @@ pub(super) fn die(p: &DieFilter) -> Die {
         mixer: p.mixer.value.map(|a| amp_tables(&a)),
         vol_amp: amp_tables(&p.vol_amp.value),
         filter_amp: amp_tables(&p.filter_amp.value),
+        int_amp: amp_tables(&int),
         integrator,
         ekv,
         vfc,
@@ -97,6 +105,8 @@ pub(super) fn die(p: &DieFilter) -> Die {
         vcr_ut: v.ut,
         vcr_theta: v.theta,
         vcr_is: 2.0 * v.n * v.kp * v.ut * v.ut,
+        leak_vp: (crate::proto::get(&crate::proto::LEAK_VG) - v.vt) / v.n,
+        leak_is: 2.0 * v.n * crate::proto::get(&crate::proto::LEAK_KP) * v.ut * v.ut,
         cap: p.cap.value,
         dt: super::PAL_DT,
         opamp_tau: p.opamp_tau.value,

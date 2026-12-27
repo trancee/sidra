@@ -45,6 +45,12 @@ fn apply(params: &mut Params) {
     set("HP_LP", &mut d.resistors.value.hp_lp);
     set("BP_LEAK", &mut d.resistors.value.bp_leak);
     set("LP_LEAK", &mut d.resistors.value.lp_leak);
+    for (name, a) in [("LEAK_VG", &sidra_sid::proto::LEAK_VG), ("LEAK_KP", &sidra_sid::proto::LEAK_KP), ("INT_CENTRE", &sidra_sid::proto::INT_CENTRE), ("INT_GAIN", &sidra_sid::proto::INT_GAIN), ("INT_SWING", &sidra_sid::proto::INT_SWING), ("GATE_VX", &sidra_sid::proto::GATE_VX)] {
+        if let Some(v) = env(name) {
+            eprintln!("override {name} {v}");
+            sidra_sid::proto::set(a, v);
+        }
+    }
     if let Some(w) = env("GATE_W") {
         eprintln!("override GATE_W {w}");
         let r = &mut d.resistors.value;

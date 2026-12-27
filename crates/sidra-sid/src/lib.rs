@@ -8,6 +8,20 @@ mod board;
 pub mod dac;
 mod envelope;
 mod filter;
+/// PROTOTYPE (issue 114), throwaway: filter structure switches as f64 bits; 0 = off.
+pub mod proto {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    pub static LEAK_VG: AtomicU64 = AtomicU64::new(0);
+    pub static LEAK_KP: AtomicU64 = AtomicU64::new(0);
+    /// H2: the integrators' own amp, as factors on the filter amp's centre, gain, swing.
+    pub static INT_CENTRE: AtomicU64 = AtomicU64::new(0);
+    pub static INT_GAIN: AtomicU64 = AtomicU64::new(0);
+    pub static INT_SWING: AtomicU64 = AtomicU64::new(0);
+    /// H3: the gate divider's tap on vx (1.0) instead of vin.
+    pub static GATE_VX: AtomicU64 = AtomicU64::new(0);
+    pub fn set(a: &AtomicU64, v: f64) { a.store(v.to_bits(), Ordering::Relaxed) }
+    pub fn get(a: &AtomicU64) -> f64 { f64::from_bits(a.load(Ordering::Relaxed)) }
+}
 pub mod math;
 /// Generated parameter sets; `fitted.rs` is hashed (E6), so rustfmt must leave it alone.
 #[rustfmt::skip]

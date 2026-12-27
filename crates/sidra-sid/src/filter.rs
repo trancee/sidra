@@ -86,6 +86,8 @@ pub(crate) struct Die {
     vol_amp: Amp,
     /// The resonance amp, the HP summer and the integrators.
     filter_amp: Amp,
+    /// PROTOTYPE: the integrators' amp.
+    int_amp: Amp,
     /// The filter amp's `vx − A(vx)` inverted: an integrator's input voltage by its capacitor voltage.
     integrator: Table,
     /// The EKV interpolation function `ln²(1 + e^(u/2))` by normalised voltage `u`.
@@ -97,6 +99,9 @@ pub(crate) struct Die {
     vcr_ut: f64,
     vcr_theta: f64,
     vcr_is: f64,
+    /// PROTOTYPE: the triode leak's pinch voltage and specific current (0 = linear leak).
+    leak_vp: f64,
+    leak_is: f64,
     cap: f64,
     /// The φ2 period, in seconds.
     dt: f64,
@@ -303,7 +308,8 @@ impl Die {
         leak: f64,
     ) -> Integrator {
         let vx = state.node.vx;
-        let vg = (vfc * gate.1 + vin * gate.0) / (gate.0 + gate.1);
+        let tap = if crate::proto::get(&crate::proto::GATE_VX) > 0.0 { vx } else { vin };
+        let vg = (vfc * gate.1 + tap * gate.0) / (gate.0 + gate.1);
         let vp = (vg - self.vcr_vt) / self.vcr_n;
         let ut = self.vcr_ut;
         // Mobility degradation: the gate's overdrive above the source lowers the channel's
@@ -311,12 +317,17 @@ impl Die {
         let overdrive = (vp - vx.min(vin)).max(0.0);
         let vcr = self.vcr_is * (self.ekv.at((vp - vx) / ut) - self.ekv.at((vp - vin) / ut))
             / (1.0 + self.vcr_theta * overdrive);
-        let current = vcr + (vin - vx) * g(leak);
+        let leak = if self.leak_is > 0.0 {
+            self.leak_is * (self.ekv.at((self.leak_vp - vx) / ut) - self.ekv.at((self.leak_vp - vin) / ut))
+        } else {
+            (vin - vx) * g(leak)
+        };
+        let current = vcr + leak;
         state.vc += current * self.dt / self.cap;
         let vx = self.integrator.at(state.vc);
         state.node = Node {
             vx,
-            out: self.filter_amp.out.at(vx),
+            out: self.int_amp.out.at(vx),
         };
         state
     }
