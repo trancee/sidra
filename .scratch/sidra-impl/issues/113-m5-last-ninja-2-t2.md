@@ -235,3 +235,12 @@ Conclusion: the cubic spline masked part of the residual from Result C. With pre
 **Clock trap:** Forbidden Forest's header says NTSC. T0 runs vsid at the header clock, but T2 forces PAL (`render-vice.sh`: `-pal -keepenv`), so the T0 dump cache does not match the T2 reference for NTSC tunes. A replay needs a vsid dump made with T2's settings: `-pal -keepenv -seed 1`, 60 PAL seconds.
 
 **Conclusion:** the replay mode removes at most 4 known entries (Last Ninja 2 #1, #4 and #10, Wizball #7), pending the envelope gates. It does not help Forbidden Forest, Wizball's filter or Last Ninja's other subtunes.
+
+## Decisions (after Result B2): T2 replay mode
+
+1. Selection: an explicit list, `verification/t2-replay.toml`, with `[[replay]]` entries giving the tune, subtune, reason and issue. It starts with Last Ninja 2 #1, #4 and #10 and Wizball #7.
+2. Render path: inside xtask, through `SidBank`; no new CLI surface.
+3. Dumps: a separate vsid dump cache made with T2's settings (`-pal -keepenv -seed 1`, 60 PAL seconds), not the T0 cache.
+4. The replay renders the mix and the muted stems, so the envelope gates apply.
+5. The report labels these "(vsid replay)"; spec §4.3 is amended.
+6. Seams: the replay function (replaying sidra's own dump matches `sidra render`; an ignored test, needs ROMs) and the list selection (a unit test). Remove entries that newly pass; stop and report on new failures.
