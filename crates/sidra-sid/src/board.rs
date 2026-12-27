@@ -79,6 +79,13 @@ impl Board {
         self.kind
     }
 
+    /// Charges both capacitors to their steady state under a constant `input` volts, as if
+    /// the board had run since power-on with the chip's output held there.
+    pub fn settle(&mut self, input: f32) {
+        self.lowpass = f64::from(input);
+        self.blocked = (self.lowpass - self.vbe).max(0.0);
+    }
+
     /// Advances one φ2 cycle with the chip's output at `input` volts; returns the board's
     /// output in volts.
     pub fn clock(&mut self, input: f32) -> f32 {

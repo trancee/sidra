@@ -61,3 +61,17 @@ fn a_bank_renders_resampled_stereo_frames_from_when_its_audio_starts() {
     assert_eq!(bank.take_frames(&mut out), 800);
     assert_eq!(bank.take_frames(&mut out), 0);
 }
+
+/// Spec §3.10: the board is powered with the chip, so a chip whose output has been steady
+/// since before the audio starts renders silence, not the step of uncharged capacitors.
+#[test]
+fn audio_started_on_a_steady_chip_opens_silent() {
+    let mut bank = SidBank::new(&[Model::Mos6581]);
+    let mut out = vec![0.0; 2 * 4800];
+    bank.catch_up(2_000_000);
+    bank.start_audio(985_248, 48_000);
+    bank.catch_up(2_000_000 + 98_525);
+    let frames = bank.take_frames(&mut out);
+    let loudest = out[..2 * frames].iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(loudest < 1e-4, "loudest sample {loudest}");
+}

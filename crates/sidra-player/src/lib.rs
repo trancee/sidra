@@ -56,7 +56,8 @@ impl SidBank {
 
     /// From the next cycle on, also runs each chip's board stage and resamples it from
     /// `clock` Hz to `rate` Hz into stereo frames, for [`SidBank::take_frames`]. The chips'
-    /// filters and the boards run at `clock`, so their cutoffs stay in hertz.
+    /// filters and the boards run at `clock`, so their cutoffs stay in hertz. Each board starts
+    /// settled on its chip's current output, as though powered on with it.
     pub fn start_audio(&mut self, clock: u32, rate: u32) {
         for chip in &mut self.chips {
             chip.set_clock(clock);
@@ -68,6 +69,7 @@ impl SidBank {
                 .map(|chip| {
                     let mut board = Board::new(BoardKind::for_model(chip.model()));
                     board.set_clock(clock);
+                    board.settle(chip.output());
                     board
                 })
                 .collect(),
