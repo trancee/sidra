@@ -194,7 +194,8 @@ fn proto114_level_map() {
     let cycles = PAL / 10;
     let skip = 20_000;
     let modes = [(0x10u8, "LP"), (0x20, "BP"), (0x40, "HP")];
-    let fcs = [256u16, 384, 640, 1024];
+    let quick = std::env::var("LM_QUICK").is_ok();
+    let fcs: &[u16] = if quick { &[256, 384, 640] } else { &[256, 384, 640, 1024] };
     println!("mode res   fc sus | oracle_pk  gain  low | sidra_pk  gain  low | oct");
     for sustain in [4u8, 8, 15] {
         let mut commands = vec![Clock(PAL)];
@@ -203,7 +204,10 @@ fn proto114_level_map() {
         let mut labels = vec![];
         for &(mode, name) in &modes {
             for res in [0u8, 15] {
-                for &f in &fcs {
+                if quick && res == 0 && name != "BP" {
+                    continue;
+                }
+                for &f in fcs {
                     commands.extend([Write(0x18, mode | 0x0F), Write(0x17, res << 4 | 1)]);
                     commands.extend([Write(0x15, (f & 7) as u8), Write(0x16, (f >> 3) as u8), Clock(cycles)]);
                     labels.push((name, res, f));
