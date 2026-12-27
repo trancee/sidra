@@ -252,3 +252,5 @@ Conclusion: the cubic spline masked part of the residual from Result C. With pre
   - A fresh chip did not: the chip's free-running state since power-on (2,141,788 cycles of boot) changes the first gated note. So the chip must come from the booted machine.
 - **Dumps:** vsid runs with `-pal -keepenv -seed 1` for 60 s plus a frame, cached in `.cache/t2/vsid-dump/`.
 - **`verify t2`:** Last Ninja 2 #1 and #10 and Wizball #7 pass under replay and were removed from `t2-known.toml` (77 → 74). Last Ninja 2 #4 passes its mix gates (it previously failed snr and lsd), but still misses `env_act_p95_max_db` (10.46 > 8.86), so it stays known. No new failures.
+
+Merged in PR #86 (69be846). 113 stays open for Last Ninja 2 #4's `env_act_p95_max_db` miss.
