@@ -112,3 +112,27 @@ Findings:
 - The fit barely moves: GATE_W goes from 0.53 to 0.532, and VT, N, KP and θ change by under 7 %.
 - The BP res-0 FC 256 peak rises 330 → 440 → 550 Hz, against reSIDfp's 330 → 550 → 770.
 - Verdict: no parameter set of the current model gives reSIDfp's low-FC level sensitivity. The structural candidates H1–H3 do not give it either (Result 2).
+
+## Result 5: swing analysis
+
+Sources on the proto branch:
+- the probe tests `proto114_swing` and `proto114_dc_shift`;
+- `prototype/114-lp-res15/convexity.py`;
+- the logs `swing.log` and `dcshift.log`.
+
+BP integrator at BP RES 0, by FC and sustain (sidra, shipped parameters):
+
+| FC | sustain | mean ∂I/∂vin (µS) | vin range (V) | vp−vx range (V) | mean vp−vx (V) |
+|---|---|---|---|---|---|
+| 256 | 0 | 3.17 | 6.571..6.584 | 0.059..0.070 | 0.061 |
+| 256 | 4 | 3.15 | 6.523..6.991 | −0.019..0.402 | 0.058 |
+| 256 | F | 3.35 | 6.189..8.038 | −0.408..1.243 | 0.034 |
+| 384 | 4 | 11.04 | 6.552..6.985 | 0.155..0.536 | 0.204 |
+| 384 | F | 11.03 | 6.342..8.027 | −0.147..1.364 | 0.200 |
+
+- **sidra's in-loop conductance is flat with level:** +6 % at FC 256 and 0 % at FC 384 from sustain 4 to F. reSIDfp's peak shift implies about ×2.3 and ×1.36.
+- **The EKV curve itself is not the problem.** Computed open-loop (sine swing at the measured amplitudes, gate weight 0.53), it rises ×2.56 at FC 256 and about ×1.5 at FC 384 at sidra's own operating point. That is close to the oracle, and holds for any n from 0.7 to 1.6.
+- **The integrator's DC self-bias is small.** The mean overdrive falls only from 0.061 to 0.034 V, and vx moves with vin, which shrinks the drive.
+- **The loss happens in the loop.** It comes from the waveform the loop presents (the HP output is spiky, near rest most of the time) and from vx moving with vin. Mean ∂I/∂vin is only a proxy; the describing-function conductance would be the right measure.
+- **Output DC is not observable:** both the captures and sidra's output are high-passed, so `proto114_dc_shift` reads 0 everywhere.
+- **Status:** the root cause is not yet identified. The next diagnostic would be an open-loop integrator testbench measuring the fundamental-frequency conductance against amplitude, compared with a phenomenological g(level) inferred from the oracle's level map.
