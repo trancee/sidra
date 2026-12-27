@@ -71,3 +71,21 @@ Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the fil
 - n (and the gate weight beyond ±0.015) moves the whole FC curve by octaves. Both are coupled to vt/kp and to the fitted FC curve, so neither is a free knob.
 - No existing VCR parameter yields the reference's level sensitivity. sidra's resonant corner is capped at about ×1.6–1.75 over this level range, so the model lacks a mechanism rather than having a mistuned value. A refit of the present parameters cannot close it, which is consistent with the parked 0.647.
 - At low level, sidra's res-15 corner is the *higher* one (762 against 586 Hz). The reference's resonance barely lifts the corner at small swings and strongly at large ones.
+
+### Result: black-box characterisation round (`proto/95-vcr-level`, `corner.py`, `vsweep2.sh`)
+
+- **Probe 1** (noise, LP, res 0, sustain F/8/4/2/1 × FC 64–1536):
+  - At full level the corners agree within about ±15 % from FC 240 up. Below FC 256, sidra's corner is 20–40 % high: 633 against 480 Hz at FC 256, and 492 against 375 Hz at FC 64.
+  - Output DC is unaffected by the filter in both chips, so this is not a DC operating-point shift.
+- **Probe 2** (FC 240–544 in steps of 16, sustain F and 1): the reference's sustain-1 corners jump between neighbouring FC steps (305 / 3141 / 434 / 3703 Hz). That is an output-floor artefact, so reference data below about sustain 2 is unusable for small-signal fitting.
+- **vt** 0.50 / 0.48 shifts the whole FC curve up and leaves the level dependence unchanged.
+- **Level dependence** (corner ×, sustain 2 → F, FC 256):
+
+  | | reSIDfp | sidra |
+  |---|---|---|
+  | res 0 | ×1.47 | ×1.31 |
+  | res 8 | ×1.93 | ×1.46 |
+  | res 15 | ×2.80 | ×1.71 |
+
+  The gap grows with resonance, so the missing mechanism couples resonance (BP swing) to the effective integrator conductance more strongly than the shipped VCR does. No VCR parameter (θ, n, ut, vt, gate weight) reproduces it (see the sweep above).
+- **Verdict:** the mechanism is not identified within the present structure. The next candidates (resonance-path gain into the HP summer depending on level, or a different VCR drain/source treatment) need a structural prototype and a refit, and black-box data cannot discriminate them further without new stimulus types.
