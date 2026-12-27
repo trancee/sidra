@@ -120,3 +120,9 @@ Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the fil
 - Test seam: `Sid`. Noise through LP at res 15 / FC 256: the −3 dB corner at sustain F is at least ×2.3 the corner at sustain 2 (reSIDfp ×2.8, shipped ×1.71).
 - `verification/t2-known.toml`: entries that now pass are removed, and new failures are listed under this issue.
 - `bp_leak`/`lp_leak` are renamed `bp_snake`/`lp_snake`. Spec §3.10 and GLOSSARY are amended.
+
+## Progress: the snake slice (`feat/95-snake`)
+
+- Red → green at the `Sid` seam: the corner-rise test failed with the linear leak (782 → 1293 Hz, ×1.65) and passes with the snake; the other filter tests stay green.
+- Snakes are wired in `Die::integrate`; their EKV current scale and pinch-off voltage are precomputed from the fitted small-signal resistance.
+- The refit (`cargo xtask fit`) is running; gates and `verify t2` follow.
