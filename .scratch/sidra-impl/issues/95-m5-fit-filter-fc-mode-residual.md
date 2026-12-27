@@ -111,3 +111,12 @@ Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the fil
   - Large gains: Wizball #5 4.63 → 3.59; Last Ninja 3 #2 3.95 → 3.30 (snr +2.3); Hawkeye #7–#12 by 0.3–0.5; Wizball #4 snr 6.3 → 10.3.
   - Worse: Last Ninja #9 1.94 → 2.66 (snr −0.7), and Miami Vice #1, Wizball #9 and Last Ninja 3 #7 by under 0.1.
 - **Verdict:** the missing mechanism is a fixed-gate parallel conductance that grows with signal swing. It goes into a slice, with a refit, since the fitted parameters were co-fitted with the linear leak.
+
+## Slice: the snake (decisions)
+
+- The linear integrator leaks are replaced by fixed-gate snake transistors. The fitted value becomes the snake's small-signal conductance at the filter amp's centre.
+- The pinch-off offset Δ is a fixed `placeholder` of 0.6 V (`snake_pinch`), not fitted.
+- The filter is refit on the branch (`cargo xtask fit`); the `filter_high_res_max` guard must hold.
+- Test seam: `Sid`. Noise through LP at res 15 / FC 256: the −3 dB corner at sustain F is at least ×2.3 the corner at sustain 2 (reSIDfp ×2.8, shipped ×1.71).
+- `verification/t2-known.toml`: entries that now pass are removed, and new failures are listed under this issue.
+- `bp_leak`/`lp_leak` are renamed `bp_snake`/`lp_snake`. Spec §3.10 and GLOSSARY are amended.
