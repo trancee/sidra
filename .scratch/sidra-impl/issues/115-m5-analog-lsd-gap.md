@@ -82,3 +82,5 @@ Prototype: branch `proto/115-filter` (`xtask/tests/proto115/`, see `probes.md`).
 - **Reading:**
   - The filter gap is mostly that sidra's VCR conductance rises too little with signal swing at high resonance and low-to-mid FC. Issue 95's residual (LP f0 10–14 % low, the RES 14–15 shape) is the same effect seen through the fit.
   - The fit's stimuli may not exercise large resonant swings at the corpus FC range enough to constrain it.
+
+Decision: the filter share continues in issue 95 ("Close the 6581 filter fit's FC- and mode-structured residual"), starting with a no-refit VCR large-signal prototype. This ticket keeps the non-filter gap.

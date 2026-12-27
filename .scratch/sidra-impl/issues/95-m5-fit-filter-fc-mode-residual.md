@@ -1,7 +1,7 @@
 # Close the 6581 filter fit's FC- and mode-structured residual
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: [92-m5-fit-filter-stopband-resonance.md](92-m5-fit-filter-stopband-resonance.md)
@@ -51,3 +51,7 @@ Prototype data and tools: branch `proto/95-filter` (`prototype/95-filter/`, `pro
 **Ruled out: the log-PSD floor (branch `proto/95-floor`, `xtask/examples/floor95.rs`).** The fit floors each series 100 dB below its own peak; T2's LSD (spec §4.3) uses 80 dB below the reference's peak. With the shipped values, the 80 dB floor (still each series' own peak) lowers the filter loss by only about 0.03, so 0.647 would become about 0.62, which still misses 0.6. Anchoring both series to the reference's peak, as T2 does literally, breaks the comparison (8–11 dB) because the fit compares series at different scales before it removes the offset.
 
 **Parked.** Issue 39's gate needs `fit --check` to pass (the losses reproduce), not the target met; the T2 known list is what blocks M5.
+
+### Reopened from 115 (Result 2)
+
+Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the filter's T2 lsd excess to LP at res 12–15, FC 128–1023. The reference's resonant corner rises with signal level more strongly than sidra's: at FC 256 / res 15, from sustain 2 to F it goes ×2.8 against ×1.7. The FC curve agrees at res 0–8. Next (decided): prototype the VCR's large-signal shape (θ, n, gate divider) against that level probe, with no refit, on `proto/95-vcr-level`.
