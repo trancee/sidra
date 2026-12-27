@@ -75,3 +75,25 @@ Each hypothesis was jointly re-optimised with FC_VOLTS, KP and VT, minimising re
 - H2 is the only one that keeps the guard. None reproduces the oracle's level-dependent resonance at low FC.
 - H3 removes level coupling, as expected, so the coupling through vin is needed but is not enough.
 - Verdict: the missing level dependence lies outside the integrators' leak, amp transfer and gate tap.
+
+## Result 3: level map
+
+Method: the probe test `proto114_level_map` on `proto/114-lp-res15` (log `prototype/114-lp-res15/levelmap.log`). It plays a 110 Hz saw at sustain 4, 8 and F, in LP, BP and HP at RES 0 and 15, with FC 256, 384, 640 and 1024. The transfer is the filtered output over the unfiltered output, per harmonic.
+
+Peak frequency in Hz, sustain 4 → 8 → F:
+
+| setting | reSIDfp | sidra |
+|---|---|---|
+| BP res 0, FC 256 | 330 → 550 → 770 | 550 → 550 → 550 |
+| BP res 0, FC 384 | 1210 → 1430 → 1650 | 1100 → 1320 → 1320 |
+| BP res 15, FC 256 | 550 → 770 → 1870 | 550 → 660 → 1210 |
+| BP res 15, FC 384 | 1210 → 1430 → 2970 | 1210 → 1430 → 1650 |
+| HP res 15, FC 384 | 1210 → 2310 → 3410 | 1430 → 1650 → 2310 |
+| LP res 15, FC 384 | 990 → 1210 → 2530 | 1100 → 1210 → 1540 |
+| any mode, FC 640 and 1024 | within about ±0.2 oct | within about ±0.2 oct |
+
+Findings:
+- The oracle's level dependence lives in the integrator loop that all modes share. It is present at RES 0 too (BP at FC 256 rises 1.2 octaves), so it is not the resonance path.
+- It is confined to low FC (≤ 384), where the VCR sits near threshold. sidra's integrator conductance there is much less sensitive to signal swing. This fits H1–H3 failing (Result 2).
+- Fit coverage gap: the fit's filter stimulus (`stimuli.rs` `filter`) is full-scale noise only, at sustain F. The distortion group's saws reach only LP at FC 1024. So `xtask fit` never sees the low-FC level dependence and cannot constrain it.
+- Also seen: sidra's res-15 peak gain is 2–5 dB above the oracle's at FC 256 and 384, and its BP and HP passband is about 3 dB higher.
