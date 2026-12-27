@@ -200,3 +200,14 @@ The whole-sample column also drops the first and last 1,000 samples. A zero-drif
 1. **Order:** the alignment first, since it affects more known entries; then the timing.
 2. **Alignment:** precise (band-limited) interpolation and no spurious drift for every metric pair, then re-measure the spread (`cargo xtask spread rerun`). The gates may tighten.
 3. **Timing:** for T0-exempt subtunes, T2 judges sidra's chip on vsid's own write stream (a replay mode; spec §4.3 change).
+
+## Result C3: prototype of the precise warp (branch `proto/113-ln2-4`, `sincwarp.py`, `corpus.py`, `corpus.txt`)
+
+The prototype uses a Kaiser-windowed sinc warp (±32 taps, β 8.6) and parabolic sub-sample window lags, scoring every pair (mix only; the envelope gates were not recomputed).
+
+- **Drift:** the spurious sidra~vsid drift falls from −0.1…−0.5 ppm to about −0.05 ppm. reSID~reSIDfp stays at about 218 ppm.
+- **Both pairs improve:** sidra~vsid lsd drops by 0.1–1.0 dB, but the spread pair reSID~reSIDfp drops by about 0.7 dB. Its 218 ppm drift swept the spline through every fractional phase, so the spline inflated the spread more than sidra.
+- **Across the 119 gated subtunes:** the median sidra lsd goes 2.67 → 2.46 and the median spread lsd goes 2.07 → 1.47. The median sidra snr goes 14.52 → 15.06.
+- **The gates under the current rule (spread + 0.5 dB):** none newly passes and 37 newly fail, all on lsd. Among them are Last Ninja 2 #3, #6, #8 and #13, Platoon, Green Beret and Rambo.
+
+Conclusion: the cubic spline masked part of the residual from Result C. With precise alignment, sidra~vsid sits about 1 dB lsd above reSID~reSIDfp. Per decision Q5, the metric change is stopped and reported, not landed.
