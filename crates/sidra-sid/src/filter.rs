@@ -201,6 +201,9 @@ fn route(voices: [f64; 3], ext: f64, regs: Registers) -> ([Option<f64>; 4], [Opt
     (filtered, direct)
 }
 
+const SNAKE_DELTA: f64 = 0.6;
+const SNAKE_GAIN: f64 = 1.0;
+
 /// Siemens of `kohm` kΩ.
 fn g(kohm: f64) -> f64 {
     1.0 / (kohm * 1e3)
@@ -311,7 +314,18 @@ impl Die {
         let overdrive = (vp - vx.min(vin)).max(0.0);
         let vcr = self.vcr_is * (self.ekv.at((vp - vx) / ut) - self.ekv.at((vp - vin) / ut))
             / (1.0 + self.vcr_theta * overdrive);
-        let current = vcr + (vin - vx) * g(leak);
+        // PROTO 95: a fixed-gate "snake" transistor replaces the linear leak. Its pinch-off sits
+        // SNAKE_DELTA from the amp's centre; scaled so its small-signal conductance there equals the leak's.
+        let current = if SNAKE_DELTA.is_nan() {
+            vcr + (vin - vx) * g(leak)
+        } else {
+            let vsp = self.filter_amp.centre + SNAKE_DELTA;
+            let u: f64 = SNAKE_DELTA / ut;
+            let e = crate::math::exp(u / 2.0);
+            let slope = crate::math::ln(1.0 + e) * e / (1.0 + e);
+            let is = g(leak) * SNAKE_GAIN * ut / slope;
+            vcr + is * (self.ekv.at((vsp - vx) / ut) - self.ekv.at((vsp - vin) / ut))
+        };
         state.vc += current * self.dt / self.cap;
         let vx = self.integrator.at(state.vc);
         state.node = Node {
