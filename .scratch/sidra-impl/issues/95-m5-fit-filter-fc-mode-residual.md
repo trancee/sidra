@@ -89,3 +89,25 @@ Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the fil
 
   The gap grows with resonance, so the missing mechanism couples resonance (BP swing) to the effective integrator conductance more strongly than the shipped VCR does. No VCR parameter (θ, n, ut, vt, gate weight) reproduces it (see the sweep above).
 - **Verdict:** the mechanism is not identified within the present structure. The next candidates (resonance-path gain into the HP summer depending on level, or a different VCR drain/source treatment) need a structural prototype and a refit, and black-box data cannot discriminate them further without new stimulus types.
+
+### Result: structural candidates (`proto/95-vcr-level`, `filter.rs` `SNAKE_*`, `tunes.sh`)
+
+- **A level-dependent resonance gain is ruled out without a build.** At FC 256 / res 15 both chips peak at about 6 dB (same Q), but the corners differ (1641 against 1301 Hz). Resonance gain changes Q, not f0, so the gap is in the integrators' conductance.
+- **A fixed-gate "snake" transistor in place of the linear leak.**
+  - It is an EKV device with the VCR's `ut`/table, its pinch-off a fixed Δ above the filter amp's centre. Its small-signal conductance at the centre is scaled to equal the leak's (gain 1).
+  - On the level probe (FC 256, res 15, corner at sustain F / 6 / 2; reSIDfp is 1641 / 727 / 586 Hz):
+
+    | Δ | corners (Hz) | rise |
+    |---|---|---|
+    | shipped | 1301 / 844 / 762 | ×1.71 |
+    | 0.3 | 1652 / 680 / 199 | (collapses at low level) |
+    | **0.6** | **1477 / 727 / 562** | **×2.63** |
+    | 1.0 | 1418 / 785 / 656 | ×2.16 |
+    | ≤ 0 | (weak inversion: runaway) | |
+
+  - FC 640 is barely affected, as expected where the VCR dominates.
+- **Tunes** (Δ 0.6, gain 1, no refit; the 40 filtered subtunes, sidra-only rerun against the cached reSIDfp renders, from 1 s):
+  - Mean lsd falls from 2.586 to 2.399. 29 subtunes improve by more than 0.05 dB and 4 worsen.
+  - Large gains: Wizball #5 4.63 → 3.59; Last Ninja 3 #2 3.95 → 3.30 (snr +2.3); Hawkeye #7–#12 by 0.3–0.5; Wizball #4 snr 6.3 → 10.3.
+  - Worse: Last Ninja #9 1.94 → 2.66 (snr −0.7), and Miami Vice #1, Wizball #9 and Last Ninja 3 #7 by under 0.1.
+- **Verdict:** the missing mechanism is a fixed-gate parallel conductance that grows with signal swing. It goes into a slice, with a refit, since the fitted parameters were co-fitted with the linear leak.
