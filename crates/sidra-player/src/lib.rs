@@ -68,6 +68,7 @@ impl SidBank {
                 .map(|chip| {
                     let mut board = Board::new(BoardKind::for_model(chip.model()));
                     board.set_clock(clock);
+                    board.settle(chip.output());
                     board
                 })
                 .collect(),
