@@ -57,3 +57,5 @@ The harness (`xtask/tests/proto115.rs` plus scripts) replays `sidra dump` stream
 - Spec §3.10 is amended: the board holds the steady state when audio starts.
 - The CLI's render tests relied on the thump. The pitch test now counts over the settled half second, and the format test drops its f32-overshoot check, which no render without the thump reaches. s16 clamping stays tested in `sidra-player/tests/dither.rs`.
 - Ticket 115 stays open after this slice to continue the diagnosis: the filter share (89) and the remaining ~1 dB chip gap.
+
+Slice 1 merged in PR #87 (91b0166); 61 known remain.
