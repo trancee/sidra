@@ -1,7 +1,7 @@
 # M5: Wizball T2 failures
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -44,3 +44,16 @@ Prototype: branch `proto/114-lp-res15`. The probe is `xtask/tests/proto114.rs`; 
 - The VCR gate divider (`bp_gate`/`lp_gate`, a fixed die value the fit doesn't touch) is the only knob found that changes the level dependence. At input weight 0.50, sidra's FC 384 peak rises ×2.5 from sustain 4 to F, like reSIDfp's ×2.56, but the cutoff moves with it. A joint Nelder–Mead on the gate weight, FC_VOLTS, KP and VT, on sustain 4 and F together, settled at weight 0.525 (from about 0.53). The full-level FC 384 peak stayed 0.82 octave low, the noise loss rose to 1.569, and the guard loss rose to 2.498 (over 1.740).
 
 **Verdict: a model problem, not a fit problem.** The die filter's VCR/integrator structure cannot reproduce how reSIDfp's resonance-15 LP peak rises and broadens with input level at FC 384–768, while it keeps its cutoffs and the noise loss. Any remedy changes the model's nonlinearity: how the signal enters the VCR's gate and source/drain terms, or the integrator op-amp's transfer. The clean-room rule (ADR 0001) applies: the target behaviour comes from oracle captures and `docs/` only.
+
+## Decision: model prototype
+
+- Q1 yes: prototype on `proto/114-lp-res15`, in order, stopping at the first that passes:
+  - H1, a nonlinear leak: a triode NMOS with a fixed gate in place of the integrators' linear leak resistor;
+  - H2, the integrators' own inverter transfer (gain and swing), apart from the HP summer's and resonance amp's;
+  - H3, the VCR gate divider tied to the integrator's input node instead of its input voltage.
+- Q2 yes: each hypothesis gets a small re-optimisation of FC_VOLTS, KP, VT and its own parameter on the tone probe at sustain 4, 8 and F. It passes only if all of these hold:
+  - res-15 rms ≤ 3 dB at sustain F;
+  - the FC 384 peak's rise from sustain 4 to F within 0.3 octave of reSIDfp's;
+  - noise filter loss ≤ 0.993;
+  - high-resonance LP guard loss ≤ 1.740.
+- Q3 yes: on a pass, a full `cargo xtask fit` and `verify t2` on the prototype branch come before any production design.
