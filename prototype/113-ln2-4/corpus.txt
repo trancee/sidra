@@ -1,0 +1,119 @@
+Cybernoid-2                reSIDfp old F snr 15.98/13.52 lsd 3.46/3.36   new F snr 16.03/13.37 lsd 3.09/2.99
+Forbidden_Forest-5         vsid    old F snr 13.97/18.19 lsd 2.93/2.51   new F snr 15.85/18.40 lsd 3.02/1.75
+Forbidden_Forest-4         vsid    old p snr 12.13/11.00 lsd 2.24/2.45   new F snr 12.24/11.01 lsd 2.28/1.67
+Cybernoid-1                vsid    old p snr 18.22/14.27 lsd 2.71/2.76   new p snr 18.82/14.30 lsd 2.12/2.22
+Forbidden_Forest-6         vsid    old p snr 14.12/14.00 lsd 2.60/2.86   new F snr 14.78/13.81 lsd 2.17/2.07
+Forbidden_Forest-3         vsid    old F snr 14.76/16.26 lsd 3.27/2.56   new F snr 15.28/16.31 lsd 2.91/1.75
+Forbidden_Forest-2         vsid    old F snr 14.78/17.52 lsd 3.16/2.44   new F snr 14.82/17.71 lsd 2.72/1.72
+Forbidden_Forest-7         vsid    old F snr 12.78/14.19 lsd 3.87/2.60   new F snr 12.82/13.99 lsd 3.28/1.81
+Forbidden_Forest-1         vsid    old F snr 14.30/17.29 lsd 2.40/2.51   new F snr 15.39/17.43 lsd 2.69/1.73
+Forbidden_Forest-8         vsid    old F snr  8.01/ 4.72 lsd 2.88/1.94   new F snr  8.11/ 4.73 lsd 2.80/1.91
+Forbidden_Forest-13        vsid    old p snr 13.66/ 4.31 lsd 2.06/2.98   new F snr 14.19/ 4.30 lsd 2.09/2.08
+Forbidden_Forest-9         vsid    old F snr 14.94/20.58 lsd 2.77/2.53   new F snr 15.97/20.43 lsd 2.86/1.81
+Forbidden_Forest-10        reSIDfp old F snr 12.72/10.42 lsd 3.83/3.12   new F snr 12.71/10.64 lsd 3.36/2.29
+Forbidden_Forest-11        vsid    old F snr 13.24/15.96 lsd 3.28/2.76   new F snr 15.40/16.25 lsd 3.41/2.04
+Forbidden_Forest-12        vsid    old F snr 12.42/12.41 lsd 3.32/2.72   new F snr 14.13/ 8.87 lsd 3.19/2.34
+Forbidden_Forest-14        vsid    old F snr  7.10/12.45 lsd 2.95/2.07   new F snr  7.20/12.47 lsd 2.94/2.07
+Forbidden_Forest-16        vsid    old F snr 11.08/11.95 lsd 4.11/2.85   new F snr 11.72/11.90 lsd 3.74/2.09
+Forbidden_Forest-17        vsid    old F snr 13.80/16.77 lsd 1.46/2.45   new F snr 14.13/16.68 lsd 1.77/1.63
+Forbidden_Forest-18        vsid    old F snr 13.76/13.80 lsd 1.98/2.37   new F snr 13.97/13.64 lsd 2.04/1.57
+Green_Beret-4              vsid    old p snr 14.01/12.73 lsd 2.37/2.49   new F snr 14.78/15.26 lsd 2.51/1.76
+Green_Beret-2              vsid    old F snr 11.52/13.16 lsd 2.42/2.67   new F snr 11.84/13.80 lsd 2.57/1.96
+Green_Beret-5              vsid    old p snr 12.92/11.51 lsd 2.24/2.33   new F snr 13.37/14.49 lsd 2.36/1.68
+Green_Beret-1              vsid    old p snr 18.30/13.57 lsd 1.83/1.88   new p snr 18.44/12.37 lsd 1.44/1.66
+Green_Beret-7              vsid    old p snr 13.28/11.72 lsd 2.41/2.61   new F snr 13.91/15.06 lsd 2.56/1.84
+Green_Beret-6              reSIDfp old F snr 11.73/15.19 lsd 2.95/2.42   new F snr 13.29/14.39 lsd 2.54/1.78
+Green_Beret-3              reSIDfp old p snr 13.24/ 9.02 lsd 1.76/2.29   new p snr 12.85/10.67 lsd 1.35/1.72
+Green_Beret-9              vsid    old p snr 14.86/ 9.63 lsd 2.13/2.46   new F snr 15.58/ 9.66 lsd 1.81/1.81
+Green_Beret-10             vsid    old F snr 18.69/14.64 lsd 2.53/2.50   new F snr 19.95/14.58 lsd 2.16/1.72
+Green_Beret-13             vsid    old p snr 14.23/11.14 lsd 2.14/2.57   new F snr 15.21/10.84 lsd 2.29/1.78
+Hawkeye-2                  reSIDfp old F snr 14.52/12.45 lsd 3.47/2.80   new F snr 14.54/12.85 lsd 3.09/2.21
+Hawkeye-1                  vsid    old p snr 18.87/12.26 lsd 2.48/2.84   new p snr 19.90/12.01 lsd 2.11/2.17
+Green_Beret-12             vsid    old p snr 10.94/ 6.81 lsd 1.77/2.34   new p snr 11.52/ 9.27 lsd 1.57/1.76
+Hawkeye-5                  reSIDfp old F snr 12.13/10.00 lsd 3.53/2.07   new F snr 12.14/10.00 lsd 3.49/2.03
+Hawkeye-3                  vsid    old F snr 17.78/ 9.59 lsd 2.87/2.70   new F snr 18.77/12.08 lsd 2.67/2.21
+Hawkeye-6                  vsid    old F snr 18.13/14.43 lsd 2.89/2.78   new F snr 20.03/14.29 lsd 2.70/2.17
+Hawkeye-7                  vsid    old F snr 15.08/ 6.47 lsd 2.94/2.36   new F snr 16.70/ 6.11 lsd 2.59/2.06
+Hawkeye-8                  vsid    old F snr 16.89/ 6.88 lsd 3.74/2.43   new F snr 17.17/ 7.16 lsd 2.72/2.09
+Hawkeye-9                  vsid    old F snr 15.47/ 6.30 lsd 3.24/2.39   new F snr 16.41/ 5.87 lsd 2.73/2.10
+Hawkeye-10                 vsid    old F snr 16.49/10.82 lsd 3.00/2.14   new F snr 16.90/10.69 lsd 2.93/2.04
+Hawkeye-11                 vsid    old p snr 12.94/ 2.41 lsd 2.47/2.57   new F snr 14.15/ 2.79 lsd 2.21/2.10
+Ikari_Union-1              vsid    old p snr 16.39/13.42 lsd 2.98/3.02   new F snr 18.30/13.32 lsd 2.70/2.37
+Hawkeye-12                 vsid    old F snr 15.50/ 8.68 lsd 2.79/2.24   new F snr 16.75/ 6.63 lsd 2.81/2.07
+Last_Ninja-1               vsid    old F snr  9.25/ 7.48 lsd 2.64/2.42   new F snr  9.40/ 7.45 lsd 2.63/1.93
+Last_Ninja-3               vsid    old p snr  9.89/ 9.22 lsd 2.34/2.88   new p snr 10.18/ 8.92 lsd 2.37/2.47
+Last_Ninja-2               vsid    old F snr 11.17/ 9.50 lsd 2.35/2.31   new F snr 11.21/ 9.19 lsd 2.31/2.28
+Last_Ninja-4               vsid    old F snr 16.91/12.73 lsd 2.92/2.46   new F snr 18.51/12.76 lsd 2.52/1.69
+Last_Ninja-5               vsid    old F snr  8.10/10.21 lsd 5.64/3.01   new F snr  8.11/10.34 lsd 4.39/2.34
+Last_Ninja-6               vsid    old p snr 13.50/ 7.13 lsd 2.20/2.58   new F snr 15.05/ 6.53 lsd 2.25/1.91
+Last_Ninja-7               reSIDfp old p snr 14.01/ 9.01 lsd 3.62/4.38   new p snr 13.51/10.42 lsd 3.25/3.91
+Last_Ninja-8               reSIDfp old F snr 14.60/16.48 lsd 2.59/2.41   new F snr 13.82/16.27 lsd 2.39/2.14
+Last_Ninja-9               vsid    old F snr 11.44/ 4.90 lsd 2.71/2.58   new F snr 13.34/ 3.63 lsd 2.51/2.24
+Last_Ninja-10              vsid    old F snr 19.20/12.08 lsd 2.66/2.47   new F snr 20.15/12.17 lsd 2.34/1.76
+Last_Ninja-11              vsid    old p snr 16.19/15.75 lsd 2.25/2.41   new F snr 17.88/16.31 lsd 2.21/1.70
+Last_Ninja_2-1             vsid    old F snr 12.29/11.66 lsd 3.52/2.52   new F snr 12.39/11.75 lsd 2.95/1.84
+Last_Ninja_2-2             vsid    old F snr 17.85/10.99 lsd 2.60/2.55   new F snr 18.67/11.04 lsd 2.16/1.80
+Last_Ninja_2-3             vsid    old p snr 18.93/10.55 lsd 2.39/2.49   new F snr 19.25/10.52 lsd 1.99/1.80
+Last_Ninja_2-4             vsid    old F snr  2.17/10.29 lsd 6.53/2.73   new F snr  2.18/10.36 lsd 5.87/1.91
+Last_Ninja_2-7             vsid    old F snr 17.90/15.35 lsd 2.98/2.79   new F snr 19.80/15.59 lsd 2.61/2.02
+Last_Ninja_2-5             vsid    old p snr 16.89/12.14 lsd 2.63/2.84   new F snr 19.33/12.33 lsd 2.24/1.99
+Last_Ninja_2-6             vsid    old p snr 17.46/ 9.15 lsd 1.42/1.81   new F snr 17.91/ 9.26 lsd 1.33/1.28
+Last_Ninja_2-8             vsid    old p snr 18.91/10.52 lsd 2.59/2.76   new F snr 20.22/10.64 lsd 2.18/1.92
+Last_Ninja_2-9             vsid    old p snr 14.52/ 9.05 lsd 2.69/2.91   new F snr 16.27/ 9.13 lsd 2.29/2.04
+Last_Ninja_2-10            vsid    old F snr 15.48/11.96 lsd 2.97/2.85   new F snr 18.30/12.37 lsd 3.16/1.98
+Last_Ninja_2-12            vsid    old F snr 16.36/13.95 lsd 2.67/2.41   new F snr 17.53/13.93 lsd 2.37/1.67
+Last_Ninja_2-11            vsid    old F snr 16.64/13.08 lsd 2.72/2.72   new F snr 18.60/12.23 lsd 2.32/1.93
+Last_Ninja_3-1             reSIDfp old p snr  9.37/ 9.31 lsd 2.44/2.57   new F snr  7.76/ 9.41 lsd 2.34/2.46
+Last_Ninja_3-2             reSIDfp old p snr  6.50/ 0.72 lsd 4.49/5.42   new p snr  7.69/ 0.20 lsd 4.32/5.44
+Last_Ninja_2-13            vsid    old p snr 16.68/11.85 lsd 2.66/2.72   new F snr 18.77/12.21 lsd 2.28/1.90
+Last_Ninja_3-3             vsid    old p snr 16.23/ 8.95 lsd 2.60/2.90   new F snr 17.11/ 9.14 lsd 2.64/2.32
+Last_Ninja_3-5             vsid    old F snr 11.77/11.40 lsd 3.03/2.72   new F snr 12.05/10.47 lsd 3.03/2.26
+Last_Ninja_3-4             vsid    old p snr 13.70/12.01 lsd 1.44/2.49   new p snr 14.15/12.11 lsd 1.60/2.00
+Last_Ninja_3-6             vsid    old p snr 13.24/ 9.31 lsd 2.56/2.80   new p snr 13.66/10.46 lsd 2.20/2.41
+Last_Ninja_3-7             vsid    old p snr 14.13/14.04 lsd 1.76/2.44   new p snr 14.36/13.99 lsd 1.83/2.00
+Last_Ninja_3-8             vsid    old p snr 15.11/12.83 lsd 2.36/2.67   new p snr 15.28/12.98 lsd 1.91/2.07
+Last_Ninja_3-9             vsid    old p snr 12.86/12.24 lsd 1.94/2.36   new p snr 13.08/12.14 lsd 2.00/2.03
+Last_Ninja_3-10            vsid    old p snr 14.58/10.66 lsd 1.97/2.55   new p snr 14.85/10.64 lsd 1.99/2.20
+Miami_Vice-1               vsid    old F snr  8.21/10.44 lsd 4.14/3.09   new F snr  8.21/10.51 lsd 3.77/2.84
+Miami_Vice-2               reSIDfp old F snr 15.64/13.57 lsd 3.45/2.29   new F snr 15.57/13.83 lsd 3.15/1.55
+Ocean_Loader_2-1           reSIDfp old p snr 17.39/15.73 lsd 2.27/2.33   new F snr 17.57/15.82 lsd 1.74/1.63
+Ocean_Loader_1-1           reSIDfp old p snr 18.03/16.68 lsd 2.20/2.24   new F snr 18.99/17.01 lsd 1.71/1.59
+Platoon-1                  vsid    old p snr 13.42/ 9.37 lsd 2.37/2.58   new F snr 14.44/ 9.80 lsd 2.00/1.74
+Platoon-2                  vsid    old F snr 16.06/13.59 lsd 2.60/2.58   new F snr 17.73/13.87 lsd 2.21/1.84
+Platoon-3                  vsid    old p snr 15.00/10.35 lsd 2.47/2.68   new F snr 16.00/10.13 lsd 2.12/1.94
+Platoon-6                  vsid    old p snr 14.57/14.21 lsd 2.45/2.47   new F snr 15.09/14.00 lsd 2.18/1.90
+Platoon-5                  vsid    old F snr 14.84/13.58 lsd 2.42/2.30   new F snr 15.03/13.57 lsd 2.15/1.72
+Platoon-7                  vsid    old p snr 15.15/13.58 lsd 2.66/2.78   new F snr 16.68/14.28 lsd 2.22/1.88
+Platoon-4                  vsid    old p snr 15.45/13.98 lsd 2.15/2.40   new F snr 15.91/13.93 lsd 1.69/1.66
+Platoon-8                  vsid    old p snr 16.77/14.78 lsd 2.45/2.48   new F snr 18.13/13.12 lsd 1.97/1.73
+Platoon-9                  vsid    old p snr 15.86/12.86 lsd 2.41/2.70   new F snr 16.55/13.03 lsd 2.22/1.84
+Rambo_First_Blood_Part_II-1 vsid    old p snr 17.16/16.47 lsd 2.30/2.32   new F snr 18.07/15.77 lsd 1.94/1.62
+Rambo_First_Blood_Part_II-2 vsid    old p snr 20.69/14.75 lsd 2.10/2.32   new F snr 21.67/14.47 lsd 1.87/1.62
+Rambo_First_Blood_Part_II-8 vsid    old p snr 12.57/12.38 lsd 2.39/2.50   new F snr 13.45/10.49 lsd 2.54/1.73
+Rambo_First_Blood_Part_II-7 reSIDfp old F snr 16.19/12.30 lsd 2.79/2.40   new F snr 15.06/12.71 lsd 2.40/1.70
+Rambo_First_Blood_Part_II-4 reSIDfp old F snr 18.78/19.97 lsd 2.90/2.47   new F snr 18.68/19.11 lsd 2.44/1.76
+Rambo_First_Blood_Part_II-6 reSIDfp old p snr  3.82/ 0.96 lsd 3.13/3.16   new p snr  3.82/ 0.96 lsd 3.16/3.17
+Rambo_First_Blood_Part_II-20 reSIDfp old F snr 16.00/14.36 lsd 2.77/2.60   new F snr 16.47/14.99 lsd 2.34/1.92
+Rambo_First_Blood_Part_II-21 reSIDfp old F snr  2.77/-0.22 lsd 5.10/3.51   new F snr  2.76/-0.09 lsd 3.73/3.41
+Rambo_First_Blood_Part_II-9 reSIDfp old F snr 14.55/18.10 lsd 2.64/2.48   new F snr 15.70/18.02 lsd 2.11/1.73
+Rambo_First_Blood_Part_II-10 vsid    old p snr 16.54/12.05 lsd 1.85/2.23   new F snr 17.13/12.72 lsd 1.64/1.54
+Rambo_First_Blood_Part_II-22 reSIDfp old p snr  9.89/ 4.83 lsd 1.86/2.43   new p snr  8.77/ 5.41 lsd 1.68/2.18
+Sanxion-2                  vsid    old F snr  9.08/12.99 lsd 2.68/2.75   new F snr  9.20/13.08 lsd 2.68/2.05
+Supremacy-1                reSIDfp old F snr 18.63/17.63 lsd 3.07/2.49   new F snr 19.01/17.39 lsd 2.79/1.99
+Sanxion-1                  vsid    old p snr 11.68/ 9.87 lsd 2.92/2.97   new F snr 12.99/10.16 lsd 2.61/2.22
+Supremacy-3                vsid    old p snr 16.88/13.30 lsd 2.57/2.59   new F snr 17.96/13.39 lsd 2.21/1.76
+Supremacy-2                reSIDfp old F snr 15.90/13.73 lsd 3.25/2.32   new F snr 15.64/13.76 lsd 2.95/1.59
+Warhawk-1                  vsid    old F snr 15.80/14.14 lsd 2.86/2.72   new F snr 18.40/14.01 lsd 2.46/1.97
+Warhawk-2                  vsid    old p snr 14.52/12.82 lsd 1.78/2.44   new F snr 15.09/12.55 lsd 1.91/1.85
+Warhawk-3                  reSIDfp old F snr 19.52/19.84 lsd 3.54/2.71   new F snr 19.32/19.99 lsd 3.16/1.97
+Warhawk-8                  reSIDfp old F snr 13.17/ 8.60 lsd 3.88/3.55   new F snr 14.97/10.53 lsd 3.75/3.40
+Wizball-1                  vsid    old F snr  9.78/ 1.69 lsd 5.03/2.73   new F snr  9.83/ 1.70 lsd 5.03/2.72
+Warhawk-9                  reSIDfp old p snr 15.73/14.60 lsd 2.13/2.31   new F snr 15.70/14.44 lsd 1.66/1.60
+Warhawk-11                 vsid    old F snr  8.42/ 9.71 lsd 2.78/2.59   new F snr  8.60/ 9.50 lsd 2.85/2.30
+Wizball-2                  vsid    old F snr  7.50/10.75 lsd 5.91/3.72   new F snr  7.53/10.72 lsd 5.63/3.68
+Wizball-6                  vsid    old F snr  2.15/ 5.61 lsd 6.67/3.18   new F snr  2.15/ 6.00 lsd 6.67/2.36
+Wizball-4                  vsid    old F snr  7.00/17.62 lsd 4.88/2.91   new F snr  6.99/17.71 lsd 4.85/2.41
+Wizball-5                  vsid    old F snr 10.94/12.16 lsd 4.49/2.53   new F snr 10.95/12.16 lsd 4.47/2.53
+Wizball-7                  vsid    old F snr 13.74/14.25 lsd 4.11/2.67   new F snr 14.07/14.05 lsd 4.11/2.22
+Wizball-8                  vsid    old F snr 11.67/13.09 lsd 3.23/2.74   new F snr 12.09/12.60 lsd 3.27/2.16
+Wizball-9                  vsid    old F snr  1.93/ 4.71 lsd 5.43/3.05   new F snr  1.94/ 4.59 lsd 5.36/3.03
