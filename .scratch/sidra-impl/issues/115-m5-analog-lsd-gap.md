@@ -59,3 +59,26 @@ The harness (`xtask/tests/proto115.rs` plus scripts) replays `sidra dump` stream
 - Ticket 115 stays open after this slice to continue the diagnosis: the filter share (89) and the remaining ~1 dB chip gap.
 
 Slice 1 merged in PR #87 (91b0166); 61 known remain.
+
+## Result 2: the filter share
+
+Prototype: branch `proto/115-filter` (`xtask/tests/proto115/`, see `probes.md`). Same writes into sidra and the fit oracle (reSIDfp), with and without `$D417` routing.
+
+- **Batch** (40 filtered subtunes, routing share ≥ 0.2; `filtershare.txt`):
+  - Mean lsd is 2.19 with the filter and 1.66 without it.
+  - The filter worsens 23 of 40 subtunes by more than 0.3 dB, among them Hawkeye #7–#12 (about 2.1 against 0.7), Wizball #2, #4 and #5, and Last Ninja 3 #2.
+  - It helps in a few: Cybernoid #2, Wizball #1 and #6, and Last Ninja 3 #1.
+- **Regime attribution** (`regagg.sh`; frames after 1 s and above −40 dB):
+  - About 83 % of the filter's lsd excess is LP at res 12–15.
+  - By FC: 128–511 gives +1.34 dB over 22 % of frames, 512–1023 gives +0.84 over 24 %, and 1024–2047 gives +0.70 over 22 %.
+  - HP and mixed modes are under 5 % of frames.
+  - The per-octave error is concentrated at 2–16 kHz with a small signed mean. That is a peak-position or shape error, not a level error.
+- **Probes** (noise; H = filtered / unfiltered per chip):
+  - At res 0–8, the corners agree within about 5 %, so the FC curve itself is right.
+  - At res 15, sidra's resonance peak and corner are 5–30 % low for FC 128–1300. Above FC 1300 the chips match. At FC 1472 and above, reSIDfp's peak is 1–3 dB higher.
+  - Raising res from 0 to 15 lifts the −3 dB corner ×3.0 in reSIDfp against ×1.9 in sidra at FC 256, and ×2.5 against ×2.05 at FC 384.
+  - **The shift is level-dependent in both chips**, so it is a nonlinear (VCR large-signal) effect. At FC 256 / res 15, the corner goes from 586 Hz to 1641 Hz in reSIDfp between sustain 2 and F, but only from 762 Hz to 1301 Hz in sidra. At low level, sidra's corner is the higher one.
+  - `opamp_tau = 0` leaves the f0 ratios unchanged, so op-amp lag is not the cause.
+- **Reading:**
+  - The filter gap is mostly that sidra's VCR conductance rises too little with signal swing at high resonance and low-to-mid FC. Issue 95's residual (LP f0 10–14 % low, the RES 14–15 shape) is the same effect seen through the fit.
+  - The fit's stimuli may not exercise large resonant swings at the corpus FC range enough to constrain it.
