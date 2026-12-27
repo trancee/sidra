@@ -1,7 +1,7 @@
 # M5: Last Ninja 2 T2 failures
 
 Type: slice
-Status: open
+Status: claimed
 Label: needs-triage
 Milestone: M5
 Blocked by: none
@@ -41,7 +41,7 @@ vsid 3.10 has no voice-mute option (`vsid -help`), so vsid stems aren't availabl
 - **Per stem against reSIDfp:** v1 1.71 dB and v2 2.25 dB, against 10.56 and 21.99 for reSID. v3 matches (10.07 dB).
 - **Write stream:** T0 exempts #4 from write 57 (§3.1: vsid's pushes, RMW writes and IRQ entry under BA differ from hardware). #1 and #10 are exempt too, but still correlate.
 - **Activity:** #4's v1 writes its control register about 3,400 times in 60 s, mostly pulse and gate toggles, with 500 noise writes. This is the densest of the subtunes checked.
-- **Cause:** open. A candidate is that the T0-exempt cycle offsets meet timing-sensitive gate and waveform toggling (ADSR rate-counter phase, noise LFSR state). That needs a cycle-level comparison of the sidra and vsid streams around write 57.
+- **Cause:** found. See Result B: it's the reference's write timing, not the chip.
 
 ### C. Small lsd misses: #1, #2, #7, #10, #12 (an analog-model residual)
 
@@ -55,8 +55,8 @@ sidra~vsid lsd is 3.52, 2.60, 2.98, 2.97 and 2.67, while the spread gates sit at
 ## Next
 
 1. ~~**A:**~~ done in PR #85 (see Result A).
-2. **B:** cycle-level diagnosis of #4 around write 57.
-3. **C:** check whether the same residual appears in Forbidden Forest's remaining misses and Hawkeye's, which would suggest a shared fit target.
+2. ~~**B:**~~ diagnosed (Result B). Open: how T2 should judge subtunes whose reference write timing deviates from hardware.
+3. ~~**C:**~~ shared residual characterised (Result C). Result C2 shows that part of it is T2's alignment. Open: the warp method.
 
 ## Result A (branch `feat/113-vice-env-voice-lag`)
 
@@ -138,3 +138,59 @@ The residual is shared and steady-state, but no single fit target was found. The
 1. The filter-routed share (+0.4 dB).
 2. The quiet-bin content, 40–70 dB below the peak: waveform-DAC or mixer nonlinearity relative to reSID.
 3. Combined waveforms, which are rare.
+
+## Result B (read-only; prototype branch `proto/113-ln2-4`)
+
+The method: a throwaway test (`xtask/tests/proto113.rs`) replays a VICE-format write dump into `SidBank`, the same chip, board, resampler and dither the player uses, and writes the mix. Replaying sidra's own dump of #4 reproduces the T2 render (snr/lsd 2.16/6.57 against 2.17/6.53).
+
+### sidra's chip on vsid's write stream
+
+| #4 against the vsid mix | snr | lsd |
+|---|---|---|
+| sidra (machine), T2 | 2.17 | 6.53 |
+| sidra's chip, replaying vsid's dump | **14.06** | **2.24** |
+| gate (spread) | ≥ 10.29 | ≤ 2.73 |
+
+The chip passes both mix gates when it gets vsid's write timing. The envelope gate needs stems and was not checked.
+
+### What the timing does
+
+- **The streams:** all 29,770 writes have the same register and value. The relative timing is identical except that 9,833 writes, whole play calls, land 3 cycles earlier in vsid (§3.1: x64sc and the `irqdma` dumps agree with sidra).
+- **Bisection:** hybrid streams take vsid's timing everywhere except one register group, which gets sidra's. Voice 2, voice 3, filter, control and ADSR registers each leave snr at 12.5–14.0. Only voice 1's frequency high byte (`$D401`) collapses it, to 2.44.
+- **The pattern:** voice 1 plays a noise drum: `$D404=$81`, then 31 cycles later `$D401=$80`. A 3-cycle shift of that frequency write moves the accumulator phase, which changes when the noise LFSR is clocked and how the ADSR prescaler lines up with the next gate.
+- **Persistence:** in a voice-1 state trace, the oscillator output first differs at write 158 (2880 against 3712), a write whose relative timing is identical in both streams. The envelope is one step off a write later. The state set by earlier 3-cycle shifts carries forward, so every later noise hit is a different realisation.
+
+### Other T0-exempt subtunes (mix against vsid)
+
+| Subtune | sidra (machine) snr/lsd | vsid-timed replay snr/lsd |
+|---|---|---|
+| #1 | 12.29 / 3.52 | 17.32 / 2.32 |
+| #4 | 2.17 / 6.53 | 14.06 / 2.24 |
+| #10 | 15.48 / 2.97 | 16.15 / 2.57 |
+
+#2, #3 and #12 have write timing identical to vsid's (only the constant start offset of 779 cycles differs).
+
+### Conclusion
+
+#4 is not a chip-model failure. sidra follows hardware timing; vsid's 3-cycle offsets leave the noise drum in a different state, which no reference with vsid's (or sidplayfp's) driver timing can match. The same mechanism explains #1's lsd miss and part of #10's.
+
+## Result C2 (read-only): T2's alignment inflates the sidra~vsid lsd
+
+- **Spurious drift:** for sidra against vsid, `fit_warp` finds drifts of −0.1 to −0.5 ppm, although both run the same PAL clock. Where it fits exactly 0 (Last Ninja 2 #10, Forbidden Forest #13), the scores don't change.
+- **The cost:** that drift makes the lag fractional, so the cubic-spline warp interpolates every sample. Interpolation costs lsd, most near half-sample lags.
+- **Start-phase sweep:** delaying vsid's stream for #3 by 0–21 cycles (one output sample is 20.5) moves the lsd between 1.38 and 1.65 dB with whole-sample lags. A spurious −0.9 ppm fit raises it to 2.10–2.24. Whole-sample delays of the same audio leave the metric unchanged.
+
+| Mix against vsid | Warp (T2) snr / lsd | Zero drift, whole-sample shift snr / lsd |
+|---|---|---|
+| Last Ninja 2 #2 | 17.85 / 2.60 | 16.99 / 1.83 |
+| Last Ninja 2 #7 | 17.90 / 2.98 | 17.55 / 2.24 |
+| Last Ninja 2 #12 | 16.36 / 2.67 | 16.49 / 2.12 |
+| Hawkeye #3 | 17.78 / 2.87 | 17.41 / 2.52 |
+| Hawkeye #8 | 16.89 / 3.74 | 15.38 / 2.51 |
+| Forbidden Forest #2 | 14.78 / 3.16 | 18.30 / 2.61 |
+| Forbidden Forest #8 | 8.01 / 2.88 | 16.05 / 3.03 |
+
+The whole-sample column also drops the first and last 1,000 samples. A zero-drift run without that trim leaves the lsd the same, but Forbidden Forest #8's snr stays at 8.05, so some of its snr gap is in the first ~20 ms (a start transient, not investigated).
+
+- **Spread pairs:** reSID against reSIDfp drifts about 218 ppm, so the committed spread always carries the spline's cost too. Changing the warp for one pair only would make the comparison lopsided.
+- **Spline at a fixed fractional lag (zero drift):** this costs 0.06–0.1 dB lsd at most lags. Hawkeye #8, at a lag fraction of 0.43, costs 1.3 dB (3.87 against 2.55).
