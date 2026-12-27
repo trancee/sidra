@@ -211,3 +211,5 @@ The prototype uses a Kaiser-windowed sinc warp (±32 taps, β 8.6) and parabolic
 - **The gates under the current rule (spread + 0.5 dB):** none newly passes and 37 newly fail, all on lsd. Among them are Last Ninja 2 #3, #6, #8 and #13, Platoon, Green Beret and Rambo.
 
 Conclusion: the cubic spline masked part of the residual from Result C. With precise alignment, sidra~vsid sits about 1 dB lsd above reSID~reSIDfp. Per decision Q5, the metric change is stopped and reported, not landed.
+
+**Decision (after Result C3):** keep the current warp. The ~1 dB steady-state lsd gap is an analog-model target (Result C). Next: the replay mode for the T0-exempt subtunes (#1, #4, #10).
