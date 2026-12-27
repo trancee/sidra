@@ -194,3 +194,9 @@ The whole-sample column also drops the first and last 1,000 samples. A zero-drif
 
 - **Spread pairs:** reSID against reSIDfp drifts about 218 ppm, so the committed spread always carries the spline's cost too. Changing the warp for one pair only would make the comparison lopsided.
 - **Spline at a fixed fractional lag (zero drift):** this costs 0.06–0.1 dB lsd at most lags. Hawkeye #8, at a lag fraction of 0.43, costs 1.3 dB (3.87 against 2.55).
+
+## Decisions (after Results B and C2)
+
+1. **Order:** the alignment first, since it affects more known entries; then the timing.
+2. **Alignment:** precise (band-limited) interpolation and no spurious drift for every metric pair, then re-measure the spread (`cargo xtask spread rerun`). The gates may tighten.
+3. **Timing:** for T0-exempt subtunes, T2 judges sidra's chip on vsid's own write stream (a replay mode; spec §4.3 change).
