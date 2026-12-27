@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::spread::Row;
 
+pub mod replay;
+
 /// `verification/t2-known.toml`: gates sidra fails until an issue is fixed, and tunes T2
 /// cannot judge.
 #[derive(Clone, Debug, Default)]
@@ -17,6 +19,8 @@ pub struct List {
     medians: BTreeMap<String, String>,
     /// Tune → (issue, reason).
     excluded: BTreeMap<String, (String, String)>,
+    /// (tune, subtune) → issue, from `verification/t2-replay.toml`.
+    replayed: BTreeMap<(String, String), String>,
 }
 
 impl List {
@@ -60,6 +64,31 @@ impl List {
                 .insert((tune, subtune.to_string()), str_("issue")?);
         }
         Ok(list)
+    }
+
+    /// Adds the `[[replay]]` entries of `verification/t2-replay.toml`, each `tune`, `subtune`,
+    /// `issue` and `reason`: subtunes rendered as a vsid replay ([`replay`]).
+    pub fn with_replays(mut self, text: &str) -> Result<Self, String> {
+        let doc: toml::Table = text.parse().map_err(|e| format!("{e}"))?;
+        let entries = doc.get("replay").and_then(|e| e.as_array());
+        for (i, entry) in entries.into_iter().flatten().enumerate() {
+            let missing = |key: &str| format!("t2-replay: replay {}: missing `{key}`", i + 1);
+            let str_ = |key: &str| {
+                entry
+                    .get(key)
+                    .and_then(|v| v.as_str())
+                    .map(str::to_owned)
+                    .ok_or_else(|| missing(key))
+            };
+            str_("reason")?;
+            let subtune = entry
+                .get("subtune")
+                .and_then(|v| v.as_integer())
+                .ok_or_else(|| missing("subtune"))?;
+            self.replayed
+                .insert((str_("tune")?, subtune.to_string()), str_("issue")?);
+        }
+        Ok(self)
     }
 }
 
@@ -225,7 +254,11 @@ pub fn judge(spread: &[Row], ours: &[Row], list: &List) -> Result<(Vec<String>, 
                 );
                 let (ok, text) = verdict(&misses(row, &our)?, known, ok);
                 scored.push(our);
-                (ok, text, format!(" ({reference})"))
+                let reference = match list.replayed.get(&key) {
+                    Some(issue) => format!(" (vsid replay, {issue}; {reference})"),
+                    None => format!(" ({reference})"),
+                };
+                (ok, text, reference)
             }
         };
         passed &= ok;
@@ -255,13 +288,16 @@ pub fn judge(spread: &[Row], ours: &[Row], list: &List) -> Result<(Vec<String>, 
 }
 
 /// One render of a gated subtune: the mix, or a solo stem with every other voice muted.
-struct Render {
-    tune: PathBuf,
-    song: String,
+#[derive(Debug)]
+pub struct Render {
+    pub tune: PathBuf,
+    pub song: String,
     /// The 1-based voices to mute.
-    mute: Vec<usize>,
+    pub mute: Vec<usize>,
     /// `<tune>-<n>-sidra-<mix|v<k>>`.
-    name: String,
+    pub name: String,
+    /// The vsid dump the render replays ([`replay`]); sidra's machine plays it otherwise.
+    pub replay: Option<PathBuf>,
 }
 
 fn read(path: &Path) -> Result<String, String> {
@@ -270,7 +306,7 @@ fn read(path: &Path) -> Result<String, String> {
 
 /// The mix and solo stems of every subtune `judge` gates, with the scripts that render their
 /// missing references: `render.sh` (reSIDfp mix and stems) and `render-vice.sh` (vsid mix).
-fn renders(
+pub fn renders(
     root: &Path,
     spread: &[Row],
     corpus: &[Row],
@@ -278,6 +314,7 @@ fn renders(
 ) -> Result<(Vec<Render>, Vec<&'static str>), String> {
     let corpus: BTreeMap<_, _> = corpus.iter().map(|r| (r["tune"].as_str(), r)).collect();
     let reference = root.join(".cache/t2/render");
+    let dumps = root.join(".cache/t2/vsid-dump");
     let mut renders = Vec::new();
     let (mut residfp, mut vice) = (true, true);
     let gated = candidates(spread).filter(|row| !list.excluded.contains_key(&row["tune"]));
@@ -293,6 +330,10 @@ fn renders(
             .parse::<usize>()
             .map_err(|e| format!("{tune}: sids: {e}"))?
             * 3;
+        let replay = list
+            .replayed
+            .contains_key(&(tune.clone(), song.clone()))
+            .then(|| dumps.join(format!("{tune}-{song}.txt")));
         let parts = std::iter::once(("mix".to_owned(), vec![])).chain((1..=voices).map(|v| {
             let others = (1..=voices).filter(|&o| o != v).collect();
             (format!("v{v}"), others)
@@ -306,6 +347,7 @@ fn renders(
                 song: song.clone(),
                 mute,
                 name: format!("{tune}-{song}-sidra-{part}"),
+                replay: replay.clone(),
             });
         }
     }
@@ -324,11 +366,45 @@ fn clear(dir: &Path, all: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Renders every render into `dir` with `sidra`, in parallel, each to a `.part` file renamed
-/// when complete.
+/// Replays `render`'s vsid `dump` into `part` with the ROMs `roms`.
+fn replay_one(
+    roms: &sidra_machine::Roms,
+    render: &Render,
+    dump: &Path,
+    part: &Path,
+) -> Result<(), String> {
+    let tune = sidra_sidfile::SidFile::parse(
+        &std::fs::read(&render.tune).map_err(|e| format!("{}: {e}", render.tune.display()))?,
+    )
+    .map_err(|e| format!("{}: {e}", render.tune.display()))?;
+    let song = render
+        .song
+        .parse()
+        .map_err(|e| format!("{}: song {}: {e}", render.tune.display(), render.song))?;
+    let wav = replay::render(roms, &tune, song, &read(dump)?, &render.mute)?;
+    std::fs::write(part, wav).map_err(|e| format!("{}: {e}", part.display()))
+}
+
+/// The ROMs in `root/files/ROM`.
+fn roms(root: &Path) -> Result<sidra_machine::Roms, String> {
+    let read = |name: &str| {
+        let path = root.join("files/ROM").join(name);
+        std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    sidra_machine::Roms::new(
+        &read("basic.901226-01.bin")?,
+        &read("kernal.901227-03.bin")?,
+        &read("characters.901225-01.bin")?,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Renders every render into `dir`, in parallel, each to a `.part` file renamed when
+/// complete: with `sidra`, or as a replay of its vsid dump with the ROMs `roms`.
 fn render_all(
     root: &Path,
     sidra: &Path,
+    roms: Option<&sidra_machine::Roms>,
     dir: &Path,
     renders: &[Render],
     cancel: &AtomicBool,
@@ -350,6 +426,17 @@ fn render_all(
                         break;
                     }
                     let part = dir.join(format!("{}.part", render.name));
+                    if let (Some(dump), Some(roms)) = (&render.replay, roms) {
+                        let done = replay_one(roms, render, dump, &part).and_then(|()| {
+                            let wav = dir.join(format!("{}.wav", render.name));
+                            std::fs::rename(&part, &wav)
+                                .map_err(|e| format!("{}: {e}", wav.display()))
+                        });
+                        if let Err(e) = done {
+                            error.lock().unwrap().get_or_insert(e);
+                        }
+                        continue;
+                    }
                     let mut command = Command::new(sidra);
                     command
                         .arg("render")
@@ -395,7 +482,8 @@ pub const SECONDS: u64 = 60;
 /// renders and returns `Err("cancelled")`.
 pub fn run(root: &Path, sidra: &Path, cancel: &AtomicBool) -> Result<(Vec<String>, bool), String> {
     let spread = crate::spread::parse(&read(&root.join("scripts/t2-calibrate/spread-6581.csv"))?)?;
-    let list = List::parse(&read(&root.join("verification/t2-known.toml"))?)?;
+    let list = List::parse(&read(&root.join("verification/t2-known.toml"))?)?
+        .with_replays(&read(&root.join("verification/t2-replay.toml"))?)?;
     let python = root.join(".tools/venv/bin/python");
     let corpus = root.join(".cache/t2/corpus.csv");
     let mut work = if corpus.is_file() {
@@ -421,10 +509,28 @@ pub fn run(root: &Path, sidra: &Path, cancel: &AtomicBool) -> Result<(Vec<String
             &list,
         )?;
     }
+    let mut dumps: Vec<_> = (work.0.iter())
+        .filter_map(|r| Some((r.replay.as_ref()?, r)))
+        .filter(|(dump, _)| !dump.is_file())
+        .collect();
+    dumps.dedup_by_key(|(dump, _)| *dump);
+    if !dumps.is_empty() {
+        let pins = crate::oracles::load(&root.join("verification/oracles.toml"))?;
+        let vsid = root.join(format!(".tools/vice-{}/bin/vsid", pins.vice.version));
+        for (dump, render) in dumps {
+            let parent = dump.parent().unwrap_or(root);
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+            replay::vsid_dump(root, &vsid, &render.tune, &render.song, dump, cancel)?;
+        }
+    }
+    let roms = match work.0.iter().any(|r| r.replay.is_some()) {
+        true => Some(roms(root)?),
+        false => None,
+    };
     let dir = root.join(".cache/t2/sidra");
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     clear(&dir, true)?;
-    let rendered = render_all(root, sidra, &dir, &work.0, cancel);
+    let rendered = render_all(root, sidra, roms.as_ref(), &dir, &work.0, cancel);
     if cancel.load(Ordering::SeqCst) {
         clear(&dir, false)?;
         return Err("cancelled".into());

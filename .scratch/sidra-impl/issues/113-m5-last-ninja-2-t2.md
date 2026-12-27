@@ -244,3 +244,11 @@ Conclusion: the cubic spline masked part of the residual from Result C. With pre
 4. The replay renders the mix and the muted stems, so the envelope gates apply.
 5. The report labels these "(vsid replay)"; spec §4.3 is amended.
 6. Seams: the replay function (replaying sidra's own dump matches `sidra render`; an ignored test, needs ROMs) and the list selection (a unit test). Remove entries that newly pass; stop and report on new failures.
+
+## Result D: T2 replay mode (branch `feat/t2-vsid-replay`)
+
+- **Replay:** `xtask/src/t2/replay.rs` boots sidra's machine for the subtune with PAL forced and takes its chip where the song starts. It replays the VICE-format stream into that chip and writes the same 48 kHz mono 16-bit WAV as `sidra render`.
+  - Replaying sidra's own `--vice-compat` dump reproduces `sidra render` bit for bit (an ignored test, Last Ninja 2 #4 with voice 2 muted).
+  - A fresh chip did not: the chip's free-running state since power-on (2,141,788 cycles of boot) changes the first gated note. So the chip must come from the booted machine.
+- **Dumps:** vsid runs with `-pal -keepenv -seed 1` for 60 s plus a frame, cached in `.cache/t2/vsid-dump/`.
+- **`verify t2`:** Last Ninja 2 #1 and #10 and Wizball #7 pass under replay and were removed from `t2-known.toml` (77 → 74). Last Ninja 2 #4 passes its mix gates (it previously failed snr and lsd), but still misses `env_act_p95_max_db` (10.46 > 8.86), so it stays known. No new failures.
