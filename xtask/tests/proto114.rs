@@ -176,3 +176,58 @@ fn proto114_lp_res15() {
         println!("SUMMARY noise: losses {losses:.3?}  high-res LP {high:.3} (guard 1.740)");
     }
 }
+
+/// Level map: the transfer (filtered over unfiltered, per harmonic) by mode, RES, FC and sustain,
+/// for the oracle and sidra: where does the oracle's response change with input level?
+#[test]
+#[ignore]
+fn proto114_level_map() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let harness = harness(root).unwrap();
+    let cache = root.join(CACHE_DIR);
+    let mut params = *Params::of(Model::Mos6581);
+    apply(&mut params);
+    let board = Candidate::initial(Model::Mos6581).board;
+    let freq: u16 = 1873;
+    let f0 = f64::from(freq) * f64::from(PAL) / f64::from(1u32 << 24);
+    let harmonics: Vec<f64> = (1..).map(|k| k as f64 * f0).take_while(|&f| f < 12_000.0).collect();
+    let cycles = PAL / 10;
+    let skip = 20_000;
+    let modes = [(0x10u8, "LP"), (0x20, "BP"), (0x40, "HP")];
+    let fcs = [256u16, 384, 640, 1024];
+    println!("mode res   fc sus | oracle_pk  gain  low | sidra_pk  gain  low | oct");
+    for sustain in [4u8, 8, 15] {
+        let mut commands = vec![Clock(PAL)];
+        commands.extend([Write(0x00, freq as u8), Write(0x01, (freq >> 8) as u8), Write(0x05, 0)]);
+        commands.extend([Write(0x06, sustain << 4), Write(0x04, 0x21), Write(0x17, 0), Write(0x18, 0x0F), Clock(cycles)]);
+        let mut labels = vec![];
+        for &(mode, name) in &modes {
+            for res in [0u8, 15] {
+                for &f in &fcs {
+                    commands.extend([Write(0x18, mode | 0x0F), Write(0x17, res << 4 | 1)]);
+                    commands.extend([Write(0x15, (f & 7) as u8), Write(0x16, (f >> 3) as u8), Clock(cycles)]);
+                    labels.push((name, res, f));
+                }
+            }
+        }
+        let stimulus = Stimulus { group: Group::Filter, model: Model::Mos6581, clock: PAL, commands };
+        let reference: Vec<f64> = capture(&harness, &stimulus, &cache).unwrap().output.iter().map(|&v| f64::from(v)).collect();
+        let run = simulate(&params, &board, &stimulus);
+        let segments: Vec<Segment> = stimulus.segments().into_iter().skip(1).collect();
+        let response = |x: &[f64], s: &Segment| -> Vec<f64> {
+            let x = &x[s.start + skip..s.start + s.len];
+            harmonics.iter().map(|&f| 20.0 * (amplitude(x, f) + 1e-9).log10()).collect()
+        };
+        let (dr, dm) = (response(&reference, &segments[0]), response(&run.output, &segments[0]));
+        let peak = |h: &[f64]| {
+            let k = (0..h.len()).max_by(|&i, &j| h[i].total_cmp(&h[j])).unwrap();
+            (harmonics[k], h[k])
+        };
+        for (s, &(name, res, f)) in segments.iter().skip(1).zip(&labels) {
+            let hr: Vec<f64> = response(&reference, s).iter().zip(&dr).map(|(a, b)| a - b).collect();
+            let hm: Vec<f64> = response(&run.output, s).iter().zip(&dm).map(|(a, b)| a - b).collect();
+            let ((pr, gr), (pm, gm)) = (peak(&hr), peak(&hm));
+            println!("{name:>4} {res:>3} {f:>4} {sustain:>3} | {pr:>8.0} {gr:>+5.1} {:>+5.1} | {pm:>8.0} {gm:>+5.1} {:>+5.1} | {:+.2}", hr[0], hm[0], (pm / pr).log2());
+        }
+    }
+}
