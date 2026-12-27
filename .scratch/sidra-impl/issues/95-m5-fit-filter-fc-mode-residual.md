@@ -55,3 +55,19 @@ Prototype data and tools: branch `proto/95-filter` (`prototype/95-filter/`, `pro
 ### Reopened from 115 (Result 2)
 
 Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the filter's T2 lsd excess to LP at res 12–15, FC 128–1023. The reference's resonant corner rises with signal level more strongly than sidra's: at FC 256 / res 15, from sustain 2 to F it goes ×2.8 against ×1.7. The FC curve agrees at res 0–8. Next (decided): prototype the VCR's large-signal shape (θ, n, gate divider) against that level probe, with no refit, on `proto/95-vcr-level`.
+
+### Result: no-refit VCR sweep (`proto/95-vcr-level`)
+
+`vsweep.sh` reruns sidra on the 115 level probe (noise, LP, res 15, FC 256 and 640, sustain 2/6/F) with one parameter changed and compares H with the cached reSIDfp run. Metric: how far the −3 dB corner at FC 256 rises from sustain 2 to sustain F.
+
+| variant | corner ×(F/2), FC 256 |
+|---|---|
+| reSIDfp | 2.80 (586 → 1641 Hz) |
+| sidra as shipped | 1.71 (762 → 1301) |
+| θ 0 / 0.25 | 1.75 / 1.59 |
+| ut 0.035 / 0.02 | 1.67 / 1.72 |
+| gate vin weight 0.535 / 0.565 (shipped 0.55) | 1.72 / 1.60 |
+
+- n (and the gate weight beyond ±0.015) moves the whole FC curve by octaves. Both are coupled to vt/kp and to the fitted FC curve, so neither is a free knob.
+- No existing VCR parameter yields the reference's level sensitivity. sidra's resonant corner is capped at about ×1.6–1.75 over this level range, so the model lacks a mechanism rather than having a mistuned value. A refit of the present parameters cannot close it, which is consistent with the parked 0.647.
+- At low level, sidra's res-15 corner is the *higher* one (762 against 586 Hz). The reference's resonance barely lifts the corner at small swings and strongly at large ones.
