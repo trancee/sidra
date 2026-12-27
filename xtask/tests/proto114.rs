@@ -235,3 +235,83 @@ fn proto114_level_map() {
         }
     }
 }
+
+/// Swing analysis: the BP integrator's node swings and mean small-signal VCR conductance at
+/// BP RES 0, per FC and sustain (sidra only).
+#[test]
+#[ignore]
+fn proto114_swing() {
+    use sidra_sid::proto::{self, TRACE, get};
+    let mut params = *Params::of(Model::Mos6581);
+    apply(&mut params);
+    let board = Candidate::initial(Model::Mos6581).board;
+    proto::set(&proto::TRACE_ON, 1.0);
+    let freq: u16 = 1873;
+    println!(" fc sus |  n      mean_g(uS) | vin min..max | vx min..max | vp-vx min..max | mean vin vx vp-vx");
+    for fc in [256u16, 384, 640] {
+        for sustain in [0u8, 4, 8, 15] {
+            let mut commands = vec![Clock(PAL)];
+            commands.extend([Write(0x00, freq as u8), Write(0x01, (freq >> 8) as u8), Write(0x05, 0)]);
+            commands.extend([Write(0x06, sustain << 4), Write(0x04, 0x21), Write(0x18, 0x2F), Write(0x17, 0x01)]);
+            commands.extend([Write(0x15, (fc & 7) as u8), Write(0x16, (fc >> 3) as u8), Clock(PAL / 5)]);
+            let stimulus = Stimulus { group: Group::Filter, model: Model::Mos6581, clock: PAL, commands };
+            proto::reset(u64::from(PAL + PAL / 10));
+            simulate(&params, &board, &stimulus);
+            let t: Vec<f64> = TRACE.iter().map(get).collect();
+            println!("{fc:>4} {sustain:>3} | {:>6} {:>10.3e} | {:.3}..{:.3} | {:.3}..{:.3} | {:.3}..{:.3} | {:.4} {:.4} {:+.4}", t[0], t[1] / t[0] * 1e6, t[2], t[3], t[4], t[5], t[6], t[7], t[8] / t[0], t[9] / t[0], t[10] / t[0]);
+        }
+    }
+}
+
+/// DC shift: the output's mean (relative to the sustain-0 mean of the same setting) by mode,
+/// FC and sustain, for the oracle and sidra (each in its own units, normalised by its
+/// sustain-F fundamental amplitude of the unfiltered voice).
+#[test]
+#[ignore]
+fn proto114_dc_shift() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let harness = harness(root).unwrap();
+    let cache = root.join(CACHE_DIR);
+    let mut params = *Params::of(Model::Mos6581);
+    apply(&mut params);
+    let board = Candidate::initial(Model::Mos6581).board;
+    let freq: u16 = 1873;
+    let f0 = f64::from(freq) * f64::from(PAL) / f64::from(1u32 << 24);
+    let cycles = PAL / 10;
+    let skip = 20_000;
+    let settings = [(0x0Fu8, 0u16, "direct"), (0x2F, 256, "BP"), (0x2F, 384, "BP"), (0x1F, 256, "LP"), (0x1F, 384, "LP")];
+    let mut table: Vec<(String, Vec<(f64, f64)>)> = settings.iter().map(|s| (format!("{:>6} {:>4}", s.2, s.1), vec![])).collect();
+    let mut scale = (1.0, 1.0);
+    for sustain in [15u8, 0, 4, 8] {
+        let mut commands = vec![Clock(PAL)];
+        commands.extend([Write(0x00, freq as u8), Write(0x01, (freq >> 8) as u8), Write(0x05, 0)]);
+        commands.extend([Write(0x06, sustain << 4), Write(0x04, 0x21), Clock(cycles)]);
+        for &(mode, fc, _) in &settings {
+            commands.extend([Write(0x18, mode), Write(0x17, if fc == 0 { 0 } else { 1 })]);
+            commands.extend([Write(0x15, (fc & 7) as u8), Write(0x16, (fc >> 3) as u8), Clock(cycles * 2)]);
+        }
+        let stimulus = Stimulus { group: Group::Filter, model: Model::Mos6581, clock: PAL, commands };
+        let reference: Vec<f64> = capture(&harness, &stimulus, &cache).unwrap().output.iter().map(|&v| f64::from(v)).collect();
+        let run = simulate(&params, &board, &stimulus);
+        let segments: Vec<Segment> = stimulus.segments().into_iter().skip(2).collect();
+        let mean = |x: &[f64], s: &Segment| {
+            let x = &x[s.start + skip..s.start + s.len];
+            x.iter().sum::<f64>() / x.len() as f64
+        };
+        if sustain == 15 {
+            let s = &segments[0];
+            scale = (amplitude(&reference[s.start + skip..s.start + s.len], f0), amplitude(&run.output[s.start + skip..s.start + s.len], f0));
+        }
+        for (row, s) in table.iter_mut().zip(&segments) {
+            row.1.push((mean(&reference, s) / scale.0 * 1e4, mean(&run.output, s) / scale.1 * 1e4));
+        }
+    }
+    println!("setting       | oracle  s0→4→8→F (rel s0)        | sidra  s0→4→8→F (rel s0)");
+    for (name, v) in &table {
+        // v order: F, 0, 4, 8
+        let o = [v[1].0, v[2].0, v[3].0, v[0].0];
+        let m = [v[1].1, v[2].1, v[3].1, v[0].1];
+        let f = |a: [f64; 4]| a.iter().map(|x| format!("{:+7.1}", x - a[0])).collect::<Vec<_>>().join(" ");
+        println!("{name} | {} | {}", f(o), f(m));
+    }
+}

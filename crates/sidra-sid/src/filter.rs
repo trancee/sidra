@@ -322,6 +322,17 @@ impl Die {
         } else {
             (vin - vx) * g(leak)
         };
+        if gate == self.r.bp_gate && crate::proto::get(&crate::proto::TRACE_ON) > 0.0 {
+            let i = |vin: f64| {
+                let tap = if crate::proto::get(&crate::proto::GATE_VX) > 0.0 { vx } else { vin };
+                let vg = (vfc * gate.1 + tap * gate.0) / (gate.0 + gate.1);
+                let vp = (vg - self.vcr_vt) / self.vcr_n;
+                let overdrive = (vp - vx.min(vin)).max(0.0);
+                self.vcr_is * (self.ekv.at((vp - vx) / ut) - self.ekv.at((vp - vin) / ut)) / (1.0 + self.vcr_theta * overdrive)
+            };
+            let g = (i(vin + 1e-3) - i(vin - 1e-3)) / 2e-3;
+            crate::proto::record(g, vin, vx, vp - vx);
+        }
         let current = vcr + leak;
         state.vc += current * self.dt / self.cap;
         let vx = self.integrator.at(state.vc);

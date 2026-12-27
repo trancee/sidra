@@ -19,6 +19,34 @@ pub mod proto {
     pub static INT_SWING: AtomicU64 = AtomicU64::new(0);
     /// H3: the gate divider's tap on vx (1.0) instead of vin.
     pub static GATE_VX: AtomicU64 = AtomicU64::new(0);
+    /// Trace of the BP integrator: calls to skip, then count, sum g, min/max vin, vx, vp−vx.
+    pub static TRACE_ON: AtomicU64 = AtomicU64::new(0);
+    pub static TRACE_SKIP: AtomicU64 = AtomicU64::new(u64::MAX);
+    pub static TRACE_CALLS: AtomicU64 = AtomicU64::new(0);
+    pub static TRACE: [AtomicU64; 11] = [const { AtomicU64::new(0) }; 11];
+    pub fn reset(skip: u64) {
+        TRACE_SKIP.store(skip, Ordering::Relaxed);
+        TRACE_CALLS.store(0, Ordering::Relaxed);
+        for (i, a) in TRACE.iter().enumerate() {
+            set(a, [0.0, 0.0, 1e9, -1e9, 1e9, -1e9, 1e9, -1e9, 0.0, 0.0, 0.0][i]);
+        }
+    }
+    pub fn record(g: f64, vin: f64, vx: f64, od: f64) {
+        let c = TRACE_CALLS.fetch_add(1, Ordering::Relaxed);
+        if c < TRACE_SKIP.load(Ordering::Relaxed) {
+            return;
+        }
+        let t = &TRACE;
+        set(&t[0], get(&t[0]) + 1.0);
+        set(&t[1], get(&t[1]) + g);
+        for (i, v) in [(8, vin), (9, vx), (10, od)] {
+            set(&t[i], get(&t[i]) + v);
+        }
+        for (i, v) in [(2, vin), (4, vx), (6, od)] {
+            set(&t[i], get(&t[i]).min(v));
+            set(&t[i + 1], get(&t[i + 1]).max(v));
+        }
+    }
     pub fn set(a: &AtomicU64, v: f64) { a.store(v.to_bits(), Ordering::Relaxed) }
     pub fn get(a: &AtomicU64) -> f64 { f64::from_bits(a.load(Ordering::Relaxed)) }
 }
