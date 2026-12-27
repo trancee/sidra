@@ -6,7 +6,9 @@ use sidra_machine::Sid as _;
 use sidra_player::SidBank;
 use sidra_sid::Model;
 
-const PAL: u32 = 985_248;
+fn clock() -> u32 {
+    std::env::var("CLOCK").map_or(985_248, |s| s.parse().unwrap())
+}
 
 #[test]
 #[ignore]
@@ -15,7 +17,7 @@ fn proto113_replay() {
     let out = std::env::var("OUT").unwrap();
     let seconds: u64 = std::env::var("SECONDS").map_or(60, |s| s.parse().unwrap());
     let mut bank = SidBank::new(&[Model::Mos6581]);
-    bank.start_audio(PAL, 48_000);
+    bank.start_audio(clock(), 48_000);
     for v in std::env::var("MUTE").unwrap_or_default().split(',').filter(|s| !s.is_empty()) {
         bank.set_muted(0, v.parse().unwrap(), true);
     }
@@ -32,7 +34,7 @@ fn proto113_replay() {
         }
     };
     let mut cycle = 0u64;
-    let end = seconds * u64::from(PAL);
+    let end = seconds * u64::from(clock());
     for line in dump.lines() {
         let f: Vec<u64> = line.split_whitespace().map(|s| s.parse().unwrap()).collect();
         cycle += f[0];
