@@ -57,3 +57,21 @@ Prototype: branch `proto/114-lp-res15`. The probe is `xtask/tests/proto114.rs`; 
   - noise filter loss ≤ 0.993;
   - high-resonance LP guard loss ≤ 1.740.
 - Q3 yes: on a pass, a full `cargo xtask fit` and `verify t2` on the prototype branch come before any production design.
+
+## Result 2: structural hypotheses H1–H3 (all fail)
+
+The prototype is on `proto/114-lp-res15`: env switches in `sidra_sid::proto`, the probe `xtask/tests/proto114.rs`, and the optimisers and logs `prototype/114-lp-res15/opt114{c,d,e}.*`.
+
+Each hypothesis was jointly re-optimised with FC_VOLTS, KP and VT, minimising res-15 rms plus res-0 rms at sustain 4 and F, plus the level-rise error. Results at the best point:
+
+| | rms res15 at F | FC 384 rise (4→F, oct) | filter loss | high-res guard |
+|---|---|---|---|---|
+| target | ≤ 3 | 1.35 ± 0.3 | ≤ 0.993 | ≤ 1.740 |
+| shipped | 4.90 | 0.49 | 0.993 | 1.333 |
+| H1 triode leak (gate 11.7 V, kp 8.9e-7) | 4.35 | 0.39 | 4.294 | 7.038 |
+| H2 integrator amp (centre ×1.012, gain ×1.018, swing ×0.953) | 4.46 | 0.64 | 1.143 | 1.525 |
+| H3 gate tap on vx | 3.37 | −0.11 | 3.911 | 5.852 |
+
+- H2 is the only one that keeps the guard. None reproduces the oracle's level-dependent resonance at low FC.
+- H3 removes level coupling, as expected, so the coupling through vin is needed but is not enough.
+- Verdict: the missing level dependence lies outside the integrators' leak, amp transfer and gate tap.
