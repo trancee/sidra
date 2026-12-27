@@ -213,3 +213,25 @@ The prototype uses a Kaiser-windowed sinc warp (±32 taps, β 8.6) and parabolic
 Conclusion: the cubic spline masked part of the residual from Result C. With precise alignment, sidra~vsid sits about 1 dB lsd above reSID~reSIDfp. Per decision Q5, the metric change is stopped and reported, not landed.
 
 **Decision (after Result C3):** keep the current warp. The ~1 dB steady-state lsd gap is an analog-model target (Result C). Next: the replay mode for the T0-exempt subtunes (#1, #4, #10).
+
+## Result B2: replay across every §3.1-exempt gated subtune (branch `proto/113-ln2-4`)
+
+25 of the 38 T0 exemptions are gated in T2. Each was replayed into sidra's chip with vsid's write stream. The table shows mix snr/lsd against the vsid reference; envelope gates were not checked.
+
+| Subtune | machine | replay | mix gates under replay |
+|---|---|---|---|
+| Last Ninja 2 #1 | 12.29 / 3.52 | 17.32 / 2.32 | newly pass (lsd ≤ 2.52) |
+| Last Ninja 2 #4 | 2.17 / 6.53 | 14.06 / 2.24 | newly pass |
+| Last Ninja 2 #10 | 15.48 / 2.97 | 16.15 / 2.57 | newly pass (lsd ≤ 2.85) |
+| Wizball #7 | 13.74 / 4.11 | 14.81 / 2.44 | newly pass (snr ≥ 14.26, lsd ≤ 2.67) |
+| Wizball #9 | 1.93 / 5.43 | 6.90 / 3.77 | better, still fails |
+| Wizball #2, #5, #8 | 7.50 / 5.91, 10.94 / 4.49, 11.67 / 3.23 | 7.89 / 5.43, 10.88 / 4.48, 11.67 / 3.05 | still fail (filter, ticket 114) |
+| Last Ninja #1 | 9.25 / 2.64 | 11.72 / 2.69 | still fails on lsd |
+| Last Ninja #2 | 11.17 / 2.35 | 11.14 / 2.34 | unchanged |
+| Last Ninja #6 | 13.50 / 2.20 | 9.97 / 3.55 | worse (known on envelopes; replay would add mix failures) |
+| Green Beret #1 | 18.30 / 1.83 | 18.03 / 1.49 | passes either way |
+| Forbidden Forest (13 gated) | | | none newly passes; changes range from −0.6 to +2.0 dB snr and −1.7 to +0.6 dB lsd |
+
+**Clock trap:** Forbidden Forest's header says NTSC. T0 runs vsid at the header clock, but T2 forces PAL (`render-vice.sh`: `-pal -keepenv`), so the T0 dump cache does not match the T2 reference for NTSC tunes. A replay needs a vsid dump made with T2's settings: `-pal -keepenv -seed 1`, 60 PAL seconds.
+
+**Conclusion:** the replay mode removes at most 4 known entries (Last Ninja 2 #1, #4 and #10, Wizball #7), pending the envelope gates. It does not help Forbidden Forest, Wizball's filter or Last Ninja's other subtunes.
