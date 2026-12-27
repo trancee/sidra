@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use sidra_machine::Roms;
+use sidra_sidfile::SidFile;
 use xtask::spread::{self, Row};
 use xtask::t2::{self, List};
 
@@ -153,6 +155,23 @@ fn a_subtune_that_agrees_better_with_vsid_is_gated_on_its_vsid_metrics() {
 }
 
 #[test]
+fn a_replayed_subtune_is_reported_as_a_vsid_replay() {
+    let list = List::parse("")
+        .unwrap()
+        .with_replays("[[replay]]\ntune = \"A\"\nsubtune = 2\nissue = \"113\"\nreason = \"r\"\n")
+        .unwrap();
+
+    let (lines, passed) =
+        t2::judge(&spread::parse(SPREAD).unwrap(), &ours(at_spread()), &list).unwrap();
+
+    assert!(passed, "{lines:#?}");
+    assert_eq!(
+        lines[1],
+        "verify t2: A #2 (vsid replay, 113; reSIDfp): snr 14.00 dB, lsd 2.50 dB: ok"
+    );
+}
+
+#[test]
 fn a_subtune_without_sidra_metrics_fails() {
     let mut rows = ours(at_spread());
     rows.remove(1);
@@ -244,6 +263,34 @@ fn a_known_entry_missing_a_field_is_rejected() {
     }
 }
 
+#[test]
+fn a_listed_subtune_is_rendered_as_a_replay_of_its_vsid_dump() {
+    let root = PathBuf::from("/w");
+    let corpus = spread::parse("tune,path,sids\nA,files/A.sid,1\nB,files/B.sid,1\n").unwrap();
+    let list = List::parse("")
+        .unwrap()
+        .with_replays("[[replay]]\ntune = \"A\"\nsubtune = 2\nissue = \"113\"\nreason = \"r\"\n")
+        .unwrap();
+
+    let (renders, _) = t2::renders(&root, &spread::parse(SPREAD).unwrap(), &corpus, &list).unwrap();
+
+    let replays: Vec<_> = renders
+        .iter()
+        .map(|r| (r.name.as_str(), r.replay.clone()))
+        .filter(|(_, replay)| replay.is_some())
+        .collect();
+    let dump = Some(root.join(".cache/t2/vsid-dump/A-2.txt"));
+    assert_eq!(
+        replays,
+        [
+            ("A-2-sidra-mix", dump.clone()),
+            ("A-2-sidra-v1", dump.clone()),
+            ("A-2-sidra-v2", dump.clone()),
+            ("A-2-sidra-v3", dump),
+        ]
+    );
+}
+
 /// A workspace whose gated subtunes have their reSIDfp and vsid references, with a `sidra` that writes its
 /// output file, then hangs.
 fn hanging_workspace() -> (PathBuf, PathBuf) {
@@ -257,6 +304,7 @@ fn hanging_workspace() -> (PathBuf, PathBuf) {
     };
     write("scripts/t2-calibrate/spread-6581.csv", SPREAD);
     write("verification/t2-known.toml", "");
+    write("verification/t2-replay.toml", "");
     write(
         ".cache/t2/corpus.csv",
         "tune,path,sids\nA,files/A.sid,1\nB,files/B.sid,1\nC,files/C.sid,1\nD,files/D.sid,1\n",
@@ -297,4 +345,62 @@ fn cancelling_stops_the_renders_and_leaves_no_partial_output() {
     let dir = root.join(".cache/t2/sidra");
     let left: Vec<_> = std::fs::read_dir(&dir).map_or(vec![], |d| d.collect());
     assert!(left.is_empty(), "{left:?}");
+}
+
+/// Replaying sidra's own `--vice-compat` dump into a chip reproduces `sidra render` exactly:
+/// the replay differs from the machine render only in where the write stream comes from.
+/// Needs `files/ROM/` and `files/Last_Ninja_2.sid`.
+#[test]
+#[ignore]
+fn replaying_sidras_own_dump_reproduces_its_render() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let sidra = xtask::t0::build_sidra(&root).unwrap();
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(&sidra)
+            .args(args)
+            .args(["-s", "4", "--duration", "60", "--roms", "files/ROM"])
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out.stdout
+    };
+    let tune =
+        SidFile::parse(&std::fs::read(root.join("files/Last_Ninja_2.sid")).unwrap()).unwrap();
+    let dump =
+        String::from_utf8(run(&["dump", "files/Last_Ninja_2.sid", "--vice-compat"])).unwrap();
+    let wav = std::env::temp_dir().join("sidra-t2-replay-render.wav");
+    run(&[
+        "render",
+        "files/Last_Ninja_2.sid",
+        "--clock",
+        "pal",
+        "--mono",
+        "--rate",
+        "48000",
+        "--mute",
+        "2",
+        "-o",
+        wav.to_str().unwrap(),
+    ]);
+
+    let replayed = t2::replay::render(&roms(&root), &tune, 4, &dump, &[2]).unwrap();
+
+    let rendered = std::fs::read(&wav).unwrap();
+    assert_eq!(replayed.len(), rendered.len());
+    assert!(replayed == rendered, "the replay differs from the render");
+}
+
+fn roms(root: &std::path::Path) -> Roms {
+    let read = |name: &str| std::fs::read(root.join("files/ROM").join(name)).unwrap();
+    Roms::new(
+        &read("basic.901226-01.bin"),
+        &read("kernal.901227-03.bin"),
+        &read("characters.901225-01.bin"),
+    )
+    .unwrap()
 }
