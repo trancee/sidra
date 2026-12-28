@@ -185,8 +185,8 @@ pub struct Resistors {
     pub hp_feedback: f64,
     pub hp_lp: f64,
     pub hp_res: f64,
-    pub bp_leak: f64,
-    pub lp_leak: f64,
+    pub bp_snake: f64,
+    pub lp_snake: f64,
     pub bp_gate: (f64, f64),
     pub lp_gate: (f64, f64),
     pub res: [f64; 4],
@@ -235,6 +235,9 @@ pub struct DieFilter {
     pub opamp_tau: Param<f64>,
     /// The HP summer's resonance conductance grows by `1 + res_slope·fc/2047` (issue 102).
     pub res_slope: Param<f64>,
+    /// How far the integrators' snake transistors pinch off above the filter amp's centre, in
+    /// volts: their conductance grows with the signal's swing (issue 95).
+    pub snake_pinch: Param<f64>,
     pub resistors: Param<Resistors>,
 }
 
@@ -362,12 +365,13 @@ pub(crate) const DIE_6581_FILTER: DieFilter = DieFilter {
     res_feedback: fitted::RES_FEEDBACK,
     opamp_tau: DIE_6581_PREFIT.opamp_tau,
     res_slope: DIE_6581_PREFIT.res_slope,
-    // The die's resistors, but the integrators' leaks from the filter stage and the filtered
+    snake_pinch: DIE_6581_PREFIT.snake_pinch,
+    // The die's resistors, but the integrators' snakes from the filter stage and the filtered
     // path's level into the mixer once distortion fits it.
     resistors: Param {
         value: Resistors {
-            bp_leak: fitted::BP_LEAK.value,
-            lp_leak: fitted::LP_LEAK.value,
+            bp_snake: fitted::BP_SNAKE.value,
+            lp_snake: fitted::LP_SNAKE.value,
             mode: fitted::MODE_RESISTOR
                 .fitted_or(Param {
                     value: DIE_6581_PREFIT.resistors.value.mode,
@@ -476,6 +480,11 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
         provenance: Provenance::Placeholder,
         source: "issue 102: reSIDfp's 6581 resonance rises with the cutoff; fixed, a joint fit traded it away",
     },
+    snake_pinch: Param {
+        value: 0.6,
+        provenance: Provenance::Placeholder,
+        source: "issue 95: reSIDfp's 6581 resonant cutoff rises with the signal level; fixed, not fitted",
+    },
     // RES switches conduct on a 0 bit: the literal reading makes more RES damp more,
     // contradicting the datasheet. Open question until fitted (M5).
     resistors: Param {
@@ -483,8 +492,8 @@ pub const DIE_6581_PREFIT: DieFilter = DieFilter {
             hp_feedback: 337.21,
             hp_lp: 336.67,
             hp_res: 366.02,
-            bp_leak: 1035.01,
-            lp_leak: 1011.52,
+            bp_snake: 1035.01,
+            lp_snake: 1011.52,
             bp_gate: (43.571, 35.625),
             lp_gate: (42.143, 40.174),
             res: [273.79, 138.08, 65.886, 28.385],
@@ -650,6 +659,7 @@ impl Params {
                 die.res_feedback.entry("filter.res_feedback"),
                 die.opamp_tau.entry("filter.opamp_tau"),
                 die.res_slope.entry("filter.res_slope"),
+                die.snake_pinch.entry("filter.snake_pinch"),
                 die.resistors.entry("filter.resistors"),
             ]),
             Filter::Linear(svf) => entries.push(svf.entry("filter.svf")),

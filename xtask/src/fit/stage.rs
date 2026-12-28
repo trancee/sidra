@@ -92,8 +92,8 @@ pub fn fitted(c: &Candidate) -> super::render::Fitted {
         fc_volts: die.fc_volts.value,
         voice_resistor: die.voice_resistor.value,
         res_feedback: die.res_feedback.value,
-        bp_leak: die.resistors.value.bp_leak,
-        lp_leak: die.resistors.value.lp_leak,
+        bp_snake: die.resistors.value.bp_snake,
+        lp_snake: die.resistors.value.lp_snake,
         mode_resistor: die.resistors.value.mode,
         mixer: die.mixer.value,
         vol_amp: die.vol_amp.value,
@@ -116,8 +116,8 @@ const ROUNDS: usize = 4;
 /// Where the filter stage's search starts: VCR vt, kp and n, the filter amp's gain and swing,
 /// the cutoff DAC's drive (V) and 2R leg (kΩ), the voice input and resonance feedback
 /// resistors (kΩ), the voices' range (V), the VCR's mobility degradation (1/V) and the BP and
-/// LP integrators' leak resistors (kΩ). From the die and documented values the search stalls
-/// far from the optimum (0.895 log_psd_db); this is the optimum of issue 95's prototype refit
+/// LP integrators' snakes (kΩ, small-signal at the filter amp's centre). From the die and
+/// documented values the search stalls far from the optimum (0.895 log_psd_db); this is the optimum of issue 95's prototype refit
 /// (0.633), at the values the other stages then fitted.
 const FILTER_SEED: [f64; 13] = [
     0.5935, 6.94e-5, 0.7634, 6.289, 4.559, 7.515, 46.82, 216.0, 31.71, 2.460, 0.0885, 1168.0, 817.6,
@@ -222,8 +222,24 @@ pub fn shipped_losses(
     Ok(losses)
 }
 
+/// Each combined waveform's own osc3 SNR on `candidate` as given, which decides its
+/// pull-down's provenance.
+pub fn combined_snr(
+    candidate: &Candidate,
+    references: &[Reference],
+    cancel: &AtomicBool,
+) -> Result<[f64; 4], Cancelled> {
+    let references = of_stage(Stage::Combined, references);
+    Fit {
+        references: &references,
+        cancel,
+    }
+    .combined_snr(candidate)
+}
+
 /// The low-pass error at resonance 12–15, where tunes filter (issue 110), on `candidate` as
-/// given over the filter references: what `fit` guards against regressing (issue 108).
+/// given over the filter references at voice 1's full sustain, where the guard's baseline was
+/// scored: what `fit` guards against regressing (issues 95, 108).
 pub fn high_resonance_loss(
     candidate: &Candidate,
     references: &[Reference],
@@ -235,7 +251,7 @@ pub fn high_resonance_loss(
         cancel,
     };
     fit.psd_of(candidate, |s| {
-        high_resonance(s) && s.regs[0x18] & 0x70 == 0x10
+        high_resonance(s) && s.regs[0x18] & 0x70 == 0x10 && s.regs[0x06] >> 4 == 0xF
     })
 }
 
@@ -438,9 +454,16 @@ impl Fit<'_> {
             let counts: Vec<_> = counts.into_iter().collect();
             *combination(c, k) = profile(&counts);
         }
+        c.combined_snr = self.combined_snr(c)?;
+        self.combined_loss(c)
+    }
+
+    /// Each combination's own osc3 SNR on `c` as given.
+    fn combined_snr(&self, c: &Candidate) -> Result<[f64; 4], Cancelled> {
         let runs = self.runs(c)?;
-        c.combined_snr = std::array::from_fn(|k| self.osc3_snr(&runs, &|s| s == Some(k), true));
-        Ok(self.osc3_snr(&runs, &|s| s.is_some(), false))
+        Ok(std::array::from_fn(|k| {
+            self.osc3_snr(&runs, &|s| s == Some(k), true)
+        }))
     }
 
     /// The mean osc3 SNR over every combination's segments.
@@ -476,7 +499,7 @@ impl Fit<'_> {
 
     /// The VCR's threshold, transconductance and slope factor, the filter amp's gain and swing,
     /// the cutoff DAC's drive and 2R leg, the voice input and resonance feedback resistors, the
-    /// voices' range, the VCR's mobility degradation and the integrators' leak resistors, jointly
+    /// voices' range, the VCR's mobility degradation and the integrators' snakes, jointly
     /// by Nelder–Mead on the log-PSD error from [`FILTER_SEED`]. The range sets the
     /// swing the filter's nonlinearities see, which the direct path's level-matched SNR barely
     /// constrains, so the filter owns it, though only loosely: the degradation trades off against
@@ -503,8 +526,8 @@ impl Fit<'_> {
             t.params.voice_volts.value.range = positive(x[9]);
             let d = die(&mut t);
             d.vcr.value.theta = x[10].max(0.0);
-            d.resistors.value.bp_leak = positive(x[11]);
-            d.resistors.value.lp_leak = positive(x[12]);
+            d.resistors.value.bp_snake = positive(x[11]);
+            d.resistors.value.lp_snake = positive(x[12]);
             t
         };
         let x = self.minimise(FILTER_SEED.to_vec(), |x| self.psd(&place(x)))?;

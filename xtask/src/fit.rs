@@ -28,6 +28,9 @@ pub enum Mode {
     Score,
     /// `fit --score --check`: as `Score`, then compares with the recorded shipped losses.
     ScoreCheck,
+    /// `fit --score --record`: writes `fitted.rs` again with the compiled parameters' shipped
+    /// losses and the current stimuli, without refitting (issue 95).
+    ScoreRecord,
 }
 
 /// The shipped-loss line `fit --score` prints for the parent fit to read.
@@ -46,6 +49,9 @@ pub fn run(root: &std::path::Path, mode: Mode, cancel: &AtomicBool) -> Result<()
     let targets = load_targets(root)?;
     let (references, header) = references(root)?;
     let path = root.join(render::FITTED_RS);
+    if mode == Mode::ScoreRecord {
+        return record(&path, &references, header, &targets, cancel);
+    }
     if matches!(mode, Mode::Score | Mode::ScoreCheck) {
         return score(
             &read(&path)?,
@@ -163,6 +169,7 @@ fn references(root: &std::path::Path) -> Result<(Vec<stage::Reference>, render::
             std::fs::read(&harness).map_err(|e| e.to_string())?,
         )),
         stimuli: hex(&texts.finalize()),
+        rescored: false,
     };
     Ok((references, header))
 }
@@ -219,6 +226,78 @@ fn score(
         }
     }
     Ok(())
+}
+
+/// Writes `fitted.rs` at `path` again from the compiled 6581 parameters: each stage's loss as
+/// recorded, its shipped loss as these parameters score, and `header`'s captures. Refused when
+/// a stage would change between met and missed, or the guard fails; then nothing is written.
+fn record(
+    path: &std::path::Path,
+    references: &[stage::Reference],
+    header: render::Header,
+    targets: &Targets,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    let cancelled = |stage::Cancelled| "fit --score --record: cancelled".to_string();
+    let text = read(path)?;
+    let mut candidate = stage::Candidate::initial(Model::Mos6581);
+    candidate.params = *sidra_sid::registry::Params::of(Model::Mos6581);
+    candidate.comparison_highpass = render::recorded_highpass(&text)?;
+    let shipped = stage::shipped_losses(&candidate, references, cancel).map_err(cancelled)?;
+    let high_res = stage::high_resonance_loss(&candidate, references, cancel).map_err(cancelled)?;
+    println!("{HIGH_RES} {high_res:?}");
+    targets.guard_high_res(high_res)?;
+    let reports = render::rescored(&text, shipped, targets)?;
+    let combined_snr = stage::combined_snr(&candidate, references, cancel).map_err(cancelled)?;
+    let after = [committed(candidate.comparison_highpass, combined_snr); Stage::COUNT];
+    for r in &reports {
+        println!(
+            "fit --score --record {}: {:.3} {} shipped, {:.3} at its stage",
+            r.stage.key(),
+            r.shipped,
+            render::metric(r.stage),
+            r.loss
+        );
+    }
+    let header = render::Header {
+        rescored: true,
+        ..header
+    };
+    std::fs::write(path, render::render(&after, &reports, &header))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The values `fitted.rs` holds, as compiled: the registry ships some of them adjusted or
+/// replaced, so they are read from the file's constants, not from the shipped parameters.
+fn committed(comparison_highpass: f64, combined_snr: [f64; 4]) -> render::Fitted {
+    use sidra_sid::params::fitted as f;
+    render::Fitted {
+        comparison_highpass,
+        env_dac: f::ENV_DAC.value,
+        env_leak: f::ENV_LEAK.value,
+        voice_dc: f::VOICE_DC.value,
+        output_gain: f::OUTPUT_GAIN.value,
+        combined: [
+            f::COMBINED.saw_tri.value,
+            f::COMBINED.pulse_tri.value,
+            f::COMBINED.pulse_saw.value,
+            f::COMBINED.pulse_saw_tri.value,
+        ],
+        combined_snr,
+        vcr: f::VCR.value,
+        filter_amp: f::FILTER_AMP.value,
+        fc_dac: f::FC_DAC.value,
+        fc_volts: f::FC_VOLTS.value,
+        voice_resistor: f::VOICE_RESISTOR.value,
+        res_feedback: f::RES_FEEDBACK.value,
+        bp_snake: f::BP_SNAKE.value,
+        lp_snake: f::LP_SNAKE.value,
+        mode_resistor: f::MODE_RESISTOR.value,
+        mixer: f::MIXER.value,
+        vol_amp: f::VOL_AMP.value,
+        ext_in: f::EXT_IN.value,
+        voice_volts: f::VOICE_VOLTS.value,
+    }
 }
 
 /// Runs `fit --score` in a fresh build, so it scores the `fitted.rs` just written, and returns

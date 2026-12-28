@@ -44,6 +44,10 @@ _Avoid_: personality, profile, variant
 The C64 mainboard revision a **SID** sits on (250407 or 250425 for a 6581, 250469 for an 8580), whose analog output stage shapes that chip's sound; it follows the **SID model** unless overridden.
 _Avoid_: output filter, motherboard
 
+**Snake**:
+The fixed-gate transistor across each 6581 filter integrator that stands in for a leak resistor; it conducts more as the signal swings wider, so loud notes raise a low cutoff.
+_Avoid_: leak, leak resistor
+
 **Host machine**:
 The emulated C64 (6510 CPU, PLA, two CIAs, VIC-II, ROMs) that runs **Tune** code and drives one or more **SID**s.
 _Avoid_: player, engine

@@ -5,7 +5,8 @@ use std::sync::atomic::AtomicBool;
 use sidra_sid::Model;
 use sidra_sid::registry::Filter;
 use xtask::fit::stage::{
-    Cancelled, Candidate, Reference, fit_chain, fit_stage, run_chain, shipped_losses,
+    Cancelled, Candidate, Reference, fit_chain, fit_stage, high_resonance_loss, run_chain,
+    shipped_losses,
 };
 use xtask::fit::{Command, Group, PAL, Stage, Stimulus, simulate};
 
@@ -271,7 +272,7 @@ fn filter_recovers_the_vcrs_mobility_degradation_and_the_integrators_leaks() {
     (d.fc_volts.value, d.fc_dac.value.two_r) = (7.515, 46.82);
     (d.voice_resistor.value, d.res_feedback.value) = (216.0, 31.71);
     d.vcr.value.theta = 0.13;
-    (d.resistors.value.bp_leak, d.resistors.value.lp_leak) = (1300.0, 700.0);
+    (d.resistors.value.bp_snake, d.resistors.value.lp_snake) = (1300.0, 700.0);
     truth.params.voice_volts.value.range = 2.46;
     let references = [synthesise(&truth, stimulus(Group::Filter, commands))];
 
@@ -290,11 +291,11 @@ fn filter_recovers_the_vcrs_mobility_degradation_and_the_integrators_leaks() {
     assert!(
         met(Stage::Filter, loss)
             && (theta / 0.13 - 1.0).abs() < 0.2
-            && (r.bp_leak / 1300.0 - 1.0).abs() < 0.2
-            && (r.lp_leak / 700.0 - 1.0).abs() < 0.2,
+            && (r.bp_snake / 1300.0 - 1.0).abs() < 0.2
+            && (r.lp_snake / 700.0 - 1.0).abs() < 0.2,
         "LOSS {loss} theta {theta} leaks {} {}",
-        r.bp_leak,
-        r.lp_leak
+        r.bp_snake,
+        r.lp_snake
     );
 }
 
@@ -569,6 +570,34 @@ fn shipped_losses_score_the_candidate_as_it_ships() {
         moved[filter] > exact[filter] + 0.1,
         "exact {exact:?} moved {moved:?}"
     );
+}
+
+/// The guard's baseline was scored on full-level noise, so it ignores the 6581 filter sweep's
+/// level steps (issue 95): an error there leaves it unmoved.
+#[test]
+fn the_high_resonance_guard_scores_full_level_segments_only() {
+    use Command::{Clock, Write};
+    // Voice 1 noise into the low-pass at resonance 15, at full sustain, then decayed to 2.
+    let mut commands = vec![Clock(2000), Write(0x05, 0x00), Write(0x06, 0xF0)];
+    commands.extend([Write(0x00, 0xFF), Write(0x01, 0xFF), Write(0x04, 0x81)]);
+    commands.extend([
+        Write(0x18, 0x1F),
+        Write(0x17, 0xF1),
+        Write(0x15, 0),
+        Write(0x16, 64),
+    ]);
+    commands.extend([Clock(6144), Write(0x06, 0x20), Clock(6144)]);
+    let truth = Candidate::initial(Model::Mos6581);
+    let exact = synthesise(&truth, stimulus(Group::Filter, commands));
+    let mut wrong = exact.clone();
+    let quiet = wrong.output.len() - 6144..wrong.output.len();
+    for (i, v) in wrong.output[quiet].iter_mut().enumerate() {
+        *v = if i % 2 == 0 { 1000.0 } else { -1000.0 };
+    }
+
+    let loss = |r: Reference| high_resonance_loss(&truth, &[r], &AtomicBool::new(false)).unwrap();
+
+    assert_eq!(loss(wrong), loss(exact));
 }
 
 /// The filter and dac_dc stages share the mixer and volume amps, and alternating them twice

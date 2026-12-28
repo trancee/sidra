@@ -97,6 +97,10 @@ pub(crate) struct Die {
     vcr_ut: f64,
     vcr_theta: f64,
     vcr_is: f64,
+    /// The integrators' snakes: their pinch-off voltage, and each one's EKV current scale (BP,
+    /// LP), which sets its small-signal conductance at the filter amp's centre.
+    snake_vp: f64,
+    snake_is: (f64, f64),
     cap: f64,
     /// The φ2 period, in seconds.
     dt: f64,
@@ -243,8 +247,8 @@ impl Die {
         self.hp = self.lag(self.hp, hp);
 
         let vfc = self.vfc[usize::from(regs.fc)];
-        self.bp = self.integrate(self.bp, self.hp.out, vfc, r.bp_gate, r.bp_leak);
-        self.lp = self.integrate(self.lp, self.bp.node.out, vfc, r.lp_gate, r.lp_leak);
+        self.bp = self.integrate(self.bp, self.hp.out, vfc, r.bp_gate, self.snake_is.0);
+        self.lp = self.integrate(self.lp, self.bp.node.out, vfc, r.lp_gate, self.snake_is.1);
 
         // Mixer: the direct voices and the selected filter outputs.
         n = 0;
@@ -292,15 +296,17 @@ impl Die {
         }
     }
 
-    /// One integrator: the VCR (gate `(to FC, to input)` divider) and its leak resistor charge
-    /// the capacitor from input `vin`; the amp's input follows from the capacitor voltage.
+    /// One integrator: the VCR (gate `(to FC, to input)` divider) and its snake (current scale
+    /// `snake`) charge the capacitor from input `vin`; the amp's input follows from the
+    /// capacitor voltage. The snake's gate is fixed, so its conductance grows with the swing
+    /// rather than with FC: it dominates at low cutoffs and lifts their corner on loud signals.
     fn integrate(
         &self,
         mut state: Integrator,
         vin: f64,
         vfc: f64,
         gate: (f64, f64),
-        leak: f64,
+        snake: f64,
     ) -> Integrator {
         let vx = state.node.vx;
         let vg = (vfc * gate.1 + vin * gate.0) / (gate.0 + gate.1);
@@ -311,7 +317,9 @@ impl Die {
         let overdrive = (vp - vx.min(vin)).max(0.0);
         let vcr = self.vcr_is * (self.ekv.at((vp - vx) / ut) - self.ekv.at((vp - vin) / ut))
             / (1.0 + self.vcr_theta * overdrive);
-        let current = vcr + (vin - vx) * g(leak);
+        let snake = snake
+            * (self.ekv.at((self.snake_vp - vx) / ut) - self.ekv.at((self.snake_vp - vin) / ut));
+        let current = vcr + snake;
         state.vc += current * self.dt / self.cap;
         let vx = self.integrator.at(state.vc);
         state.node = Node {

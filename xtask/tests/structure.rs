@@ -166,8 +166,8 @@ fn generated() -> String {
         fc_volts: 12.0,
         voice_resistor: 328.79,
         res_feedback: 38.667,
-        bp_leak: 1035.01,
-        lp_leak: 1011.52,
+        bp_snake: 1035.01,
+        lp_snake: 1011.52,
         mode_resistor: 251.54,
         mixer: [Amp {
             centre: 6.0,
@@ -198,6 +198,7 @@ fn generated() -> String {
     let header = Header {
         harness: "0".repeat(64),
         stimuli: "1".repeat(64),
+        rescored: false,
     };
     render(&[fitted; Stage::COUNT], &reports, &header)
 }

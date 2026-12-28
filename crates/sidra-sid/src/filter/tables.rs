@@ -20,6 +20,14 @@ const EKV_POINTS: usize = 11_201;
 pub(super) const RES_DC_TAU: f64 = 1.0 / (2.0 * core::f64::consts::PI * 20.0);
 
 /// The share of a step a first-order lag of time constant `tau` follows within `dt`.
+/// The EKV current scale that gives a snake pinching off `pinch` volts above its source a
+/// small-signal resistance of `kohm` kΩ: the conductance `is·F'(u)/ut` at `u = pinch/ut`.
+fn snake_is(kohm: f64, ut: f64, pinch: f64) -> f64 {
+    let e = math::exp(pinch / ut / 2.0);
+    let slope = math::ln(1.0 + e) * e / (1.0 + e);
+    ut / (kohm * 1e3) / slope
+}
+
 pub(super) fn follow(tau: f64, dt: f64) -> f64 {
     1.0 - math::exp(-dt / tau)
 }
@@ -97,6 +105,11 @@ pub(super) fn die(p: &DieFilter) -> Die {
         vcr_ut: v.ut,
         vcr_theta: v.theta,
         vcr_is: 2.0 * v.n * v.kp * v.ut * v.ut,
+        snake_vp: p.filter_amp.value.centre + p.snake_pinch.value,
+        snake_is: (
+            snake_is(p.resistors.value.bp_snake, v.ut, p.snake_pinch.value),
+            snake_is(p.resistors.value.lp_snake, v.ut, p.snake_pinch.value),
+        ),
         cap: p.cap.value,
         dt: super::PAL_DT,
         opamp_tau: p.opamp_tau.value,

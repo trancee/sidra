@@ -2,7 +2,9 @@
 
 use sidra_sid::registry::{Amp, Ladder, MIXER_INPUTS, Pulldown, Vcr, VoiceVolts};
 use xtask::fit::Stage;
-use xtask::fit::render::{Fitted, Header, Report, recorded, recorded_highpass, render};
+use xtask::fit::render::{Fitted, Header, Report, recorded, recorded_highpass, render, rescored};
+
+const TARGETS: &str = include_str!("../../verification/fit-targets.toml");
 
 fn fitted() -> Fitted {
     let mut above = [0.0; 11];
@@ -46,8 +48,8 @@ fn fitted() -> Fitted {
         fc_volts: 7.5,
         voice_resistor: 200.0,
         res_feedback: 32.0,
-        bp_leak: 1035.01,
-        lp_leak: 1011.52,
+        bp_snake: 1035.01,
+        lp_snake: 1011.52,
         mode_resistor: 251.5,
         mixer: [Amp {
             centre: 6.0,
@@ -84,6 +86,7 @@ fn header() -> Header {
     Header {
         harness: "ab".repeat(32),
         stimuli: "cd".repeat(32),
+        rescored: false,
     }
 }
 
@@ -337,4 +340,72 @@ fn the_envelope_dac_is_written_from_env_dac() {
     let leak = &text[text.find("pub const ENV_LEAK").unwrap()..];
     let leak = &leak[..leak.find(';').unwrap()];
     assert!(leak.contains("value: 0.0075,"), "{leak}");
+}
+
+/// A file the real targets agree with: every stage met but the filter's.
+fn recorded_text() -> String {
+    let targets = xtask::fit::targets(TARGETS).unwrap();
+    let reports = Stage::ALL.map(|stage| {
+        let loss = match stage {
+            Stage::EnvDac => 0.05,
+            Stage::Filter => 1.25,
+            _ => 41.5,
+        };
+        let met = targets.met(stage, loss);
+        Report {
+            stage,
+            loss,
+            target: targets.target(stage),
+            met,
+            shipped: loss,
+            shipped_met: met,
+        }
+    });
+    render(&[fitted(); Stage::COUNT], &reports, &header())
+}
+
+/// `fit --score --record` re-scores what ships without refitting: the losses recorded at each
+/// stage stay, the shipped ones are the new score (issue 95).
+#[test]
+fn a_rescore_keeps_the_stage_losses_and_takes_the_new_shipped_ones() {
+    let targets = xtask::fit::targets(TARGETS).unwrap();
+
+    let reports = rescored(&recorded_text(), [0.04, 41.0, 42.0, 1.5, 40.5], &targets).unwrap();
+
+    let filter = reports[Stage::Filter as usize];
+    assert_eq!(
+        (filter.loss, filter.shipped, filter.held()),
+        (1.25, 1.5, false)
+    );
+    let dac_dc = reports[Stage::DacDc as usize];
+    assert_eq!(
+        (dac_dc.loss, dac_dc.shipped, dac_dc.held()),
+        (41.5, 41.0, true)
+    );
+}
+
+/// Which stages are met decides each value's provenance, so only a refit may change it.
+#[test]
+fn a_rescore_that_changes_a_stages_outcome_is_refused() {
+    let targets = xtask::fit::targets(TARGETS).unwrap();
+
+    let refused = rescored(&recorded_text(), [0.04, 39.0, 42.0, 1.5, 40.5], &targets);
+
+    assert!(refused.unwrap_err().contains("dac_dc"));
+}
+
+#[test]
+fn a_rescored_file_says_it_was_not_refitted() {
+    let rescored = Header {
+        rescored: true,
+        ..header()
+    };
+
+    let text = render(&[fitted(); Stage::COUNT], &reports(false), &rescored);
+
+    assert!(
+        text.contains("//! re-scored by `cargo xtask fit --score --record`"),
+        "{text}"
+    );
+    assert!(!recorded_text().contains("re-scored"));
 }

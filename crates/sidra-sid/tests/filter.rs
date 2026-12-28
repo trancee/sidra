@@ -243,6 +243,60 @@ fn resonance_raises_the_band_pass_peak() {
     }
 }
 
+/// The 6581's low-pass −3 dB corner at `fc`, RES 15, with noise on voice 3 at `sustain`: the
+/// filtered spectrum over the unfiltered one at the same level, smoothed and normalised to its
+/// 60–150 Hz gain. The output is block-averaged by 8 for ~30 Hz bins.
+fn resonant_corner(fc: u16, sustain: u8) -> f64 {
+    const DECIMATE: usize = 8;
+    let run = |res_filt, mode| {
+        let mut sid = Sid::new(Model::Mos6581);
+        sid.write(FC_LO, (fc & 7) as u8);
+        sid.write(FC_HI, (fc >> 3) as u8);
+        sid.write(RES_FILT, res_filt);
+        sid.write(MODE_VOL, mode | 0x0F);
+        sid.write(V3 + SR, sustain << 4);
+        sid.write(V3 + FREQ_HI, 0xFF);
+        sid.write(V3 + CONTROL, 0x81);
+        sid.clock(200_000);
+        let samples: Vec<f64> = (0..1 << 15)
+            .map(|_| {
+                (0..DECIMATE)
+                    .map(|_| {
+                        sid.clock(1);
+                        f64::from(sid.output())
+                    })
+                    .sum::<f64>()
+            })
+            .collect();
+        spectrum(&samples)
+    };
+    let (filtered, flat) = (run(0xF4, LP), run(0, 0));
+    let bin = RATE / DECIMATE as f64 / SEGMENT as f64;
+    let gain: Vec<f64> = (0..SEGMENT / 2 - 8)
+        .map(|i| {
+            let around = i.saturating_sub(4)..i + 5;
+            let ratio: f64 = around.clone().map(|j| filtered[j] / flat[j]).sum();
+            10.0 * (ratio / around.len() as f64).log10()
+        })
+        .collect();
+    let reference = (60.0 / bin) as usize..=(150.0 / bin) as usize;
+    let level = gain[reference.clone()].iter().sum::<f64>() / reference.count() as f64;
+    let first = (150.0 / bin) as usize;
+    let i = (first..gain.len())
+        .find(|&i| gain[i] < level - 3.0)
+        .unwrap();
+    i as f64 * bin
+}
+
+/// reSIDfp's 6581 corner at RES 15, fc 256 rises from 586 Hz at sustain 2 to 1641 Hz at
+/// sustain F, ×2.8: louder signals make its integrators conduct more (issue 95).
+#[test]
+fn the_6581_resonant_cutoff_rises_with_the_signal_level() {
+    let (quiet, loud) = (resonant_corner(256, 0x2), resonant_corner(256, 0xF));
+
+    assert!(loud >= 2.3 * quiet, "{quiet} {loud}");
+}
+
 #[test]
 fn unfiltered_voices_bypass_the_filter() {
     for model in [Model::Mos6581, Model::Mos8580] {
