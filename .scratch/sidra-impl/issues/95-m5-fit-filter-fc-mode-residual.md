@@ -126,3 +126,18 @@ Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the fil
 - Red → green at the `Sid` seam: the corner-rise test failed with the linear leak (782 → 1293 Hz, ×1.65) and passes with the snake; the other filter tests stay green.
 - Snakes are wired in `Die::integrate`; their EKV current scale and pinch-off voltage are precomputed from the fitted small-signal resistance.
 - The refit (`cargo xtask fit`) is running; gates and `verify t2` follow.
+
+### Result: the refit regresses tunes (`feat/95-snake`)
+
+- Snake implemented; with main's fitted values it reproduces the prototype exactly (40 filtered subtunes, mean lsd 2.586 → 2.399, 29 better, 4 worse).
+- `cargo xtask fit` with the snake: filter loss 1.185 (shipped leak 0.993; snake on main's values 1.082), LP res 12–15 1.466 (guard 1.740 holds). It moved `VOICE_RESISTOR` 340 → 698, `FC_VOLTS` 6.41 → 5.34 and `MODE_RESISTOR` 1077 → 429.
+- Tunes on the refit: mean lsd 3.187, 5 better, 32 worse, SNR down about 5 dB.
+- Cause: the filter stimulus plays voice 1 noise at full sustain only, so the fit loss cannot see the snake's level dependence and trades it for loud-signal gains.
+
+### Decisions: level-stepped filter stimulus
+
+- User chose to add level steps to the filter stimulus, recapture and refit.
+- 6581 only: voice 1 noise at sustain 2 and 8 into LP and BP, resonance 0/8/12/15, FC 64/128/256/384/512/768/1024/1536, 20 ms per setting (40 ms under FC 256).
+- No extra weight; the existing resonance 12–15 weighting applies.
+- The `filter_high_res_max` guard keeps scoring the full-level segments only, so its 1.740 baseline is unchanged.
+- Test seams: the 6581 filter stimulus steps the sustain (the 8580's does not); `high_resonance_loss` ignores the level-stepped segments.
