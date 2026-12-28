@@ -148,3 +148,9 @@ Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the fil
 - Snake on main's fitted values under the new loss: filter 1.478, LP res 12–15 1.376 (guard holds); tunes 2.586 → 2.399.
 - User chose to ship the snake on main's fitted values, re-recorded by a new `cargo xtask fit --score --record`: scores the compiled parameters, checks the guard, keeps the values and the recorded at-stage losses, and refuses a met/missed change. The header notes the file was re-scored, not refitted.
 - Remaining M5 blocker: `cargo xtask fit --check` fails, since a refit reaches different at-stage losses and its shipped result trips the guard. The chain is unstable: the second filter pass restarts from `FILTER_SEED` and the dac_dc/distortion stages drag it back.
+
+### Merged: the snake (#88)
+
+- Snake transistors replace the 6581 integrator leaks, on main's fitted values; level-stepped 6581 filter stimulus; full-level-only guard; `fit --score --record`.
+- T2: Hawkeye #3/#6, Last Ninja #1 and Last Ninja 3 #1 now pass (removed from the known list); Cybernoid #2 added under this issue (lsd 3.45 against 3.36). 59 known entries remain; medians snr 17.88 dB, lsd 2.50 dB.
+- Open on this issue: `cargo xtask fit --check` fails (unstable refit chain, guard tripped by a refit with the snake).
