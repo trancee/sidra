@@ -141,3 +141,10 @@ Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the fil
 - No extra weight; the existing resonance 12–15 weighting applies.
 - The `filter_high_res_max` guard keeps scoring the full-level segments only, so its 1.740 baseline is unchanged.
 - Test seams: the 6581 filter stimulus steps the sustain (the 8580's does not); `high_resonance_loss` ignores the level-stepped segments.
+
+### Result: the level-stepped refit trips the guard; snake ships on main's values
+
+- Level-stepped refit: filter loss 1.166 at its stage, 1.387 on the second filter pass, 1.807 shipped; LP res 12–15 2.598 trips `filter_high_res_max` (1.740), so the fit restored `fitted.rs`.
+- Snake on main's fitted values under the new loss: filter 1.478, LP res 12–15 1.376 (guard holds); tunes 2.586 → 2.399.
+- User chose to ship the snake on main's fitted values, re-recorded by a new `cargo xtask fit --score --record`: scores the compiled parameters, checks the guard, keeps the values and the recorded at-stage losses, and refuses a met/missed change. The header notes the file was re-scored, not refitted.
+- Remaining M5 blocker: `cargo xtask fit --check` fails, since a refit reaches different at-stage losses and its shipped result trips the guard. The chain is unstable: the second filter pass restarts from `FILTER_SEED` and the dac_dc/distortion stages drag it back.
