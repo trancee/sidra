@@ -159,3 +159,13 @@ Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the fil
 
 - User chose to stabilise the fit chain so a refit with the snake holds the guard and `fit --check` passes.
 - Leads from the refit logs: the second filter pass ends worse than the first (1.387 vs 1.166) because it restarts from `FILTER_SEED` and nothing keeps the better result. The filter loss also drifts by 0.42 after the filter's last pass (1.387 → 1.807 shipped), against 0.004 with the full-sustain-only stimulus. Suspect: the level-stepped segments are sensitive to the DC operating point (mixer centre, voice zero) the last dac_dc pass moves.
+
+### Findings: why the refit chain is unstable (`proto/95-chain`)
+
+- **The level-step segments score the oracle's numeric noise.** On the committed values they score 5.10 log_psd_db against 1.08 at full level, and no parameter moves them much. Per segment the level matches (±1.5 dB at every sustain); the error is the quiet LP's stopband above ~4 kHz, where reSIDfp flattens into a floor and sidra keeps rolling off.
+  - Rounding sidra's output to the oracle's 16-bit integers removes 0.9 dB of it (steps 5.10 → 4.22).
+  - The rest is a level-independent floor in reSIDfp's filter path: present at envelope 0 and with no waveform at all, about −80 dB relative to the filter references' peak (silent: median −79, p90 −77); sidra's rounded floor sits near −89. The direct path matches within 0.5 dB at every level, including the envelope-0 bleed, so this is the oracle's arithmetic, not a chip mechanism.
+  - `log_psd_db` floors each series at `FLOOR` = 1e-10 (−100 dB) of its peak, below the oracle's floor. With the committed values: FLOOR 1e-8 → all 1.131, full 1.025, steps 2.564, high-res 1.257; 1e-7 → 1.070 / 1.000 / 1.739 / 1.189; 1e-6 → 0.991 / 0.957 / 1.389 / 1.137. From 1e-7, rounding no longer matters.
+- **The snake makes the filter loss sensitive to the DC operating point**, which dac_dc refits after the filter's last pass. On the committed values: mixer centre ±0.1 V → full 1.16–1.21, high-res up to 1.69; ±0.3 V → high-res 2.43–2.66; voice zero +0.3 V → high-res 2.16. With the linear leak the drift from the filter's stage to shipped was 0.004; with the snake and level steps it was 0.42.
+- **The second filter pass restarts from `FILTER_SEED`** and nothing keeps the better pass (1.166 → 1.387).
+- A full-level response error remains, unrelated to levels: LP res 0 FC 256 passes ~19 dB more above 250 Hz in reSIDfp (the corner rises with level more at res 0 than the snake gives).
