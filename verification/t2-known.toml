@@ -85,17 +85,7 @@ issue = "87-90"
 
 [[known]]
 tune = "Hawkeye"
-subtune = 3
-issue = "87-90"
-
-[[known]]
-tune = "Hawkeye"
 subtune = 5
-issue = "87-90"
-
-[[known]]
-tune = "Hawkeye"
-subtune = 6
 issue = "87-90"
 
 [[known]]
@@ -125,11 +115,6 @@ issue = "87-90"
 
 [[known]]
 tune = "Last_Ninja"
-subtune = 1
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja"
 subtune = 2
 issue = "87-90"
 
@@ -186,11 +171,6 @@ issue = "87-90"
 [[known]]
 tune = "Last_Ninja_2"
 subtune = 12
-issue = "87-90"
-
-[[known]]
-tune = "Last_Ninja_3"
-subtune = 1
 issue = "87-90"
 
 [[known]]
@@ -322,6 +302,11 @@ issue = "87-90"
 tune = "Wizball"
 subtune = 9
 issue = "87-90"
+
+[[known]]
+tune = "Cybernoid"
+subtune = 2
+issue = "95"
 
 # Issue 91: sidra and vsid agree write-for-write at PAL, but sidplayfp's forced PAL (`-vpf`)
 # plays this NTSC tune differently, so its references are unusable. T0 still covers it.

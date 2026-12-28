@@ -112,6 +112,31 @@ fn the_filter_sweep_holds_each_cutoff_under_256_for_40_ms() {
     }
 }
 
+/// The 6581's snakes lift the cutoff with the signal level, so its filter sweep also runs
+/// voice 1 at sustain 2 and 8 through LP and BP (issue 95); the 8580's stays at full level.
+#[test]
+fn the_6581_filter_sweep_steps_voice_1s_sustain_through_lp_and_bp() {
+    let levels = |model| -> BTreeSet<(u8, u8)> {
+        spans(&group(model, PAL, Group::Filter))
+            .iter()
+            .filter(|r| r[0x17] & 0x01 != 0)
+            .map(|r| (r[0x06] >> 4, r[0x18] & 0x70))
+            .collect()
+    };
+
+    let (mos6581, mos8580) = (levels(Model::Mos6581), levels(Model::Mos8580));
+
+    for level in [0x2, 0x8] {
+        for mode in [0x10, 0x20] {
+            assert!(mos6581.contains(&(level, mode)), "{level:x} {mode:#x}");
+        }
+    }
+    assert!(
+        mos8580.iter().all(|&(level, _)| level == 0xF),
+        "{mos8580:x?}"
+    );
+}
+
 #[test]
 fn the_combined_scan_reads_osc3_for_every_combined_waveform_and_noise() {
     for model in MODELS {

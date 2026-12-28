@@ -203,7 +203,7 @@ pub fn stimuli(model: Model, clock: u32) -> Vec<Stimulus> {
                 Group::Dac => dac(&mut b),
                 Group::Dc => dc(&mut b),
                 Group::Combined => combined(&mut b),
-                Group::Filter => filter(&mut b),
+                Group::Filter => filter(&mut b, model),
                 Group::Distortion => distortion(&mut b),
                 Group::Release => release(&mut b),
             }
@@ -262,8 +262,10 @@ const LOW_FC_MS: u32 = 40;
 
 /// Voice 1 noise into each filter mode across FC 0–2047 (steps of 128, plus 2047) and every
 /// resonance, 10 ms per setting (`LOW_FC_MS` under `LOW_FC`); then the same with the silent voices 2 and 3 filtered too,
-/// whose DC the integrators must sink (issue 100), into LP and BP at three cutoffs.
-fn filter(b: &mut Builder) {
+/// whose DC the integrators must sink (issue 100), into LP and BP at three cutoffs. On the 6581,
+/// voice 1 then decays to each of `LEVELS` and sweeps LP and BP across `LEVEL_RES` and
+/// `LEVEL_FC`: its snakes lift the cutoff with the signal level (issue 95).
+fn filter(b: &mut Builder, model: Model) {
     b.sustain(0).freq(0, 0xFFFF).w(CONTROL, NOISE | GATE);
     for mode in [0x10, 0x20, 0x40] {
         b.w(MODE_VOL, mode | 0x0F);
@@ -283,7 +285,28 @@ fn filter(b: &mut Builder) {
             }
         }
     }
+    if model == Model::Mos6581 {
+        for level in LEVELS {
+            b.w(SR, level << 4);
+            for mode in [0x10, 0x20] {
+                b.w(MODE_VOL, mode | 0x0F);
+                for res in LEVEL_RES {
+                    b.w(RES_FILT, res << 4 | 0x01);
+                    for fc in LEVEL_FC {
+                        b.fc(fc).ms(if fc < LOW_FC { LOW_FC_MS } else { 20 });
+                    }
+                }
+            }
+        }
+    }
 }
+
+/// The sustain levels, falling, the 6581's filter sweep repeats at: below 2 the oracle's output
+/// sits at its floor (issue 95).
+const LEVELS: [u8; 2] = [0x8, 0x2];
+/// The resonances and cutoffs of the level sweep, where the snakes move the cutoff most.
+const LEVEL_RES: [u8; 4] = [0, 8, 12, 15];
+const LEVEL_FC: [u16; 8] = [64, 128, 256, 384, 512, 768, 1024, 1536];
 
 /// One to three full-scale sawtooth voices at each volume step, direct and through the
 /// low-pass at mid FC; then the mixer's and volume amp's DC structure (issue 90).
