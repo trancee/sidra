@@ -169,3 +169,12 @@ Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the fil
 - **The snake makes the filter loss sensitive to the DC operating point**, which dac_dc refits after the filter's last pass. On the committed values: mixer centre ±0.1 V → full 1.16–1.21, high-res up to 1.69; ±0.3 V → high-res 2.43–2.66; voice zero +0.3 V → high-res 2.16. With the linear leak the drift from the filter's stage to shipped was 0.004; with the snake and level steps it was 0.42.
 - **The second filter pass restarts from `FILTER_SEED`** and nothing keeps the better pass (1.166 → 1.387).
 - A full-level response error remains, unrelated to levels: LP res 0 FC 256 passes ~19 dB more above 250 Hz in reSIDfp (the corner rises with level more at res 0 than the snake gives).
+
+### Decisions: stabilising the refit chain (user, round after the findings)
+
+1. `log_psd_db`'s `FLOOR` rises from 1e-10 to 1e-7 (−70 dB of each series' peak), above reSIDfp's numeric floor (−77..−80 dB).
+2. The chain ends its filter/dac_dc alternation with a filter pass after the last dac_dc, so the shipped filter values are fitted at the shipped DC point.
+3. Every filter pass starts Nelder–Mead from whichever of `FILTER_SEED` and the candidate's current values scores lower; the search keeps its best vertex, so a pass never ships worse than it started.
+4. Acceptance: the refit holds the guard, `verify t2` passes with no new known entries (entries that now pass are removed), and `fit --check` passes.
+5. Guard (gate change, approved): `filter_high_res_max` is re-derived by re-scoring main's pre-issue-108 `fitted.rs` on that tree with only `FLOOR` patched to 1e-7.
+6. Test seams: `log_psd_db` (content below −70 dB doesn't count), `run_chain` (order), `fit_stage(Filter)` (start point).
