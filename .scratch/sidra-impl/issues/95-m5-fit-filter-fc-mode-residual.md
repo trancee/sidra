@@ -154,3 +154,8 @@ Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the fil
 - Snake transistors replace the 6581 integrator leaks, on main's fitted values; level-stepped 6581 filter stimulus; full-level-only guard; `fit --score --record`.
 - T2: Hawkeye #3/#6, Last Ninja #1 and Last Ninja 3 #1 now pass (removed from the known list); Cybernoid #2 added under this issue (lsd 3.45 against 3.36). 59 known entries remain; medians snr 17.88 dB, lsd 2.50 dB.
 - Open on this issue: `cargo xtask fit --check` fails (unstable refit chain, guard tripped by a refit with the snake).
+
+## Diagnosis: the unstable refit chain (started)
+
+- User chose to stabilise the fit chain so a refit with the snake holds the guard and `fit --check` passes.
+- Leads from the refit logs: the second filter pass ends worse than the first (1.387 vs 1.166) because it restarts from `FILTER_SEED` and nothing keeps the better result. The filter loss also drifts by 0.42 after the filter's last pass (1.387 → 1.807 shipped), against 0.004 with the full-sustain-only stimulus. Suspect: the level-stepped segments are sensitive to the DC operating point (mixer centre, voice zero) the last dac_dc pass moves.
