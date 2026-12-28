@@ -255,6 +255,132 @@ pub fn high_resonance_loss(
     })
 }
 
+/// PROTOTYPE (proto/95-chain): per filter segment, its sustain, mode, resonance, cutoff, the
+/// model's RMS level against the reference in dB, and its log-PSD error alone.
+pub fn proto_segments(candidate: &Candidate, references: &[Reference]) -> Vec<(u8, u8, u8, u16, f64, f64)> {
+    let references = of_stage(Stage::Filter, references);
+    let cancel = AtomicBool::new(false);
+    let fit = Fit {
+        references: &references,
+        cancel: &cancel,
+    };
+    let runs = fit.runs(candidate).unwrap();
+    let mut rows = Vec::new();
+    for (r, run) in references.iter().zip(&runs) {
+        for s in r.stimulus.segments().into_iter().skip(1) {
+            if s.len <= TRANSIENT {
+                continue;
+            }
+            let range = s.start + TRANSIENT..s.start + s.len;
+            let (a, b) = (&r.output[range.clone()], &run.output[range]);
+            let rms = |x: &[f64]| {
+                let m = x.iter().sum::<f64>() / x.len() as f64;
+                (x.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / x.len() as f64).sqrt()
+            };
+            let level = 20.0 * (rms(b) / rms(a)).log10();
+            let block = Block {
+                segment: if cutoff(&s) < LOW_FC { FINE } else { COARSE },
+                ..Block::new(a, b)
+            };
+            rows.push((
+                s.regs[0x06] >> 4,
+                s.regs[0x18] & 0x70,
+                s.regs[0x17] >> 4,
+                cutoff(&s),
+                level,
+                log_psd_db(&[block]),
+            ));
+        }
+    }
+    rows
+}
+
+/// PROTOTYPE (proto/95-chain): writes the PAL reference and model output of chosen LP
+/// segments as raw little-endian f64.
+pub fn proto_dump(candidate: &Candidate, references: &[Reference], prefix: &str) {
+    let references = of_stage(Stage::Filter, references);
+    let cancel = AtomicBool::new(false);
+    let fit = Fit {
+        references: &references,
+        cancel: &cancel,
+    };
+    let runs = fit.runs(candidate).unwrap();
+    let (r, run) = (references[0], &runs[0]);
+    for s in r.stimulus.segments().into_iter().skip(1) {
+        let (sus, mode, res, fc) = (s.regs[0x06] >> 4, s.regs[0x18] & 0x70, s.regs[0x17] >> 4, cutoff(&s));
+        if mode == 0x10 && [0, 15].contains(&res) && [64, 256, 1024].contains(&fc) && [2, 0xF].contains(&sus) {
+            let range = s.start + TRANSIENT..s.start + s.len;
+            for (tag, x) in [("ref", &r.output[range.clone()]), ("mod", &run.output[range])] {
+                let bytes: Vec<u8> = x.iter().flat_map(|v| v.to_le_bytes()).collect();
+                std::fs::write(format!("{prefix}-s{sus:X}-r{res}-f{fc}-{tag}.f64"), bytes).unwrap();
+            }
+        }
+    }
+}
+
+/// PROTOTYPE (proto/95-chain): `psd_of` with the model rounded to the oracle's integer
+/// output at `gain` per volt.
+pub fn proto_psd_q(
+    c: &Candidate,
+    references: &[Reference],
+    gain: f64,
+    keep: impl Fn(&Segment) -> bool,
+) -> f64 {
+    let references = of_stage(Stage::Filter, references);
+    let cancel = AtomicBool::new(false);
+    let fit = Fit {
+        references: &references,
+        cancel: &cancel,
+    };
+    let runs = fit.runs(c).unwrap();
+    let mut db = 0.0;
+    for (r, run) in references.iter().zip(&runs) {
+        let q: Vec<f64> = run.output.iter().map(|v| (v * gain).round()).collect();
+        let segments: Vec<_> = r
+            .stimulus
+            .segments()
+            .into_iter()
+            .skip(1)
+            .filter(|s| s.len > TRANSIENT && keep(s))
+            .collect();
+        let high = segments.iter().filter(|s| high_resonance(s)).count();
+        let low = segments.len() - high;
+        let blocks: Vec<_> = segments
+            .iter()
+            .map(|s| {
+                let range = s.start + TRANSIENT..s.start + s.len;
+                Block {
+                    weight: if high_resonance(s) && low > 0 {
+                        low as f64 / high as f64
+                    } else {
+                        1.0
+                    },
+                    segment: if cutoff(s) < LOW_FC { FINE } else { COARSE },
+                    ..Block::new(&r.output[range.clone()], &q[range])
+                }
+            })
+            .collect();
+        db += log_psd_db(&blocks);
+    }
+    db / references.len() as f64
+}
+
+/// PROTOTYPE (proto/95-chain): the filter loss over the segments `keep` selects.
+pub fn proto_psd(
+    candidate: &Candidate,
+    references: &[Reference],
+    keep: impl Fn(&Segment) -> bool,
+) -> f64 {
+    let references = of_stage(Stage::Filter, references);
+    let cancel = AtomicBool::new(false);
+    Fit {
+        references: &references,
+        cancel: &cancel,
+    }
+    .psd_of(candidate, keep)
+    .unwrap()
+}
+
 /// Resonance 12–15: the band tunes filter in, weighted to count as much in the filter loss as
 /// resonance 0–11 together (issues 108, 110).
 fn high_resonance(s: &Segment) -> bool {
