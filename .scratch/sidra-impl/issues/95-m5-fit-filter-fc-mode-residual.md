@@ -239,3 +239,27 @@ Shipped losses: filter 0.864 (0.872/0.871/0.872 at its three passes: stable), hi
 - sidra-sid filter shape tests fail: `the_6581_cutoff_flattens_at_the_top_of_its_range` (peak 15.6 kHz at fc 1792, 19.2 kHz at 2047; reSIDfp 15.6 at both), `the_6581_resonance_rises_more_at_high_cutoffs` (rise 10.99 → 11.95 dB, reSIDfp 10.1 → 13.3), `the_6581_resonant_cutoff_rises_with_the_signal_level` (812 → 1383 Hz, ×1.7 < ×2.3).
 - Moves: filter amp centre 6.18 → 3.96 V, VCR vt 0.526 → 0.508, kp 7.9e-5 → 8.9e-5, n 0.704 → 0.668; resonance and snake terms shifted.
 
+### Diagnosis: the refit inherits the previous `fitted.rs`'s basin (`proto/95-shape`, `proto95_shape.rs`)
+
+Filter loss by segment group (each group's own offset):
+
+| group | main | 1st refit | balance refit |
+|---|---|---|---|
+| all | 1.130 | 1.138 | 0.864 |
+| voices 2+3 filtered (`res_filt 7`) | 2.290 | 1.618 | 0.970 |
+| sustain F filtered + direct | 0.935 | 0.979 | 0.712 |
+| full v1 LP r12–15 | 1.126 | 1.025 | 1.247 |
+| full v1 HP r12–15 | 0.781 | 0.737 | 0.897 |
+| full v1 fc ≥ 1792 | 0.699 | 0.744 | 0.744 |
+| level 2 filtered | 3.504 | 3.466 | 3.924 |
+
+Transplants of the balance refit's constants onto main's `fitted.rs`:
+
+- DC/distortion set (ENV_DAC, ENV_LEAK, VOICE_DC, OUTPUT_GAIN, MODE_RESISTOR, MIXER, VOL_AMP, EXT_IN, VOICE_VOLTS): all 0.966, voices 2+3 0.956; shape tests pass except the level rise (×2.2).
+- VOICE_RESISTOR, RES_FEEDBACK, FILTER_AMP only: all **0.853**, below the refit's 0.864, with main's VCR and FC curve; cutoff flattening and resonance rise pass, level rise ×2.2.
+- VCR alone or FC_DAC+FC_VOLTS alone: 7.8 / 6.3 (they only fit together); snakes alone 1.065.
+- Both sets together: 0.967, LP r12–15 1.73 (over the guard): the sets are coupled.
+- FILTER_AMP's fitted centre is unused (`registry.rs` takes the mixer amp's).
+
+Cause: `Candidate::initial` starts from the compiled `fitted.rs`, which on `feat/95-balance` held the first rejected refit's values; the filter pass warm-starts from the better of those and `FILTER_SEED`, so the refit stayed in the shape-breaking VCR/FC basin, while main's basin reaches a lower filter loss with the shapes intact.
+
