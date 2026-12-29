@@ -203,3 +203,10 @@ A 220 Hz triangle on voice 1, re-gated at sustain F, 8 and 2, routed direct and 
 - Cause: `log_psd_db` removes one level offset across all blocks, and the filter stimulus routes every segment through the filter, so the filter loss can't see the filtered level against the direct one. main's −1.2 dB was not constrained either.
 - A floor relative to each block's own peak was ruled out analytically: at −70 dB of a sustain-2 segment (about −17 dB) it sits about 87 dB under the global peak, beneath reSIDfp's numeric floor (−77..−80 dB) again.
 - Separately, and already on main: the direct path at sustain 8 and 2 is 2.1 dB quieter than the oracle's (oracle −5.60 and −17.01 dB, the ideal envelope ratio; main −7.75 and −19.10). env_dac's release-level metric doesn't catch it.
+
+### Decisions: pinning the filtered/direct balance (user)
+
+1. The 6581 filter stimulus gains direct-path segments (the same voice and level, routed past the filter) at every sustain of its level steps. The loss's single shared offset then anchors the filtered levels to the direct ones; no new loss term. This needs a re-capture (the stimulus hash changes).
+2. `FLOOR` stays 1e-7, relative to the peak across all blocks.
+3. The quiet direct-path gap is filed as issue 116.
+4. A sidra-sid behaviour test pins the balance: the full-level LP passband (FC 2047, res 0) sits within 1.5 dB of reSIDfp's −3.3 dB against the direct path (`proto/95-balance`).
