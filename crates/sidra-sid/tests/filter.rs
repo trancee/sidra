@@ -3,7 +3,7 @@
 use std::f64::consts::PI;
 
 use sidra_sid::registry::{Filter, Params};
-use sidra_sid::{Model, Sid};
+use sidra_sid::{Board, BoardKind, Model, Sid};
 
 const V3: u8 = 14;
 const FREQ_HI: u8 = 1;
@@ -295,6 +295,46 @@ fn the_6581_resonant_cutoff_rises_with_the_signal_level() {
     let (quiet, loud) = (resonant_corner(256, 0x2), resonant_corner(256, 0xF));
 
     assert!(loud >= 2.3 * quiet, "{quiet} {loud}");
+}
+
+/// The AC level in dB of a triangle on voice 1 at full sustain, routed by `res_filt` at FC 2047,
+/// at the 6581 board's output: over three whole 4096-cycle periods, so the window's phase drops
+/// out, once the board's high-pass has settled from the gate's DC step, 200 000 cycles on.
+fn triangle_level(res_filt: u8) -> f64 {
+    let mut sid = Sid::new(Model::Mos6581);
+    let mut board = Board::new(BoardKind::for_model(Model::Mos6581));
+    let mut run = |sid: &mut Sid, cycles| -> Vec<f64> {
+        (0..cycles)
+            .map(|_| {
+                sid.clock(1);
+                f64::from(board.clock(sid.output()))
+            })
+            .collect()
+    };
+    sid.write(FREQ_HI, 0x10);
+    sid.write(CONTROL, 0x10);
+    run(&mut sid, 4_000);
+    sid.write(FC_LO, 0x07);
+    sid.write(FC_HI, 0xFF);
+    sid.write(RES_FILT, res_filt);
+    sid.write(MODE_VOL, LP | 0x0F);
+    sid.write(SR, 0xF0);
+    sid.write(CONTROL, 0x11);
+    run(&mut sid, 200_000);
+    let samples = run(&mut sid, 3 * 4096);
+    let mean = samples.iter().sum::<f64>() / samples.len() as f64;
+    let power = samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / samples.len() as f64;
+    10.0 * power.log10()
+}
+
+/// reSIDfp's 6581 passes a full-level triangle through the open low-pass 2.57 dB under the
+/// direct path, measured the same way (`proto/95-balance`, issue 95): the filter fit holds the
+/// filtered level to it.
+#[test]
+fn the_6581s_open_low_pass_sits_3_db_under_the_direct_path() {
+    let gain = triangle_level(0x01) - triangle_level(0x00);
+
+    assert!((gain + 2.57).abs() <= 1.5, "{gain}");
 }
 
 #[test]

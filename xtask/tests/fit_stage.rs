@@ -604,6 +604,63 @@ fn shipped_losses_score_the_candidate_as_it_ships() {
     );
 }
 
+/// Voice 1 noise, at full sustain and then at sustain 8, through the high-pass (at full level
+/// twice) and direct: the filter references' layout of filtered and direct segments. The
+/// high-pass sits low (cutoff 256, so the blocks stay coarse), so the filtered spectrum keeps the direct one's shape, no bin falls to
+/// the loss's floor and a level change is a pure offset.
+fn balance_stimulus() -> Stimulus {
+    use Command::{Clock, Write};
+    let mut commands = vec![Clock(2000), Write(0x05, 0x00), Write(0x06, 0xF0)];
+    commands.extend([Write(0x00, 0xFF), Write(0x01, 0xFF), Write(0x04, 0x81)]);
+    commands.push(Write(0x18, 0x4F));
+    for (sustain, filtered) in [(0xF, 2), (0x8, 1)] {
+        commands.push(Write(0x06, sustain << 4));
+        for i in 0..filtered {
+            commands.extend([Write(0x17, 0x01), Write(0x16, 0x20 + i), Clock(6144)]);
+        }
+        commands.extend([Write(0x17, 0x00), Clock(6144)]);
+    }
+    stimulus(Group::Filter, commands)
+}
+
+/// The filter loss of `truth` against its own filter reference with every segment `scaled`
+/// selects doubled in level.
+fn balance_loss(scaled: impl Fn(&xtask::fit::Segment) -> bool) -> f64 {
+    let truth = Candidate::initial(Model::Mos6581);
+    let mut references = chain_references(&truth);
+    let mut filter = synthesise(&truth, balance_stimulus());
+    for s in filter.stimulus.segments().iter().filter(|s| scaled(s)) {
+        for v in &mut filter.output[s.range()] {
+            *v *= 2.0;
+        }
+    }
+    references[3] = filter;
+
+    shipped_losses(&truth, &references, &AtomicBool::new(false)).unwrap()[Stage::Filter as usize]
+}
+
+/// The filter stimulus routes most segments through the filter, and the loss removes one level
+/// offset across them, so the direct segments of each sustain level carry a quarter of that
+/// level's weight: a filtered path uniformly Δ off the direct one costs 2 · ¼ · ¾ · Δ
+/// (user decision, issue 95).
+#[test]
+fn the_filter_loss_weighs_the_filtered_level_against_the_direct_one() {
+    let loss = balance_loss(|s| s.regs[0x17] & 0x0F != 0);
+
+    assert!((loss - 0.375 * 6.0206).abs() < 0.05, "{loss}");
+}
+
+/// The quarter is each sustain level's own, so every level's balance is anchored: with sustain
+/// F (two filtered segments, against one at sustain 8) doubled whole, it holds ⅔ of the weight,
+/// for 2 · ⅔ · ⅓ · Δ; one quarter of all levels' weight, split evenly over every direct
+/// segment, would give 2 · ⅝ · ⅜ · Δ.
+#[test]
+fn each_sustain_levels_direct_segments_carry_a_quarter_of_its_weight() {
+    let loss = balance_loss(|s| s.regs[0x06] >> 4 == 0xF);
+
+    assert!((loss - 4.0 / 9.0 * 6.0206).abs() < 0.05, "{loss}");
+}
+
 /// The guard's baseline was scored on full-level noise, so it ignores the 6581 filter sweep's
 /// level steps (issue 95): an error there leaves it unmoved.
 #[test]

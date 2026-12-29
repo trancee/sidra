@@ -265,6 +265,22 @@ fn high_resonance(s: &Segment) -> bool {
     s.regs[0x17] >> 4 >= 12
 }
 
+/// The share of each sustain level's weight in the filter loss its direct segments carry: the
+/// loss removes one level offset across all blocks, so they anchor the filtered path's level
+/// to the direct one (user decision, issue 95; the stabilised refit had drifted it 4 dB,
+/// `proto/95-balance`).
+const DIRECT_SHARE: f64 = 0.25;
+
+/// Whether no voice is routed through the filter.
+fn direct(s: &Segment) -> bool {
+    s.regs[0x17] & 0x0F == 0
+}
+
+/// Voice 1's sustain level, which the filter references' level steps set.
+fn sustain(s: &Segment) -> u8 {
+    s.regs[0x06] >> 4
+}
+
 /// The segment's 11-bit cutoff register.
 fn cutoff(s: &Segment) -> u16 {
     u16::from(s.regs[0x15] & 7) | u16::from(s.regs[0x16]) << 3
@@ -589,16 +605,39 @@ impl Fit<'_> {
                 .collect();
             let high = segments.iter().filter(|s| high_resonance(s)).count();
             let low = segments.len() - high;
-            let blocks: Vec<_> = segments
+            let filtered_weight = |s: &Segment| {
+                if high_resonance(s) && low > 0 {
+                    low as f64 / high as f64
+                } else {
+                    1.0
+                }
+            };
+            let weights: Vec<f64> = segments
                 .iter()
                 .map(|s| {
+                    if !direct(s) {
+                        return filtered_weight(s);
+                    }
+                    let level = |t: &&Segment| sustain(t) == sustain(s);
+                    let filtered: f64 = segments
+                        .iter()
+                        .filter(|t| level(t) && !direct(t))
+                        .map(filtered_weight)
+                        .sum();
+                    if filtered == 0.0 {
+                        return 1.0;
+                    }
+                    let n = segments.iter().filter(|t| level(t) && direct(t)).count();
+                    DIRECT_SHARE / (1.0 - DIRECT_SHARE) * filtered / n as f64
+                })
+                .collect();
+            let blocks: Vec<_> = segments
+                .iter()
+                .zip(weights)
+                .map(|(s, weight)| {
                     let range = s.start + TRANSIENT..s.start + s.len;
                     Block {
-                        weight: if high_resonance(s) && low > 0 {
-                            low as f64 / high as f64
-                        } else {
-                            1.0
-                        },
+                        weight,
                         segment: if cutoff(s) < LOW_FC { FINE } else { COARSE },
                         ..Block::new(&r.output[range.clone()], &run.output[range])
                     }

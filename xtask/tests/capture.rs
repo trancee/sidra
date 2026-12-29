@@ -112,6 +112,20 @@ fn the_filter_sweep_holds_each_cutoff_under_256_for_40_ms() {
     }
 }
 
+/// The filter loss removes one level offset per reference, so the 6581's filter sweep also runs
+/// voice 1 direct at each of its sustain levels, against which the filtered level is held
+/// (issue 95).
+#[test]
+fn the_6581_filter_sweep_runs_voice_1_direct_at_each_sustain_level() {
+    let direct: BTreeSet<u8> = spans(&group(Model::Mos6581, PAL, Group::Filter))
+        .iter()
+        .filter(|r| r[0x17] & 0x0F == 0 && r[0x04] & 0x01 != 0)
+        .map(|r| r[0x06] >> 4)
+        .collect();
+
+    assert_eq!(direct, BTreeSet::from([0x2, 0x8, 0xF]));
+}
+
 /// The 6581's snakes lift the cutoff with the signal level, so its filter sweep also runs
 /// voice 1 at sustain 2 and 8 through LP and BP (issue 95); the 8580's stays at full level.
 #[test]

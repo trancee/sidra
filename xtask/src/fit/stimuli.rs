@@ -264,7 +264,8 @@ const LOW_FC_MS: u32 = 40;
 /// resonance, 10 ms per setting (`LOW_FC_MS` under `LOW_FC`); then the same with the silent voices 2 and 3 filtered too,
 /// whose DC the integrators must sink (issue 100), into LP and BP at three cutoffs. On the 6581,
 /// voice 1 then decays to each of `LEVELS` and sweeps LP and BP across `LEVEL_RES` and
-/// `LEVEL_FC`: its snakes lift the cutoff with the signal level (issue 95).
+/// `LEVEL_FC`: its snakes lift the cutoff with the signal level (issue 95). The 6581 also
+/// plays voice 1 direct at full level and after each level's sweeps.
 fn filter(b: &mut Builder, model: Model) {
     b.sustain(0).freq(0, 0xFFFF).w(CONTROL, NOISE | GATE);
     for mode in [0x10, 0x20, 0x40] {
@@ -286,6 +287,7 @@ fn filter(b: &mut Builder, model: Model) {
         }
     }
     if model == Model::Mos6581 {
+        direct(b);
         for level in LEVELS {
             b.w(SR, level << 4);
             for mode in [0x10, 0x20] {
@@ -297,8 +299,15 @@ fn filter(b: &mut Builder, model: Model) {
                     }
                 }
             }
+            direct(b);
         }
     }
+}
+
+/// Voice 1 straight to the mixer for 20 ms, at a cutoff the loss reads with coarse segments:
+/// the level the filtered one is held against (issue 95).
+fn direct(b: &mut Builder) {
+    b.w(MODE_VOL, 0x1F).w(RES_FILT, 0x00).fc(1024).ms(20);
 }
 
 /// The sustain levels, falling, the 6581's filter sweep repeats at: below 2 the oracle's output
