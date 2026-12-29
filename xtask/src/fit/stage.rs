@@ -153,18 +153,22 @@ pub fn fit_stage(
 /// The order [`fit_chain`] runs the stages in: dac_dc again after the filter, which owns the
 /// voices' range, so its levels and voice DC hold at that range. The two share the mixer and
 /// volume amps, so they alternate twice: one pair leaves the shipped filter loss at 1.642, two
-/// settle it at 0.994 with dac_dc still met (issue 108, `proto/108-gap`). env_dac runs on
+/// settle it at 0.994 with dac_dc still met (issue 108, `proto/108-gap`). A last filter pass
+/// fits the filter at the mixer centre and voice zero dac_dc ships: the snake makes the
+/// filter's loss sensitive to that DC point, and refitting it afterwards cost the shipped
+/// filter 0.42 log_psd_db (issue 95, `proto/95-chain`). env_dac runs on
 /// the amps the last dac_dc ships while distortion misses: its release levels pass through the
 /// mixer and volume amps (0.085 dB on distortion's, 0.110 as shipped; 0.171 on the initial
 /// ones), while every other stage holds the envelope at $FF, where the leak and ladder do not
 /// reach (issue 111).
-const CHAIN: [Stage; 8] = [
+const CHAIN: [Stage; 9] = [
     Stage::DacDc,
     Stage::Combined,
     Stage::Filter,
     Stage::DacDc,
     Stage::Filter,
     Stage::DacDc,
+    Stage::Filter,
     Stage::EnvDac,
     Stage::Distortion,
 ];
@@ -500,7 +504,9 @@ impl Fit<'_> {
     /// The VCR's threshold, transconductance and slope factor, the filter amp's gain and swing,
     /// the cutoff DAC's drive and 2R leg, the voice input and resonance feedback resistors, the
     /// voices' range, the VCR's mobility degradation and the integrators' snakes, jointly
-    /// by Nelder–Mead on the log-PSD error from [`FILTER_SEED`]. The range sets the
+    /// by Nelder–Mead on the log-PSD error from whichever of [`FILTER_SEED`] and the candidate
+    /// scores lower: a later pass then never ships worse than the one before it, which a
+    /// restart from the seed did (issue 95). The range sets the
     /// swing the filter's nonlinearities see, which the direct path's level-matched SNR barely
     /// constrains, so the filter owns it, though only loosely: the degradation trades off against
     /// it. Fitting the degradation after the rest leaves it at zero (issue 95).
@@ -530,7 +536,34 @@ impl Fit<'_> {
             d.resistors.value.lp_snake = positive(x[12]);
             t
         };
-        let x = self.minimise(FILTER_SEED.to_vec(), |x| self.psd(&place(x)))?;
+        let current = {
+            let mut t = base;
+            let range = t.params.voice_volts.value.range;
+            let d = die(&mut t);
+            let (vcr, amp, r) = (d.vcr.value, d.filter_amp.value, d.resistors.value);
+            vec![
+                vcr.vt,
+                vcr.kp,
+                vcr.n,
+                amp.gain,
+                amp.swing,
+                d.fc_volts.value,
+                d.fc_dac.value.two_r,
+                d.voice_resistor.value,
+                d.res_feedback.value,
+                range,
+                vcr.theta,
+                r.bp_snake,
+                r.lp_snake,
+            ]
+        };
+        let seed = FILTER_SEED.to_vec();
+        let start = if self.psd(&place(&current))? < self.psd(&place(&seed))? {
+            current
+        } else {
+            seed
+        };
+        let x = self.minimise(start, |x| self.psd(&place(x)))?;
         *c = place(&x);
         self.psd(c)
     }

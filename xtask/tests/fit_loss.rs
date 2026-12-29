@@ -47,6 +47,27 @@ fn identical_spectra_have_no_log_psd_error() {
     assert_eq!(log_psd_db(&[Block::new(&block, &block)]), 0.0);
 }
 
+/// reSIDfp's filter path carries a numeric noise floor near −80 dB of the filter references'
+/// peak, which the chip doesn't have (issue 95), so content more than 70 dB under a series'
+/// peak doesn't count. A bin-centred tone's peak bin over a Hann segment of N samples is
+/// A²N/(6σ²) times a white noise's bin, so σ = 6.4e-4 × 0.289 under a unit tone at N = 2048
+/// sits 90 dB under the peak.
+#[test]
+fn content_ninety_db_under_the_peak_does_not_count() {
+    let tone: Vec<f64> = (0..9852)
+        .map(|i| (std::f64::consts::TAU * 20.0 * i as f64 / 2048.0).sin())
+        .collect();
+    let hissy: Vec<f64> = tone
+        .iter()
+        .zip(noise(9852, 1))
+        .map(|(t, n)| t + 6.4e-4 * n)
+        .collect();
+
+    let error = log_psd_db(&[Block::new(&tone, &hissy)]);
+
+    assert!(error < 0.1, "{error}");
+}
+
 /// One level offset serves the whole capture: a block at twice the level of another lands
 /// half of 6.02 dB either side of it.
 #[test]

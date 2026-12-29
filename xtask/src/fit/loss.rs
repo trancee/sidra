@@ -69,8 +69,9 @@ pub const FINE: usize = 8192;
 /// The highest bin compared at `COARSE`: ≈20 kHz at the ~1 MHz φ2 rate; longer segments
 /// compare to the same frequency.
 const MAX_BIN: usize = 42;
-/// The PSD floor, relative to a series' peak, so silence doesn't dominate the log error.
-const FLOOR: f64 = 1e-10;
+/// The PSD floor, relative to a series' peak, so silence doesn't dominate the log error: −70 dB,
+/// above the numeric noise floor reSIDfp's filter path carries near −80 dB (issue 95).
+const FLOOR: f64 = 1e-7;
 
 /// One run of reference and model samples under one setting, its share of the loss, and the
 /// Welch segment length its spectrum is taken over.

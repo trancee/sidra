@@ -1,0 +1,1 @@
+{"$message_type":"unused_extern","lint_level":"force-warn","unused_extern_names":["argmin","argmin_math","microlp","rustfft","sha2","sidra_cpu","sidra_machine","sidra_player","sidra_sid","sidra_sidfile","toml"]}

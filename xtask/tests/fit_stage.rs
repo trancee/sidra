@@ -242,6 +242,28 @@ fn filter_recovers_the_vcr_the_filter_amp_the_cutoff_drive_the_resistors_and_the
     );
 }
 
+/// A filter pass later in the chain starts from the candidate when it scores better than the
+/// seed, and the search keeps its best point, so it never leaves the candidate worse; a
+/// restart from the seed lost the first pass's 1.166 for 1.387 (issue 95).
+#[test]
+fn a_filter_pass_never_leaves_a_candidate_worse_than_it_found_it() {
+    let mut truth = Candidate::initial(Model::Mos6581);
+    let d = die(&mut truth);
+    (d.vcr.value.vt, d.vcr.value.kp, d.vcr.value.n) = (0.45, 17e-6, 1.1);
+    (d.filter_amp.value.gain, d.filter_amp.value.swing) = (5.0, 3.0);
+    d.fc_volts.value = 7.5;
+    d.voice_resistor.value *= 0.5;
+    truth.params.voice_volts.value.range = 1.7;
+    let references = chain_references(&truth);
+    let cancel = AtomicBool::new(false);
+    let before = shipped_losses(&truth, &references, &cancel).unwrap()[Stage::Filter as usize];
+
+    let mut fitted = truth;
+    let loss = fit_stage(Stage::Filter, &mut fitted, &references, &cancel).unwrap();
+
+    assert!(loss <= before, "LOSS {loss} > {before}");
+}
+
 #[test]
 fn filter_recovers_the_vcrs_mobility_degradation_and_the_integrators_leaks() {
     use Command::{Clock, Write};
@@ -498,8 +520,11 @@ fn chain_references(truth: &Candidate) -> [Reference; 5] {
     ]
 }
 
+/// The filter owns the voices' range; every dac_dc after a filter pass refits the levels at
+/// the range that pass left (issue 108). The last filter pass comes after the last dac_dc
+/// (issue 95), so the shipped range is that pass's, which the shipped dac_dc loss checks.
 #[test]
-fn the_chain_refits_dac_dc_at_the_filters_voice_range() {
+fn each_dac_dc_after_a_filter_pass_refits_at_its_voice_range() {
     let mut truth = Candidate::initial(Model::Mos6581);
     truth.params.voice_volts.value.range = 1.8;
     let references = chain_references(&truth);
@@ -516,9 +541,16 @@ fn the_chain_refits_dac_dc_at_the_filters_voice_range() {
     )
     .unwrap();
 
-    let last = |stage| ranges.iter().rev().find(|(s, _)| *s == stage).unwrap().1;
-    assert_ne!(last(Stage::Filter), 1.5, "{ranges:?}");
-    assert_eq!(last(Stage::DacDc), last(Stage::Filter), "{ranges:?}");
+    let refits: Vec<_> = ranges
+        .windows(2)
+        .filter(|w| w[0].0 == Stage::Filter && w[1].0 == Stage::DacDc)
+        .map(|w| (w[0].1, w[1].1))
+        .collect();
+    assert_eq!(refits.len(), 2, "{ranges:?}");
+    for (filter, dac_dc) in refits {
+        assert_ne!(filter, 1.5, "{ranges:?}");
+        assert_eq!(dac_dc, filter, "{ranges:?}");
+    }
 }
 
 #[test]
@@ -602,9 +634,11 @@ fn the_high_resonance_guard_scores_full_level_segments_only() {
 
 /// The filter and dac_dc stages share the mixer and volume amps, and alternating them twice
 /// settles both (issue 108, `proto/108-gap`: shipped filter loss 1.642 after one pair, 0.994
-/// after two); env_dac runs on the amps the last dac_dc ships, before distortion (issue 111).
+/// after two); a last filter pass fits the filter at the DC point dac_dc ships, which the
+/// snake makes it sensitive to (issue 95); env_dac runs on the amps the last dac_dc ships,
+/// before distortion (issue 111).
 #[test]
-fn the_chain_alternates_the_filter_and_dac_dc_stages_twice() {
+fn the_chain_ends_the_filter_and_dac_dc_alternation_with_the_filter() {
     let mut candidate = Candidate::initial(Model::Mos6581);
     let mut ran = Vec::new();
 
@@ -627,6 +661,7 @@ fn the_chain_alternates_the_filter_and_dac_dc_stages_twice() {
             Stage::DacDc,
             Stage::Filter,
             Stage::DacDc,
+            Stage::Filter,
             Stage::EnvDac,
             Stage::Distortion,
         ]

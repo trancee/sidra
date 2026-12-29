@@ -39,5 +39,5 @@ derivation = "Sample L2 on the distortion sweeps, as SNR of the residual. Same 4
 # Guard (issue 108): `fit` refuses to ship, and `fit --check`/`--score --check` fail, when the
 # shipped low-pass log-PSD error at resonance 12–15 exceeds this maximum.
 [guard]
-filter_high_res_max = 1.740
-derivation = "Main's shipped fitted.rs (before issue 108) scored 1.73999 log_psd_db on the LP resonance 12–15 references under the weighted, fine-binned filter loss of issue 108 (`cargo xtask fit --score`). Issue 110 showed T2's filtered subtunes rank builds the way this subset does, and that every refit traded it for low-resonance gains, so no fit may ship a worse one."
+filter_high_res_max = 1.496
+derivation = "Main's shipped fitted.rs before issue 108 scores 1.4958 log_psd_db on the LP resonance 12–15 references under issue 108's weighted, fine-binned filter loss with issue 95's −70 dB floor (that tree with only FLOOR at 1e-7, `cargo xtask fit --score`; 1.73999 at the former −100 dB floor). Issue 110 showed T2's filtered subtunes rank builds the way this subset does, and that every refit traded it for low-resonance gains, so no fit may ship a worse one. User decision (issue 95): re-derive it at the new floor rather than keep 1.740, which the floor change loosened."
