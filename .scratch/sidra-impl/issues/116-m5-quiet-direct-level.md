@@ -1,8 +1,8 @@
 # M5: quiet direct-path level
 
 Type: slice
-Status: open
-Label: needs-triage
+Status: resolved
+Label: wontfix
 Milestone: M5
 Blocked by: none
 
@@ -17,3 +17,7 @@ env_dac's metric scores release levels relative to the release's highest code, a
 - [ ] Cause located: envelope DAC, voice DC/swing through the mixer, or the volume amp.
 - [ ] The sustain 8 and 2 direct levels sit within 0.5 dB of reSIDfp's.
 - [ ] `verify t2` doesn't regress.
+
+## Answer
+
+Not a defect: a measurement artifact. The probe read 12 000 cycles after each re-gate, while the board's DC-blocking high-pass still settled from the gate's DC step. Measured 200 000 cycles on (`proto95_settled.rs`, `proto/95-balance`), the direct level relative to full sustain is sustain 8: oracle −6.38, sidra −6.18 (main) / −6.19 (rejected refit); sustain 2: oracle −16.80, sidra −16.72 / −16.73, within 0.2 dB.

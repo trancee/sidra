@@ -210,3 +210,23 @@ A 220 Hz triangle on voice 1, re-gated at sustain F, 8 and 2, routed direct and 
 2. `FLOOR` stays 1e-7, relative to the peak across all blocks.
 3. The quiet direct-path gap is filed as issue 116.
 4. A sidra-sid behaviour test pins the balance: the full-level LP passband (FC 2047, res 0) sits within 1.5 dB of reSIDfp's −3.3 dB against the direct path (`proto/95-balance`).
+
+### Correction: the balance probe read the board's settling (`proto/95-balance`, `proto95_settled.rs`)
+
+The first probe measured 12 000 cycles after each gate, while the board's DC-blocking high-pass still settled from the gate's DC step; that decay counted as AC power on both sides. Measured settled (200 000 cycles on), over whole periods (frequency word 0x1000, 3 × 4096 cycles), with a fresh chip per route:
+
+| open LP r0 FC 2047 vs direct, sustain F | dB |
+|---|---|
+| reSIDfp | −2.57 |
+| main's parameters | −1.71 |
+| rejected refit | −5.15 |
+
+Settled, with the first probe's sequence, main's filtered path sits about 1–4 dB loud (BP r0 fc256 +3.8) and the rejected refit's about 2 dB quiet; the quiet direct levels match reSIDfp within 0.2 dB (issue 116 is the artifact, resolved). The decisions stand: the loss could not see the balance either way. The Q4 test (`the_6581s_open_low_pass_sits_3_db_under_the_direct_path`) measures this way and holds −2.57 ± 1.5 dB (main −1.71 passes, the rejected refit fails).
+
+## Progress: the balance slice (`feat/95-balance`)
+
+- [x] Direct segments carry a quarter of each sustain level's weight in the filter loss (`the_filter_loss_weighs_the_filtered_level_against_the_direct_one`, `each_sustain_levels_direct_segments_carry_a_quarter_of_its_weight`; a global share gives 2.822 and fails it).
+- [x] The 6581 filter stimulus plays voice 1 direct at full level and after each sustain level's sweeps (`the_6581_filter_sweep_runs_voice_1_direct_at_each_sustain_level`).
+- [x] Balance test in sidra-sid, red on the rejected parameters (−5.15).
+- [ ] Re-capture, refit, gates, `verify t2`, PR.
+
