@@ -259,6 +259,21 @@ pub fn high_resonance_loss(
     })
 }
 
+/// PROTOTYPE (proto/95-shape): the filter loss over the segments `keep` selects.
+pub fn filter_loss_where(
+    candidate: &Candidate,
+    references: &[Reference],
+    keep: impl Fn(&Segment) -> bool,
+) -> f64 {
+    let cancel = AtomicBool::new(false);
+    let references = of_stage(Stage::Filter, references);
+    let fit = Fit {
+        references: &references,
+        cancel: &cancel,
+    };
+    fit.psd_of(candidate, keep).unwrap()
+}
+
 /// Resonance 12–15: the band tunes filter in, weighted to count as much in the filter loss as
 /// resonance 0–11 together (issues 108, 110).
 fn high_resonance(s: &Segment) -> bool {
