@@ -228,5 +228,14 @@ Settled, with the first probe's sequence, main's filtered path sits about 1–4 
 - [x] Direct segments carry a quarter of each sustain level's weight in the filter loss (`the_filter_loss_weighs_the_filtered_level_against_the_direct_one`, `each_sustain_levels_direct_segments_carry_a_quarter_of_its_weight`; a global share gives 2.822 and fails it).
 - [x] The 6581 filter stimulus plays voice 1 direct at full level and after each sustain level's sweeps (`the_6581_filter_sweep_runs_voice_1_direct_at_each_sustain_level`).
 - [x] Balance test in sidra-sid, red on the rejected parameters (−5.15).
-- [ ] Re-capture, refit, gates, `verify t2`, PR.
+- [x] Re-capture, refit (not shipped, see below).
+- [ ] Gates, `verify t2`, PR.
+
+### Result: balance-anchored refit (`feat/95-balance`, not shipped)
+
+Shipped losses: filter 0.864 (0.872/0.871/0.872 at its three passes: stable), high-res guard 1.433 ≤ 1.496, dac_dc 41.51, env_dac 0.037, distortion 6.41 (25.91 at its stage; main 7.57). The balance test passes.
+
+- `verify t2`: medians snr 17.64 / lsd 2.48 (main 17.88 / 2.50). Cybernoid #2, Green_Beret #10, Last_Ninja_2 #2 and Platoon #2 now pass. New failures (7, was 14): Cybernoid #1 lsd 2.78 > 2.76, Green_Beret #1 lsd 1.89 > 1.87, Hawkeye #3 lsd 2.98 > 2.70, Hawkeye #6 lsd 2.97 > 2.77, Ikari_Union #1 lsd 3.05 > 3.02, Last_Ninja #1 lsd 2.45 > 2.41, Wizball #7 env_act_max 1.47 > 1.37.
+- sidra-sid filter shape tests fail: `the_6581_cutoff_flattens_at_the_top_of_its_range` (peak 15.6 kHz at fc 1792, 19.2 kHz at 2047; reSIDfp 15.6 at both), `the_6581_resonance_rises_more_at_high_cutoffs` (rise 10.99 → 11.95 dB, reSIDfp 10.1 → 13.3), `the_6581_resonant_cutoff_rises_with_the_signal_level` (812 → 1383 Hz, ×1.7 < ×2.3).
+- Moves: filter amp centre 6.18 → 3.96 V, VCR vt 0.526 → 0.508, kp 7.9e-5 → 8.9e-5, n 0.704 → 0.668; resonance and snake terms shifted.
 
