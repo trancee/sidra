@@ -187,3 +187,19 @@ FLOOR 1e-7, a final filter pass after the last dac_dc, and filter passes startin
 - **T2 regresses, so the refit doesn't ship (decision 4).** Medians snr 16.87 / lsd 2.46 (they were 17.88 / 2.50). Hawkeye #7–#9 now pass. 14 subtunes newly fail, mostly on `env_act_max_db` (+0.5–1 dB): Cybernoid #1, Green_Beret #1, Hawkeye #1/#2/#3/#6, Ikari_Union #1, Last_Ninja #1, Last_Ninja_3 #1/#3/#4/#8, Sanxion #1, Wizball #7.
 - `the_6581_resonant_cutoff_rises_with_the_signal_level` fails: the RES 15 FC 256 corner goes 661 → 1503 Hz (×2.27 < 2.3; main 571 → 1503, ×2.63; reSIDfp 586 → 1641). The −70 dB floor is relative to the peak across all blocks, so the quiet level steps keep less spectral range.
 - Suspected cause of the envelope regression: `log_psd_db` removes one level offset across all blocks, so the filter stage can't see the filtered/direct balance; per-voice stems scaled by the mix gain expose it. Unverified.
+
+### Diagnosis: the T2 envelope regression is the filtered/direct balance (`proto/95-balance`)
+
+A 220 Hz triangle on voice 1, re-gated at sustain F, 8 and 2, routed direct and through LP/BP/HP at several cutoffs and resonances. Levels are AC dB relative to the full-level direct segment; columns are sidra minus oracle.
+
+| route (sustain F) | main | stabilised refit |
+|---|---|---|
+| LP r0 fc2047 / 1024 / 512 / 256 | −1.4 / −1.3 / −0.7 / −1.1 | −5.8 / −5.5 / −5.0 / −4.9 |
+| LP r15 fc256 | −1.5 | −5.7 |
+| BP r0 / r8 fc256 | +1.4 / +1.4 | −3.6 / −3.4 |
+| HP r0 fc64 | −1.2 | −4.6 |
+
+- The refit made the filtered path about 4 dB quieter against the direct path, the same at sustain 8 and 2. The per-voice stems, scaled by the mix's gain, show it as envelope error.
+- Cause: `log_psd_db` removes one level offset across all blocks, and the filter stimulus routes every segment through the filter, so the filter loss can't see the filtered level against the direct one. main's −1.2 dB was not constrained either.
+- A floor relative to each block's own peak was ruled out analytically: at −70 dB of a sustain-2 segment (about −17 dB) it sits about 87 dB under the global peak, beneath reSIDfp's numeric floor (−77..−80 dB) again.
+- Separately, and already on main: the direct path at sustain 8 and 2 is 2.1 dB quieter than the oracle's (oracle −5.60 and −17.01 dB, the ideal envelope ratio; main −7.75 and −19.10). env_dac's release-level metric doesn't catch it.
