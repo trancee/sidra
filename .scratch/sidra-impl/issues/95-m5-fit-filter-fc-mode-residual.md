@@ -178,3 +178,12 @@ Issue 115's filter-share diagnosis (its "Result 2") traces about 83 % of the fil
 4. Acceptance: the refit holds the guard, `verify t2` passes with no new known entries (entries that now pass are removed), and `fit --check` passes.
 5. Guard (gate change, approved): `filter_high_res_max` is re-derived by re-scoring main's pre-issue-108 `fitted.rs` on that tree with only `FLOOR` patched to 1e-7.
 6. Test seams: `log_psd_db` (content below −70 dB doesn't count), `run_chain` (order), `fit_stage(Filter)` (start point).
+
+### Result: stabilised-chain refit (`feat/95-chain`, not shipped)
+
+FLOOR 1e-7, a final filter pass after the last dac_dc, and filter passes starting from the better of seed and candidate. Guard re-derived at 1.496 (main's pre-108 `fitted.rs` at the new floor; 1.73999 at the old one).
+
+- The chain is stable: filter 0.987 at its stage and 0.982 shipped (it was 0.988 → 1.478). High-res 1.194 against 1.496. dac_dc 41.39 and env_dac 0.038 met; distortion 7.77 shipped (22.40 at its stage).
+- **T2 regresses, so the refit doesn't ship (decision 4).** Medians snr 16.87 / lsd 2.46 (they were 17.88 / 2.50). Hawkeye #7–#9 now pass. 14 subtunes newly fail, mostly on `env_act_max_db` (+0.5–1 dB): Cybernoid #1, Green_Beret #1, Hawkeye #1/#2/#3/#6, Ikari_Union #1, Last_Ninja #1, Last_Ninja_3 #1/#3/#4/#8, Sanxion #1, Wizball #7.
+- `the_6581_resonant_cutoff_rises_with_the_signal_level` fails: the RES 15 FC 256 corner goes 661 → 1503 Hz (×2.27 < 2.3; main 571 → 1503, ×2.63; reSIDfp 586 → 1641). The −70 dB floor is relative to the peak across all blocks, so the quiet level steps keep less spectral range.
+- Suspected cause of the envelope regression: `log_psd_db` removes one level offset across all blocks, so the filter stage can't see the filtered/direct balance; per-voice stems scaled by the mix gain expose it. Unverified.
