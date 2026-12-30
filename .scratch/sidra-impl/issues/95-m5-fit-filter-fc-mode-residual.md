@@ -294,3 +294,12 @@ Steady probe (`proto95_pulse.rs`), voice 1 pulse direct, silent voices routed in
 Cause: the fit ties all eight per-input-count mixer amps to one (`stage.rs` `die.mixer.value = [mixer; MIXER_INPUTS]`), fitted at the reference count 4 (all direct). Its open-loop gain is low (main 2.02, seed 1.41), so sidra's direct-path gain rises about 1.5 dB per input taken off the mixer, far more than the oracle's. No stimulus covers a direct voice while others are routed to the filter. On Wizball #7 main's filtered path, itself 1.5 dB too loud in steady state, cancelled the error; the seed corrects the filtered level and exposes it.
 
 Separate, smaller: long releases (R=F) through waveform-0 stretches read about 4 dB quiet against the oracle with matching ENV3; not on Wizball #7's T2 path.
+
+## Progress: the mixer-count slice (`feat/95-balance`)
+
+Decided: fit a gain factor per mixer input count (relative to the reference count 4; centre, swing and tail shared) in dac_dc, from a new `Mixer` stimulus group (voice 1 sawtooth direct while 0–3 of voice 2, voice 3 and EXT IN are routed to the filter, under no mode, LP and LP+BP+HP: counts 1–7), scored by a dedicated level loss (each routing segment's dB error against the all-direct no-mode one). Distortion refits the shared amp and keeps the factors. Seams: `stimuli()`; the stage's recovery of synthetic per-count gains; an oracle-derived sidra-sid routing test.
+
+- [ ] `Mixer` stimulus group.
+- [ ] Per-count gain factors fitted in dac_dc by the level loss; distortion keeps them.
+- [ ] sidra-sid routing test, red on the current parameters.
+- [ ] Re-capture, refit, gates, `verify t2`, PR.
