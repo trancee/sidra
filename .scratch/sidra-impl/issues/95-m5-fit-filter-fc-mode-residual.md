@@ -262,3 +262,35 @@ Transplants of the balance refit's constants onto main's `fitted.rs`:
 - FILTER_AMP's fitted centre is unused (`registry.rs` takes the mixer amp's).
 
 Cause (corrected): not the start. `Candidate::initial` resets every fitted value (the die to `DIE_6581_PREFIT`, env DAC, leak, voice DC, combined, voice volts), so a refit is independent of `fitted.rs` and refitting from main's file reproduces the balance refit. Main's VCR and cutoff curve with the refit's voice resistor, resonance feedback and filter amp score 0.853 under the new loss, below the 0.864 the refit ships: the filter pass's Nelder–Mead (200 iterations from `FILTER_SEED` or the current candidate) stops in a worse local minimum that breaks the cutoff-flattening and resonance-rise shapes.
+
+### Result: seeded refit (`feat/95-balance` `27ff7e8`, not shipped)
+
+`FILTER_SEED` moved into the shape-holding basin: main's VCR, cutoff curve and snakes with the balance refit's filter amp, voice resistor and resonance feedback. Refit: filter 0.767/0.760/0.768 at its passes, shipped 0.759; high-res guard 1.111 ≤ 1.496; dac_dc 41.45, env_dac 0.038, distortion 8.81 (23.8 at its stage). All sidra-sid tests pass, including the three shape tests, the balance test and the level-rise test. `fit --score --check` passes.
+
+- `verify t2`: medians snr 17.31 / lsd 2.41. Nine known entries now pass (Cybernoid #2, Green_Beret #10, Hawkeye #7, #8, #9, #10, #12, Platoon #2, Sanxion #2). **One new failure: Wizball #7** (vsid replay), env_act_max 1.58 > 1.37 (main passes).
+
+### Diagnosis: Wizball #7 exposes the mixer's input-count gain (`proto/95-shape` `74d7fda`)
+
+Wizball #7 routes voice 3 (pulse, 166 Hz) into LP r15 with fc sliding 320–900; voices 1 and 2 play direct. Per-stem level vs the reSIDfp reference, no gain: main v1 +1.86, v2 +1.84, v3 +1.58 dB; seed +1.78, +1.76, −0.03. The fit oracle reproduces it on the vsid stream (`proto95_wizdump.rs`, each voice solo): v3 vs v1 main −0.19, seed −1.72 (T2 −0.28, −1.81).
+
+Variants of that replay (seed):
+
+- fc held, resonance 0, fc doubled, gate held, AD 0, other waveforms or frequencies ÷4/÷16: no change to v3 (≤ 0.2 dB).
+- v3 unfiltered: at the steady direct level (−80.2 dB model/oracle) under both parameter sets. The seed's filtered v3 is right; **v1 and v2 are 1.6–2.3 dB too loud**.
+- Any stream on any voice with no filter routing: balanced (±0.1, v2 +0.65).
+- v1 solo with fc held or resonance 0: still +1.6. The lever is reg 23 bit 2: silent voice 3 routed into the filter.
+
+Steady probe (`proto95_pulse.rs`), voice 1 pulse direct, silent voices routed into the filter, vs nothing routed:
+
+| routing | main | seed |
+|---|---|---|
+| v2 filtered | +1.50 | +1.47 |
+| v3 filtered | +1.57 | +1.55 |
+| v2+v3 filtered | +2.73 | +2.93 |
+| v3 filtered, no mode | +1.30 | +1.34 |
+| v3 filtered, HP | +1.07 | +1.08 |
+| v3 filtered, fc 2047, r0 | +1.50 | +1.48 |
+
+Cause: the fit ties all eight per-input-count mixer amps to one (`stage.rs` `die.mixer.value = [mixer; MIXER_INPUTS]`), fitted at the reference count 4 (all direct). Its open-loop gain is low (main 2.02, seed 1.41), so sidra's direct-path gain rises about 1.5 dB per input taken off the mixer, far more than the oracle's. No stimulus covers a direct voice while others are routed to the filter. On Wizball #7 main's filtered path, itself 1.5 dB too loud in steady state, cancelled the error; the seed corrects the filtered level and exposes it.
+
+Separate, smaller: long releases (R=F) through waveform-0 stretches read about 4 dB quiet against the oracle with matching ENV3; not on Wizball #7's T2 path.
