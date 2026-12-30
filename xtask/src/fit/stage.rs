@@ -274,6 +274,40 @@ pub fn filter_loss_where(
     fit.psd_of(candidate, keep).unwrap()
 }
 
+/// PROTOTYPE (issue 95): each filter segment's model and reference RMS after the transient.
+pub fn segment_levels(candidate: &Candidate, references: &[Reference]) -> Vec<(Segment, f64, f64)> {
+    let cancel = AtomicBool::new(false);
+    let references = of_stage(Stage::Filter, references);
+    let fit = Fit {
+        references: &references,
+        cancel: &cancel,
+    };
+    let runs = fit.runs(candidate).unwrap();
+    let rms = |x: &[f64]| {
+        let m = x.iter().sum::<f64>() / x.len() as f64;
+        (x.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / x.len() as f64).sqrt()
+    };
+    let mut out = Vec::new();
+    for (r, run) in references.iter().zip(&runs) {
+        for s in r.stimulus.segments().into_iter().skip(1).filter(|s| s.len > TRANSIENT) {
+            let range = s.start + s.len / 2..s.start + s.len;
+            out.push((s, rms(&run.output[range.clone()]), rms(&r.output[range])));
+        }
+    }
+    out
+}
+
+/// PROTOTYPE (issue 95): the candidate's output for each reference, as the filter stage runs it.
+pub fn model_outputs(candidate: &Candidate, references: &[Reference]) -> Vec<Run> {
+    let cancel = AtomicBool::new(false);
+    let references = of_stage(Stage::Filter, references);
+    let fit = Fit {
+        references: &references,
+        cancel: &cancel,
+    };
+    fit.runs(candidate).unwrap()
+}
+
 /// Resonance 12–15: the band tunes filter in, weighted to count as much in the filter loss as
 /// resonance 0–11 together (issues 108, 110).
 fn high_resonance(s: &Segment) -> bool {
