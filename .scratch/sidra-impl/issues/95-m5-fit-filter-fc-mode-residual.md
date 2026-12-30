@@ -261,5 +261,4 @@ Transplants of the balance refit's constants onto main's `fitted.rs`:
 - Both sets together: 0.967, LP r12–15 1.73 (over the guard): the sets are coupled.
 - FILTER_AMP's fitted centre is unused (`registry.rs` takes the mixer amp's).
 
-Cause: `Candidate::initial` starts from the compiled `fitted.rs`, which on `feat/95-balance` held the first rejected refit's values; the filter pass warm-starts from the better of those and `FILTER_SEED`, so the refit stayed in the shape-breaking VCR/FC basin, while main's basin reaches a lower filter loss with the shapes intact.
-
+Cause (corrected): not the start. `Candidate::initial` resets every fitted value (the die to `DIE_6581_PREFIT`, env DAC, leak, voice DC, combined, voice volts), so a refit is independent of `fitted.rs` and refitting from main's file reproduces the balance refit. Main's VCR and cutoff curve with the refit's voice resistor, resonance feedback and filter amp score 0.853 under the new loss, below the 0.864 the refit ships: the filter pass's Nelder–Mead (200 iterations from `FILTER_SEED` or the current candidate) stops in a worse local minimum that breaks the cutoff-flattening and resonance-rise shapes.
