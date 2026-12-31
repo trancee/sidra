@@ -299,7 +299,22 @@ Separate, smaller: long releases (R=F) through waveform-0 stretches read about 4
 
 Decided: fit a gain factor per mixer input count (relative to the reference count 4; centre, swing and tail shared) in dac_dc, from a new `Mixer` stimulus group (voice 1 sawtooth direct while 0–3 of voice 2, voice 3 and EXT IN are routed to the filter, under no mode, LP and LP+BP+HP: counts 1–7), scored by a dedicated level loss (each routing segment's dB error against the all-direct no-mode one). Distortion refits the shared amp and keeps the factors. Seams: `stimuli()`; the stage's recovery of synthetic per-count gains; an oracle-derived sidra-sid routing test.
 
-- [ ] `Mixer` stimulus group.
-- [ ] Per-count gain factors fitted in dac_dc by the level loss; distortion keeps them.
-- [ ] sidra-sid routing test, red on the current parameters.
+- [x] `Mixer` stimulus group, at volume 8: at 15 the volume stage clips count 7's DC and hides its gain.
+- [x] Per-count gain factors fitted in dac_dc by the level loss (synthetic recovery of counts 1–7 within 3 %); distortion keeps them. Superseded below.
+- [x] sidra-sid routing test, red on the current parameters: voice 1's 166 Hz pulse direct, silent voices routed into the filter at FC 450, against reSIDfp's +0.26 dB (v2 LP), +0.77 dB (v2+v3 LP), +1.61 dB (v3, no mode), ±0.5 dB.
 - [ ] Re-capture, refit, gates, `verify t2`, PR.
+
+Falsified before the refit: dac_dc from the refit3 parameters on the real captures fits the factors 0.39, 0.57, 0.73, 1, 0.86, 0.88, 1.01 (counts 1–7), and Wizball's v2-LP step grows from +1.78 to +2.68 dB (oracle +0.26). The Mixer group's voice-1 level against the all-direct count 4 (oracle / refit3 / after the count fit):
+
+| filt | vol 8, no mode | LP | LP+BP+HP |
+|---|---|---|---|
+| 00 | 0 / 0 / 0 | −1.36 / −1.21 / −2.25 | −3.38 / −3.17 / −3.10 |
+| 02 | +0.06 / +1.79 / −0.26 | −1.11 / +0.51 / +0.50 | −2.85 / −1.94 / −2.88 |
+| 06 | +0.51 / +3.97 / +0.37 | −0.44 / +2.30 / +0.09 | −2.51 / −0.60 / −1.72 |
+| 0e | +0.96 / +6.80 / +1.10 | +0.28 / +4.52 / +0.78 | −2.61 / +0.89 / +0.89 |
+
+Adding a mode matches the oracle (about −1.2 dB both); removing a direct input does not: the model rises 1.7–2.8 dB per silent voice routed away, the oracle 0.06–0.45. Filt 02 under LP is count 4, the anchor's own, and still 1.6 dB off: the count is the wrong variable. Voice 1's gain goes as g_direct / (g_feedback·(1+A) + Σg_inputs); with the mixer amp's low open-loop gain A the input conductances dominate.
+
+Decided: fit the direct-input resistor (`resistors.direct`, fixed at 233.67 kΩ) in dac_dc against the Mixer group's level loss instead of per-count factors (rejected: raising the mixer amp's gain against the distortion shape; a direct × mode gain table; accepting Wizball #7 as known). The Mixer group, the level loss and the routing test stay.
+
+- [ ] dac_dc recovers a synthetic direct resistor from the Mixer group; per-count factors removed.
