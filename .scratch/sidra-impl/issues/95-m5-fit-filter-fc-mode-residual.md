@@ -317,4 +317,19 @@ Adding a mode matches the oracle (about −1.2 dB both); removing a direct input
 
 Decided: fit the direct-input resistor (`resistors.direct`, fixed at 233.67 kΩ) in dac_dc against the Mixer group's level loss instead of per-count factors (rejected: raising the mixer amp's gain against the distortion shape; a direct × mode gain table; accepting Wizball #7 as known). The Mixer group, the level loss and the routing test stay.
 
-- [ ] dac_dc recovers a synthetic direct resistor from the Mixer group; per-count factors removed.
+- [x] dac_dc fits the direct resistor jointly with the levels (`ln` direct in the Nelder–Mead vector, cost mixer level − SNR); per-count factors removed. Synthetic routing test: every Mixer segment within 0.25 dB after the fit (red on the count fit).
+
+Refit with the direct resistor alone fails the guard (high-resonance LP 2.60 against 1.496): across the chain's three dac_dc runs the direct resistor and mixer gain run away (588 → 1110 → 2454 kΩ, gain 6.9 → 9.8) while the mode resistor ships at its prefit 251.54 (distortion missed), and the filter stage refits the voice range to 21.9 under that, against dac_dc's 9.7 as shipped. Probe variants via `fit --score`: the filter stage's range passes the guard (1.38) but dac_dc drops to 28.1 dB.
+
+Decided (B): fit the mode resistor with the direct one in dac_dc whenever Mixer routings are present (the Mixer group's LP and LP+BP+HP segments tie the filtered path's balance), and render `MODE_RESISTOR` from the voice levels' stage like `DIRECT_RESISTOR` (rejected: hold the direct resistor after the first dac_dc; a mixer loop gain separate from its clipping curve, kept as the fallback). Repeated dac_dc runs from refit3 then converge (direct 783, mode 233, gain 7.8).
+
+- [x] Mode resistor in the joint levels fit; rendered from the levels stage (render test red, then green).
+- [x] Refit: guard 1.153 (≤ 1.496); shipped filter 0.735 (refit3 0.759); dac_dc 41.59 met; seam-3 routing test green; `fit --score --check` passes. Direct 1750, mode 468, mixer gain 9.76.
+- [x] `verify t2`: Wizball #7 passes; frees Cybernoid #2, Green_Beret #10, Hawkeye #7/#8/#9, Last_Ninja_2 #2, Platoon #2, Sanxion #2. New failure: Green_Beret #1 lsd 1.89 against 1.87.
+- Regressed sidra-sid oracle tests: the fc 2047 BP peak sits at 20.0 kHz (reSIDfp 15.6, issue 101), the RES 15 rise from fc 1024 to 2047 is 0.9 dB (≥ 2, issue 102).
+
+Cause candidate: the filter stage raised the voice range to 11.03 (refit3 3.71), zero 7.53, so a full-scale voice reaches about 14.4 V, above the 6581's 12 V VDD; the 6581's cutoff rises with signal level.
+
+Decided: hold the fitted voice output within the supply (zero + range · (1 − zero level) ≤ VDD) in the stages that fit the range (rejected: stop the filter stage refitting the range, which reopens issue 92; re-plan the mixer model first).
+
+- [ ] Voice output within VDD in the fit; refit; sidra-sid filter tests, guard, `verify t2` with no new failure; gates; PR.
